@@ -10,6 +10,7 @@
 #![allow(clippy::too_many_arguments)] // the port keeps the JS constructors' arity
 
 use crate::field::Field;
+use crate::grid::SpatialGrid;
 use crate::layout::{DeployBlock, SideMuster, deploy_layout};
 use crate::rng::Mulberry32;
 use crate::terrain::{build_clearance, gen_terrain};
@@ -74,6 +75,27 @@ pub struct Member {
     pub avoid_t: f64,
     pub wall_t: f64,
     pub fled: bool,
+    // ---- contact-pass bookkeeping (resolveContacts) ----
+    /// JS `_partWith` — the pusher this member agreed to part for
+    pub part_with: Option<u32>,
+    /// JS `_partS` — the fixed side for dead-on pairs
+    pub part_s: Option<f64>,
+    // ---- charge bookkeeping (dormant until plan 03) ----
+    pub charge_spd: Option<f64>,
+    pub charge_dir_x: f64,
+    pub charge_dir_y: f64,
+    pub charge_dist: f64,
+    pub bleed_tick: Option<u64>,
+    pub knock_at: Option<f64>,
+    // ---- stuck checkpoints (integrate) ----
+    /// JS `_hT` — next checkpoint time
+    pub h_t: Option<f64>,
+    /// JS `_hFlip` — which checkpoint pair is current
+    pub h_flip: bool,
+    pub hx: Option<f64>,
+    pub hy: Option<f64>,
+    pub hx2: Option<f64>,
+    pub hy2: Option<f64>,
 }
 
 impl Member {
@@ -118,6 +140,20 @@ impl Member {
             avoid_t: 0.0,
             wall_t: 0.0,
             fled: false,
+            part_with: None,
+            part_s: None,
+            charge_spd: None,
+            charge_dir_x: 0.0,
+            charge_dir_y: 0.0,
+            charge_dist: 0.0,
+            bleed_tick: None,
+            knock_at: None,
+            h_t: None,
+            h_flip: false,
+            hx: None,
+            hy: None,
+            hx2: None,
+            hy2: None,
         }
     }
 }
@@ -241,6 +277,17 @@ pub struct Formation {
     pub _m_k: Vec<f64>,
     pub _holdback: Option<(f64, f64)>,
     pub _rp: (f64, f64, f64, f64),
+    /// JS `routX`/`routY` — the rout bearing (plan 03; `|| 1` / `|| 0`)
+    pub rout_x: f64,
+    pub rout_y: f64,
+    /// JS `_laneT0` — when the lane last opened (cohesion window)
+    pub lane_t0: Option<f64>,
+    /// JS `_stragglerPath(T)` — the shared straggler detour (plan 01d)
+    pub straggler_path: Option<Vec<(f64, f64)>>,
+    pub straggler_path_t: Option<f64>,
+    /// JS `_escPath(T)` — the shared pocket-escape path (plan 01d)
+    pub esc_path: Option<Vec<(f64, f64)>>,
+    pub esc_path_t: Option<f64>,
     /// course bookkeeping (the harness's, not the engine's)
     pub facing0: Option<f64>,
 }
@@ -355,6 +402,13 @@ impl Formation {
             _m_k: Vec::new(),
             _holdback: None,
             _rp: (0.0, 0.0, 1.0, 0.0),
+            rout_x: 0.0,
+            rout_y: 0.0,
+            lane_t0: None,
+            straggler_path: None,
+            straggler_path_t: None,
+            esc_path: None,
+            esc_path_t: None,
             facing0: None,
         }
     }
@@ -397,6 +451,8 @@ pub struct Battle {
     pub formations: Vec<Formation>,
     /// every live member, in battle order (the JS `this.members`)
     pub members: Vec<Member>,
+    /// the spatial hash over the members (32 px cells, ±40 margin)
+    pub grid: SpatialGrid,
     pub rng: Mulberry32,
     pub time: f64,
     pub tick: u64,
@@ -472,6 +528,7 @@ impl Battle {
             ],
             formations: Vec::new(),
             members: Vec::new(),
+            grid: SpatialGrid::new(-40.0, -40.0, w + 40.0, h + 40.0, 32.0),
             rng,
             time: 0.0,
             tick: 0,
@@ -634,5 +691,134 @@ pub fn make_name(rng: &mut Mulberry32) -> String {
         let a = ADJ[(rng.f64() * ADJ.len() as f64) as usize];
         let o = OF[(rng.f64() * OF.len() as f64) as usize];
         format!("The {a} {o}")
+    }
+}
+
+impl Battle {
+    /// 03b_battle.js update(dt) — the tick pipeline, in the prototype's exact
+    /// order.  Movement slice: the anchors (plan 01c), traffic (01e), combat
+    /// and morale (03) are ordered stubs, each commented with its slice.
+    pub fn update(&mut self, dt: f64) {
+        self.time += dt;
+        self.tick += 1;
+
+        // AI (blue) every 2 s — none in the courses
+        if self.tick.is_multiple_of(60) {
+            // updateAI() — plan 03/04
+        }
+
+        // 0. traffic between friendly blocks: lanes held open, right of way
+        if self.tick.is_multiple_of(5) {
+            // update_traffic(dt) — plan 01e
+        }
+
+        // 1. formation anchors, slots — plan 01c
+        // (for now the anchors and slots stand exactly as the replay loaded them)
+
+        // 2. rebuild spatial grid
+        self.grid.clear();
+        for (i, m) in self.members.iter().enumerate() {
+            self.grid.insert(i as u32, m.x, m.y);
+        }
+        for f in &mut self.formations {
+            f.charging_count = 0;
+        }
+
+        // 3. charging decisions + movement (each man steers toward where he
+        // should be) + stamina (a man pays for the ground he covers at a hurry)
+        for i in 0..self.members.len() {
+            if self.members[i].dead {
+                continue;
+            }
+            // tryStartCharge — enemy-gated (plan 03); courses have no enemies
+            let fi = self.members[i].formation;
+            let f = &self.formations[fi];
+            crate::movement::move_member(&mut self.members[i], f, &self.field, self.time, dt);
+            let routing = self.formations[fi].state == MoraleState::Routing;
+            crate::movement::stamina_step(&mut self.members[i], routing, dt);
+            if self.members[i].flash_t > 0.0 {
+                self.members[i].flash_t -= dt;
+            }
+        }
+
+        // 3b. hard collisions on the positions everyone has just moved to
+        self.grid.clear();
+        for (i, m) in self.members.iter().enumerate() {
+            self.grid.insert(i as u32, m.x, m.y);
+        }
+        self.resolve_contacts();
+
+        // 4. target acquisition + attacks — plan 03
+        // 5. projectiles — plan 03
+        // 6. deaths cleanup — none in the movement slice
+        // 6b. inspiration — no generals in the courses
+
+        // 7. formation-level systems (staggered every 2nd tick per formation)
+        for fi in 0..self.formations.len() {
+            let (stagger, empty, removed, dirty, stats_t) = {
+                let f = &self.formations[fi];
+                (
+                    (self.tick + f.id as u64).is_multiple_of(2),
+                    f.members.is_empty(),
+                    f.removed,
+                    f.dirty,
+                    f.stats_t,
+                )
+            };
+            if removed || empty {
+                continue;
+            }
+            if stagger {
+                self.update_cohesion(fi, dt * 2.0);
+                // updateMorale — plan 03 (no combat → no morale flow in courses)
+            }
+            // JS: this.time - (f.statsT || -9) > 0.5 — statsT 0.0 is falsy → -9
+            let st = if stats_t != 0.0 { stats_t } else { -9.0 };
+            if dirty && self.time - st > 0.5 {
+                self.recompute_stats(fi);
+                let f = &mut self.formations[fi];
+                f.dirty = false;
+                f.stats_t = self.time;
+            }
+        }
+
+        // 8. prune empty formations + victory — stub (no deaths in the slice)
+    }
+
+    /// 03_sim.js updateCohesion — mean deviation against a tolerance that
+    /// widens in melee, in squeezes and while the ranks are held open.
+    pub fn update_cohesion(&mut self, fi: usize, dt: f64) {
+        let n = self.formations[fi].members.len();
+        if n == 0 {
+            return;
+        }
+        let sum: f64 = self.formations[fi]
+            .members
+            .iter()
+            .map(|&mi| self.members[mi].dev)
+            .sum();
+        let mean = sum / n as f64;
+        let f = &mut self.formations[fi];
+        f.mean_dev = mean;
+        // the window opens with the parting and stays open until the wings are home
+        let opening = ((f.lane_half > 0.0 || f.lane_t > 0.0)
+            && f.lane_t0.is_some()
+            && self.time - f.lane_t0.unwrap()
+                < 1.2 + (f.lane_half * 2.0) / (f.speed * 0.5).max(12.0))
+            || f._m_t < 1.0;
+        let tol = f.spacing
+            * (if f.in_contact_t > 0.0 {
+                4.5
+            } else if f.body_drag || opening {
+                4.5 + (f.lane_half / f.spacing) * 0.9 + if f._m_t < 1.0 { 1.2 } else { 0.0 }
+            } else if f.column {
+                3.6
+            } else {
+                2.4
+            });
+        let geo = (1.0 - mean / tol).clamp(0.0, 1.0);
+        f.shock = (f.shock - 0.35 * dt).max(0.0);
+        let val = (geo - f.shock).clamp(0.0, 1.0) * 100.0;
+        f.cohesion += (val - f.cohesion) * (dt * 4.0).min(1.0);
     }
 }

@@ -74,6 +74,26 @@
 - clippy on ported code: `needless_range_loop` and `too_many_arguments` are
   allowed at module level — the JS idioms are the spec, not a style offence
 
+## Lesson notes — parity specifics (plan 01b, 2026-12-07)
+
+- **replay patches must hit the right prototype**: `updateAnchor`/`updateMorale`/
+  `updateCohesion` are FORMATION methods; `updateTraffic`/`tryStartCharge`/
+  `updateTrample`/`astar`/`buildPath` are Battle methods.  Patching
+  `Battle.updateMorale` silences nothing — the JS replay quietly ran real
+  morale (deathT += dt*2) and cost a fixture cycle
+- **member `cd`/`acquireOff` come from unseeded Math.random** in the JS —
+  they are combat-only (movement never reads them) and are excluded from the
+  replay schema; the seeded-rng ruling for plan 03 still stands
+- **wallT is read as `(m.wallT || 0)`** — the dump mirrors the `|| 0` (the
+  engine tolerates undefined; our f64 0.0 default is equivalent)
+- astar/buildPath THROW during replay capture — zero calls probed on the gate
+  courses; if a future fixture would need them, the capture fails loudly
+- serde_json float_roundtrip (from 01a) is what let the OPEN-RANKS
+  clearance-slid slots compare exactly — a 1-ulp parse would have masked it
+- clippy on ported code: `approx_constant` allowed for the JS's literal
+  0.70710678 (FRAC_1_SQRT_2 is a DIFFERENT value — parity), and the JS
+  `let vmax = t.speed` dead-default becomes an uninitialized `let vmax;`
+
 ## Lesson notes — bevy_ecs 0.20 / gdext 0.5.6 specifics (founding session)
 
 - the executor: `bevy_ecs::schedule::SingleThreadedExecutor` (re-exported

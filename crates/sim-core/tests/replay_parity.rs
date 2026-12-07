@@ -1,0 +1,806 @@
+//! replay_parity.rs — the plan-01b gate: load a mid-march state captured from
+//! the live JS engine (`tests/reference/replay/*.json`, via run_course.mjs
+//! --replay), run exactly one `update(1/30)` in the Rust port, and match the
+//! JS's next-tick state **byte for byte** (f64 bits) on every field.
+
+use sim_core::battle::{Battle, Formation, Member, MoraleState, ScenarioSpec, Slot};
+
+const FIXTURES: &[(&str, usize, u64)] = &[
+    ("GAP-WIDE", 1, 30),
+    ("GAP-WIDE", 1, 150),
+    ("GAP-WIDE", 1, 400),
+    ("GAP-WIDE", 2, 30),
+    ("GAP-WIDE", 2, 150),
+    ("GAP-NARROW", 1, 30),
+    ("GAP-NARROW", 1, 150),
+    ("GAP-NARROW", 1, 400),
+    ("GAP-NARROW", 2, 150),
+];
+
+fn intern_key(s: &str) -> &'static str {
+    for t in sim_data::tables::TYPES {
+        if t.key == s {
+            return t.key;
+        }
+    }
+    panic!("unknown unit key {s}");
+}
+
+fn opt_num(v: &serde_json::Value) -> Option<f64> {
+    if v.is_null() {
+        None
+    } else {
+        Some(v.as_f64().unwrap())
+    }
+}
+
+// __LOAD__
+/// Rebuild the Battle from a `before` state dump.
+fn load_state(b: &mut Battle, st: &serde_json::Value) {
+    b.time = st["time"].as_f64().unwrap();
+    b.tick = st["tick"].as_u64().unwrap();
+    b.work = st["work"].as_f64().unwrap();
+    b.plan_work = st["plan_work"].as_f64().unwrap();
+    b.plan_tick = st["plan_tick"].as_i64().unwrap();
+    b.formations.clear();
+    b.members.clear();
+    b.armies[0].formations.clear();
+    b.armies[1].formations.clear();
+    for fj in st["formations"].as_array().unwrap() {
+        let mut f = Formation::new(
+            fj["army"].as_u64().unwrap() as usize,
+            fj["anchor"][0].as_f64().unwrap(),
+            fj["anchor"][1].as_f64().unwrap(),
+            fj["facing"].as_f64().unwrap(),
+            "ref".into(),
+            fj["id"].as_u64().unwrap() as u32,
+        );
+        f.avx = fj["av"][0].as_f64().unwrap();
+        f.avy = fj["av"][1].as_f64().unwrap();
+        f.dest = fj["dest"]
+            .as_array()
+            .map(|a| (a[0].as_f64().unwrap(), a[1].as_f64().unwrap()));
+        f.dest_facing = opt_num(&fj["dest_facing"]);
+        f.dest_facing_hold = fj["dest_facing_hold"].as_bool().unwrap();
+        f.files = fj["files"].as_u64().unwrap() as u32;
+        f.files_ordered = fj["files_ordered"].as_bool().unwrap();
+        f.slot_count = fj["slot_count"].as_u64().unwrap() as usize;
+        f.lattice_ranks = fj["lattice_ranks"].as_u64().unwrap() as u32;
+        f.free_slots = fj["free_slots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_i64().unwrap() as i32)
+            .collect();
+        f.files_line = fj["files_line"].as_u64().unwrap() as u32;
+        f.column = fj["column"].as_bool().unwrap();
+        f.lat_shift = fj["lat_shift"].as_f64().unwrap();
+        f._col_t = fj["_col_t"].as_f64().unwrap();
+        f.lane_t = fj["lane_t"].as_f64().unwrap();
+        f.lane_half = fj["lane_half"].as_f64().unwrap();
+        f.lane_axis = fj["lane_axis"].as_f64().unwrap();
+        f.lane_off = fj["lane_off"].as_f64().unwrap();
+        f.lane_side = fj["lane_side"].as_f64().unwrap();
+        f.lane_for = fj["lane_for"].as_u64().unwrap() as u32;
+        f._lane_w = fj["_lane_w"].as_f64().unwrap();
+        f._lane_wt = opt_num(&fj["_lane_wt"]);
+        f._lane_done = opt_num(&fj["_lane_done"]);
+        f.lane_t0 = opt_num(&fj["_lane_t0"]);
+        f.keep_facing = fj["keep_facing"].as_bool().unwrap();
+        f.dominant = intern_key(fj["dominant"].as_str().unwrap());
+        f.inspired = fj["inspired"].as_bool().unwrap();
+        f.spacing = fj["spacing"].as_f64().unwrap();
+        f.depth = fj["depth"].as_f64().unwrap();
+        f.speed = fj["speed"].as_f64().unwrap();
+        f.bound_radius = fj["bound_radius"].as_f64().unwrap();
+        f.half_depth = fj["half_depth"].as_f64().unwrap();
+        f.turn_rate = fj["turn_rate"].as_f64().unwrap();
+        f.cohesion = fj["cohesion"].as_f64().unwrap();
+        f.shock = fj["shock"].as_f64().unwrap();
+        f.morale = fj["morale"].as_f64().unwrap();
+        f.morale_base = fj["morale_base"].as_f64().unwrap();
+        f.state = match fj["state"].as_str().unwrap() {
+            "steady" => MoraleState::Steady,
+            "wavering" => MoraleState::Wavering,
+            _ => MoraleState::Routing,
+        };
+        f.initial_count = fj["initial_count"].as_u64().unwrap() as u32;
+        f.members = fj["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap() as usize)
+            .collect();
+        f.slots = fj["slots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| {
+                let a = s.as_array().unwrap();
+                Slot {
+                    x: a[0].as_f64().unwrap(),
+                    y: a[1].as_f64().unwrap(),
+                    px: a[2].as_f64().unwrap(),
+                    py: a[3].as_f64().unwrap(),
+                    pt: a[4].as_f64().unwrap(),
+                    vx: a[5].as_f64().unwrap(),
+                    vy: a[6].as_f64().unwrap(),
+                }
+            })
+            .collect();
+        // __LOAD2__
+        f.compress_t = fj["compress_t"].as_f64().unwrap();
+        f.flank_contact_t = fj["flank_contact_t"].as_f64().unwrap();
+        f.in_contact_t = fj["in_contact_t"].as_f64().unwrap();
+        f.death_t = fj["death_t"].as_f64().unwrap();
+        f.charging_count = fj["charging_count"].as_u64().unwrap() as u32;
+        f.anticipate_t = fj["anticipate_t"].as_f64().unwrap();
+        f.rally_near = fj["rally_near"].as_f64().unwrap();
+        f.moving = fj["moving"].as_bool().unwrap();
+        f.wheeling = fj["wheeling"].as_bool().unwrap();
+        f.body_drag = fj["body_drag"].as_bool().unwrap();
+        f.hold_t = fj["hold_t"].as_f64().unwrap();
+        f.stall_t = fj["stall_t"].as_f64().unwrap();
+        f.creeping = fj["creeping"].as_bool().unwrap();
+        f.far_frac = fj["far_frac"].as_f64().unwrap();
+        f.block_frac = fj["block_frac"].as_f64().unwrap();
+        f.mean_dev = fj["mean_dev"].as_f64().unwrap();
+        f.compact_t2 = fj["compact_t2"].as_f64().unwrap();
+        f._settle_t = fj["_settle_t"].as_f64().unwrap();
+        f.dress_t2 = fj["dress_t2"].as_f64().unwrap();
+        f._dress_t = fj["_dress_t"].as_f64().unwrap();
+        f._dress_done = fj["_dress_done"].as_bool().unwrap();
+        f.dirty = fj["dirty"].as_bool().unwrap();
+        f.removed = fj["removed"].as_bool().unwrap();
+        // JS statsT undefined behaves as -9 at the use site (|| -9)
+        f.stats_t = fj["stats_t"].as_f64().unwrap_or(-9.0);
+        f._m_t = fj["_m_t"].as_f64().unwrap();
+        f._m_dur = fj["_m_dur"].as_f64().unwrap();
+        f._m_a = fj["_m_a"]
+            .as_array()
+            .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect())
+            .unwrap_or_default();
+        f._m_b = fj["_m_b"]
+            .as_array()
+            .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect())
+            .unwrap_or_default();
+        f._m_k = fj["_m_k"]
+            .as_array()
+            .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect())
+            .unwrap_or_default();
+        f._order_t = opt_num(&fj["_order_t"]);
+        f._goal_wait_t = fj["_goal_wait_t"].as_f64().unwrap();
+        f._plan_pending = fj["_plan_pending"].as_bool().unwrap();
+        f._replan = fj["_replan"].as_bool().unwrap();
+        f._route_s = fj["_route_s"].as_f64().unwrap();
+        f._route_off = fj["_route_off"].as_f64().unwrap();
+        f._queue_wait = fj["_queue_wait"].as_bool().unwrap();
+        f._yield_wait = fj["_yield_wait"].as_f64().unwrap();
+        f._lane_ready = fj["_lane_ready"].as_bool().unwrap();
+        b.formations.push(f);
+    }
+
+    for mj in st["members"].as_array().unwrap() {
+        let mut m = Member::new(
+            intern_key(mj["type"].as_str().unwrap()),
+            mj["x"].as_f64().unwrap(),
+            mj["y"].as_f64().unwrap(),
+            mj["id"].as_u64().unwrap() as u32,
+        );
+        m.vx = mj["vx"].as_f64().unwrap();
+        m.vy = mj["vy"].as_f64().unwrap();
+        m.hp = mj["hp"].as_u64().unwrap() as u8;
+        m.stamina = mj["stamina"].as_f64().unwrap();
+        m.formation = mj["formation"].as_u64().unwrap() as usize;
+        m.slot = mj["slot"].as_i64().unwrap() as i32;
+        m.charging = mj["charging"].as_bool().unwrap();
+        m.charge_spd = opt_num(&mj["charge_spd"]);
+        m.charge_dist = opt_num(&mj["charge_dist"]).unwrap_or(0.0);
+        m.charge_dir_x = mj["charge_dir"][0].as_f64().unwrap();
+        m.charge_dir_y = mj["charge_dir"][1].as_f64().unwrap();
+        m.flash_t = mj["flash_t"].as_f64().unwrap();
+        m.moved = mj["moved"].as_bool().unwrap();
+        m.dead = mj["dead"].as_bool().unwrap();
+        m.r = mj["r"].as_f64().unwrap();
+        m.dev = mj["dev"].as_f64().unwrap();
+        m.dev_fore = mj["dev_fore"].as_f64().unwrap();
+        m.stuck_t = mj["stuck_t"].as_f64().unwrap();
+        m.detouring = mj["detouring"].as_f64().unwrap();
+        m.pressure_t = mj["pressure_t"].as_f64().unwrap();
+        m.push_t = mj["push_t"].as_f64().unwrap();
+        m.dvx = mj["dv"][0].as_f64().unwrap();
+        m.dvy = mj["dv"][1].as_f64().unwrap();
+        m.side_x = mj["side"][0].as_f64().unwrap();
+        m.side_y = mj["side"][1].as_f64().unwrap();
+        m.side_t = mj["side"][2].as_f64().unwrap();
+        m.avoid_side = mj["avoid"][0].as_f64().unwrap();
+        m.avoid_t = mj["avoid"][1].as_f64().unwrap();
+        m.wall_t = mj["wall_t"].as_f64().unwrap();
+        m.part_with = mj["part_with"].as_u64().map(|v| v as u32);
+        m.part_s = opt_num(&mj["part_s"]);
+        m.h_t = opt_num(&mj["h_t"]);
+        m.h_flip = mj["h_flip"].as_bool().unwrap_or(false);
+        m.hx = opt_num(&mj["h"][0]);
+        m.hy = opt_num(&mj["h"][1]);
+        m.hx2 = opt_num(&mj["h2"][0]);
+        m.hy2 = opt_num(&mj["h2"][1]);
+        m.bleed_tick = mj["bleed_tick"].as_u64();
+        m.knock_at = opt_num(&mj["knock_at"]);
+        m.fled = mj["fled"].as_bool().unwrap_or(false);
+        b.members.push(m);
+    }
+    // the courses muster everything into army 0; armies are untouched by movement
+    b.armies[0].formations = (0..b.formations.len()).collect();
+}
+// __CMP__
+fn cmp_f64(a: f64, e: f64, what: &str) {
+    if a.to_bits() != e.to_bits() {
+        panic!(
+            "{what}: rust {} (bits {:x}) vs js {} (bits {:x})",
+            a,
+            a.to_bits(),
+            e,
+            e.to_bits()
+        );
+    }
+}
+
+fn cmp_opt_f64(a: Option<f64>, e: &serde_json::Value, what: &str) {
+    match (a, e.is_null()) {
+        (None, true) => {}
+        (Some(v), false) => cmp_f64(v, e.as_f64().unwrap(), what),
+        _ => panic!("{what}: rust {a:?} vs js {e}"),
+    }
+}
+
+fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
+    cmp_f64(
+        b.time,
+        st["time"].as_f64().unwrap(),
+        &format!("{label} time"),
+    );
+    assert_eq!(b.tick, st["tick"].as_u64().unwrap(), "{label} tick");
+    cmp_f64(
+        b.work,
+        st["work"].as_f64().unwrap(),
+        &format!("{label} work"),
+    );
+    cmp_f64(
+        b.plan_work,
+        st["plan_work"].as_f64().unwrap(),
+        &format!("{label} plan_work"),
+    );
+    assert_eq!(
+        b.plan_tick,
+        st["plan_tick"].as_i64().unwrap(),
+        "{label} plan_tick"
+    );
+    let jf = st["formations"].as_array().unwrap();
+    assert_eq!(jf.len(), b.formations.len(), "{label} formation count");
+    for (fi, (f, fj)) in b.formations.iter().zip(jf).enumerate() {
+        let who = format!("{label} f{fi} [{}]", f.name);
+        cmp_f64(
+            f.anchor_x,
+            fj["anchor"][0].as_f64().unwrap(),
+            &format!("{who} anchor.x"),
+        );
+        cmp_f64(
+            f.anchor_y,
+            fj["anchor"][1].as_f64().unwrap(),
+            &format!("{who} anchor.y"),
+        );
+        cmp_f64(
+            f.facing,
+            fj["facing"].as_f64().unwrap(),
+            &format!("{who} facing"),
+        );
+        cmp_f64(f.avx, fj["av"][0].as_f64().unwrap(), &format!("{who} avx"));
+        cmp_f64(f.avy, fj["av"][1].as_f64().unwrap(), &format!("{who} avy"));
+        match (&f.dest, fj["dest"].as_array()) {
+            (None, None) => {}
+            (Some(d), Some(a)) => {
+                cmp_f64(d.0, a[0].as_f64().unwrap(), &format!("{who} dest.x"));
+                cmp_f64(d.1, a[1].as_f64().unwrap(), &format!("{who} dest.y"));
+            }
+            _ => panic!("{who} dest presence mismatch"),
+        }
+        cmp_opt_f64(
+            f.dest_facing,
+            &fj["dest_facing"],
+            &format!("{who} dest_facing"),
+        );
+        assert_eq!(
+            f.dest_facing_hold,
+            fj["dest_facing_hold"].as_bool().unwrap(),
+            "{who} dfh"
+        );
+        assert_eq!(f.files, fj["files"].as_u64().unwrap() as u32, "{who} files");
+        assert_eq!(
+            f.files_ordered,
+            fj["files_ordered"].as_bool().unwrap(),
+            "{who} files_ordered"
+        );
+        assert_eq!(
+            f.slot_count,
+            fj["slot_count"].as_u64().unwrap() as usize,
+            "{who} slot_count"
+        );
+        assert_eq!(
+            f.lattice_ranks,
+            fj["lattice_ranks"].as_u64().unwrap() as u32,
+            "{who} ranks"
+        );
+        let js_free: Vec<i32> = fj["free_slots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_i64().unwrap() as i32)
+            .collect();
+        assert_eq!(f.free_slots, js_free, "{who} free_slots");
+        assert_eq!(
+            f.files_line,
+            fj["files_line"].as_u64().unwrap() as u32,
+            "{who} files_line"
+        );
+        assert_eq!(f.column, fj["column"].as_bool().unwrap(), "{who} column");
+        cmp_f64(
+            f.lat_shift,
+            fj["lat_shift"].as_f64().unwrap(),
+            &format!("{who} lat_shift"),
+        );
+        cmp_f64(
+            f._col_t,
+            fj["_col_t"].as_f64().unwrap(),
+            &format!("{who} _col_t"),
+        );
+        cmp_f64(
+            f.lane_t,
+            fj["lane_t"].as_f64().unwrap(),
+            &format!("{who} lane_t"),
+        );
+        cmp_f64(
+            f.lane_half,
+            fj["lane_half"].as_f64().unwrap(),
+            &format!("{who} lane_half"),
+        );
+        cmp_f64(
+            f.lane_axis,
+            fj["lane_axis"].as_f64().unwrap(),
+            &format!("{who} lane_axis"),
+        );
+        cmp_f64(
+            f.lane_off,
+            fj["lane_off"].as_f64().unwrap(),
+            &format!("{who} lane_off"),
+        );
+        cmp_f64(
+            f.lane_side,
+            fj["lane_side"].as_f64().unwrap(),
+            &format!("{who} lane_side"),
+        );
+        assert_eq!(
+            f.lane_for,
+            fj["lane_for"].as_u64().unwrap() as u32,
+            "{who} lane_for"
+        );
+        cmp_f64(
+            f._lane_w,
+            fj["_lane_w"].as_f64().unwrap(),
+            &format!("{who} _lane_w"),
+        );
+        cmp_opt_f64(f._lane_wt, &fj["_lane_wt"], &format!("{who} _lane_wt"));
+        cmp_opt_f64(
+            f._lane_done,
+            &fj["_lane_done"],
+            &format!("{who} _lane_done"),
+        );
+        cmp_opt_f64(f.lane_t0, &fj["_lane_t0"], &format!("{who} _lane_t0"));
+        assert_eq!(
+            f.keep_facing,
+            fj["keep_facing"].as_bool().unwrap(),
+            "{who} keep_facing"
+        );
+        // __CMP2__
+        assert_eq!(
+            f.dominant,
+            fj["dominant"].as_str().unwrap(),
+            "{who} dominant"
+        );
+        assert_eq!(
+            f.inspired,
+            fj["inspired"].as_bool().unwrap(),
+            "{who} inspired"
+        );
+        cmp_f64(
+            f.spacing,
+            fj["spacing"].as_f64().unwrap(),
+            &format!("{who} spacing"),
+        );
+        cmp_f64(
+            f.depth,
+            fj["depth"].as_f64().unwrap(),
+            &format!("{who} depth"),
+        );
+        cmp_f64(
+            f.speed,
+            fj["speed"].as_f64().unwrap(),
+            &format!("{who} speed"),
+        );
+        cmp_f64(
+            f.bound_radius,
+            fj["bound_radius"].as_f64().unwrap(),
+            &format!("{who} bound_radius"),
+        );
+        cmp_f64(
+            f.half_depth,
+            fj["half_depth"].as_f64().unwrap(),
+            &format!("{who} half_depth"),
+        );
+        cmp_f64(
+            f.turn_rate,
+            fj["turn_rate"].as_f64().unwrap(),
+            &format!("{who} turn_rate"),
+        );
+        cmp_f64(
+            f.cohesion,
+            fj["cohesion"].as_f64().unwrap(),
+            &format!("{who} cohesion"),
+        );
+        cmp_f64(
+            f.shock,
+            fj["shock"].as_f64().unwrap(),
+            &format!("{who} shock"),
+        );
+        cmp_f64(
+            f.morale,
+            fj["morale"].as_f64().unwrap(),
+            &format!("{who} morale"),
+        );
+        cmp_f64(
+            f.morale_base,
+            fj["morale_base"].as_f64().unwrap(),
+            &format!("{who} morale_base"),
+        );
+        let js_state = match fj["state"].as_str().unwrap() {
+            "steady" => MoraleState::Steady,
+            "wavering" => MoraleState::Wavering,
+            _ => MoraleState::Routing,
+        };
+        assert_eq!(f.state, js_state, "{who} state");
+        assert_eq!(
+            f.initial_count,
+            fj["initial_count"].as_u64().unwrap() as u32,
+            "{who} initial_count"
+        );
+        let js_members: Vec<usize> = fj["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_u64().unwrap() as usize)
+            .collect();
+        assert_eq!(f.members, js_members, "{who} members");
+        let js_slots = fj["slots"].as_array().unwrap();
+        assert_eq!(js_slots.len(), f.slots.len(), "{who} slot count");
+        for (i, s) in js_slots.iter().enumerate() {
+            let a = s.as_array().unwrap();
+            let what = format!("{who} slot {i}");
+            cmp_f64(f.slots[i].x, a[0].as_f64().unwrap(), &format!("{what} x"));
+            cmp_f64(f.slots[i].y, a[1].as_f64().unwrap(), &format!("{what} y"));
+            cmp_f64(f.slots[i].px, a[2].as_f64().unwrap(), &format!("{what} px"));
+            cmp_f64(f.slots[i].py, a[3].as_f64().unwrap(), &format!("{what} py"));
+            cmp_f64(f.slots[i].pt, a[4].as_f64().unwrap(), &format!("{what} pt"));
+            cmp_f64(f.slots[i].vx, a[5].as_f64().unwrap(), &format!("{what} vx"));
+            cmp_f64(f.slots[i].vy, a[6].as_f64().unwrap(), &format!("{what} vy"));
+        }
+        // __CMP2B__
+        cmp_f64(
+            f.compress_t,
+            fj["compress_t"].as_f64().unwrap(),
+            &format!("{who} compress_t"),
+        );
+        cmp_f64(
+            f.flank_contact_t,
+            fj["flank_contact_t"].as_f64().unwrap(),
+            &format!("{who} flank_contact_t"),
+        );
+        cmp_f64(
+            f.in_contact_t,
+            fj["in_contact_t"].as_f64().unwrap(),
+            &format!("{who} in_contact_t"),
+        );
+        cmp_f64(
+            f.death_t,
+            fj["death_t"].as_f64().unwrap(),
+            &format!("{who} death_t"),
+        );
+        assert_eq!(
+            f.charging_count,
+            fj["charging_count"].as_u64().unwrap() as u32,
+            "{who} charging_count"
+        );
+        cmp_f64(
+            f.anticipate_t,
+            fj["anticipate_t"].as_f64().unwrap(),
+            &format!("{who} anticipate_t"),
+        );
+        cmp_f64(
+            f.rally_near,
+            fj["rally_near"].as_f64().unwrap(),
+            &format!("{who} rally_near"),
+        );
+        assert_eq!(f.moving, fj["moving"].as_bool().unwrap(), "{who} moving");
+        assert_eq!(
+            f.wheeling,
+            fj["wheeling"].as_bool().unwrap(),
+            "{who} wheeling"
+        );
+        assert_eq!(
+            f.body_drag,
+            fj["body_drag"].as_bool().unwrap(),
+            "{who} body_drag"
+        );
+        cmp_f64(
+            f.hold_t,
+            fj["hold_t"].as_f64().unwrap(),
+            &format!("{who} hold_t"),
+        );
+        cmp_f64(
+            f.stall_t,
+            fj["stall_t"].as_f64().unwrap(),
+            &format!("{who} stall_t"),
+        );
+        assert_eq!(
+            f.creeping,
+            fj["creeping"].as_bool().unwrap(),
+            "{who} creeping"
+        );
+        cmp_f64(
+            f.far_frac,
+            fj["far_frac"].as_f64().unwrap(),
+            &format!("{who} far_frac"),
+        );
+        cmp_f64(
+            f.block_frac,
+            fj["block_frac"].as_f64().unwrap(),
+            &format!("{who} block_frac"),
+        );
+        cmp_f64(
+            f.mean_dev,
+            fj["mean_dev"].as_f64().unwrap(),
+            &format!("{who} mean_dev"),
+        );
+        cmp_f64(
+            f.compact_t2,
+            fj["compact_t2"].as_f64().unwrap(),
+            &format!("{who} compact_t2"),
+        );
+        cmp_f64(
+            f._settle_t,
+            fj["_settle_t"].as_f64().unwrap(),
+            &format!("{who} _settle_t"),
+        );
+        cmp_f64(
+            f.dress_t2,
+            fj["dress_t2"].as_f64().unwrap(),
+            &format!("{who} dress_t2"),
+        );
+        cmp_f64(
+            f._dress_t,
+            fj["_dress_t"].as_f64().unwrap(),
+            &format!("{who} _dress_t"),
+        );
+        assert_eq!(
+            f._dress_done,
+            fj["_dress_done"].as_bool().unwrap(),
+            "{who} _dress_done"
+        );
+        assert_eq!(f.dirty, fj["dirty"].as_bool().unwrap(), "{who} dirty");
+        assert_eq!(f.removed, fj["removed"].as_bool().unwrap(), "{who} removed");
+        cmp_f64(
+            f.stats_t,
+            fj["stats_t"].as_f64().unwrap_or(-9.0),
+            &format!("{who} stats_t"),
+        );
+        cmp_f64(f._m_t, fj["_m_t"].as_f64().unwrap(), &format!("{who} _m_t"));
+        cmp_f64(
+            f._m_dur,
+            fj["_m_dur"].as_f64().unwrap(),
+            &format!("{who} _m_dur"),
+        );
+        let js_vec = |v: &serde_json::Value| -> Vec<f64> {
+            v.as_array()
+                .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect())
+                .unwrap_or_default()
+        };
+        assert_eq!(f._m_a, js_vec(&fj["_m_a"]), "{who} _m_a");
+        assert_eq!(f._m_b, js_vec(&fj["_m_b"]), "{who} _m_b");
+        assert_eq!(f._m_k, js_vec(&fj["_m_k"]), "{who} _m_k");
+        cmp_opt_f64(f._order_t, &fj["_order_t"], &format!("{who} _order_t"));
+        cmp_f64(
+            f._goal_wait_t,
+            fj["_goal_wait_t"].as_f64().unwrap(),
+            &format!("{who} _goal_wait_t"),
+        );
+        assert_eq!(
+            f._plan_pending,
+            fj["_plan_pending"].as_bool().unwrap(),
+            "{who} _plan_pending"
+        );
+        assert_eq!(f._replan, fj["_replan"].as_bool().unwrap(), "{who} _replan");
+        cmp_f64(
+            f._route_s,
+            fj["_route_s"].as_f64().unwrap(),
+            &format!("{who} _route_s"),
+        );
+        cmp_f64(
+            f._route_off,
+            fj["_route_off"].as_f64().unwrap(),
+            &format!("{who} _route_off"),
+        );
+        assert_eq!(
+            f._queue_wait,
+            fj["_queue_wait"].as_bool().unwrap(),
+            "{who} _queue_wait"
+        );
+        cmp_f64(
+            f._yield_wait,
+            fj["_yield_wait"].as_f64().unwrap(),
+            &format!("{who} _yield_wait"),
+        );
+        assert_eq!(
+            f._lane_ready,
+            fj["_lane_ready"].as_bool().unwrap(),
+            "{who} _lane_ready"
+        );
+    }
+    let jm = st["members"].as_array().unwrap();
+    assert_eq!(jm.len(), b.members.len(), "{label} member count");
+    for (mi, (m, mj)) in b.members.iter().zip(jm).enumerate() {
+        let who = format!("{label} m{mi}");
+        assert_eq!(m.id, mj["id"].as_u64().unwrap() as u32, "{who} id");
+        assert_eq!(m.type_key, mj["type"].as_str().unwrap(), "{who} type");
+        cmp_f64(m.x, mj["x"].as_f64().unwrap(), &format!("{who} x"));
+        cmp_f64(m.y, mj["y"].as_f64().unwrap(), &format!("{who} y"));
+        cmp_f64(m.vx, mj["vx"].as_f64().unwrap(), &format!("{who} vx"));
+        cmp_f64(m.vy, mj["vy"].as_f64().unwrap(), &format!("{who} vy"));
+        assert_eq!(m.hp, mj["hp"].as_u64().unwrap() as u8, "{who} hp");
+        cmp_f64(
+            m.stamina,
+            mj["stamina"].as_f64().unwrap(),
+            &format!("{who} stamina"),
+        );
+        assert_eq!(
+            m.formation,
+            mj["formation"].as_u64().unwrap() as usize,
+            "{who} formation"
+        );
+        assert_eq!(m.slot, mj["slot"].as_i64().unwrap() as i32, "{who} slot");
+        assert_eq!(
+            m.charging,
+            mj["charging"].as_bool().unwrap(),
+            "{who} charging"
+        );
+        cmp_opt_f64(
+            m.charge_spd,
+            &mj["charge_spd"],
+            &format!("{who} charge_spd"),
+        );
+        cmp_f64(
+            m.charge_dist,
+            mj["charge_dist"].as_f64().unwrap(),
+            &format!("{who} charge_dist"),
+        );
+        cmp_f64(
+            m.charge_dir_x,
+            mj["charge_dir"][0].as_f64().unwrap(),
+            &format!("{who} charge_dir_x"),
+        );
+        cmp_f64(
+            m.charge_dir_y,
+            mj["charge_dir"][1].as_f64().unwrap(),
+            &format!("{who} charge_dir_y"),
+        );
+        cmp_f64(
+            m.flash_t,
+            mj["flash_t"].as_f64().unwrap(),
+            &format!("{who} flash_t"),
+        );
+        assert_eq!(m.moved, mj["moved"].as_bool().unwrap(), "{who} moved");
+        assert_eq!(m.dead, mj["dead"].as_bool().unwrap(), "{who} dead");
+        cmp_f64(m.r, mj["r"].as_f64().unwrap(), &format!("{who} r"));
+        cmp_f64(m.dev, mj["dev"].as_f64().unwrap(), &format!("{who} dev"));
+        cmp_f64(
+            m.dev_fore,
+            mj["dev_fore"].as_f64().unwrap(),
+            &format!("{who} dev_fore"),
+        );
+        cmp_f64(
+            m.stuck_t,
+            mj["stuck_t"].as_f64().unwrap(),
+            &format!("{who} stuck_t"),
+        );
+        cmp_f64(
+            m.detouring,
+            mj["detouring"].as_f64().unwrap(),
+            &format!("{who} detouring"),
+        );
+        cmp_f64(
+            m.pressure_t,
+            mj["pressure_t"].as_f64().unwrap(),
+            &format!("{who} pressure_t"),
+        );
+        cmp_f64(
+            m.push_t,
+            mj["push_t"].as_f64().unwrap(),
+            &format!("{who} push_t"),
+        );
+        cmp_f64(m.dvx, mj["dv"][0].as_f64().unwrap(), &format!("{who} dvx"));
+        cmp_f64(m.dvy, mj["dv"][1].as_f64().unwrap(), &format!("{who} dvy"));
+        cmp_f64(
+            m.side_x,
+            mj["side"][0].as_f64().unwrap(),
+            &format!("{who} side_x"),
+        );
+        cmp_f64(
+            m.side_y,
+            mj["side"][1].as_f64().unwrap(),
+            &format!("{who} side_y"),
+        );
+        cmp_f64(
+            m.side_t,
+            mj["side"][2].as_f64().unwrap(),
+            &format!("{who} side_t"),
+        );
+        cmp_f64(
+            m.avoid_side,
+            mj["avoid"][0].as_f64().unwrap(),
+            &format!("{who} avoid_side"),
+        );
+        cmp_f64(
+            m.avoid_t,
+            mj["avoid"][1].as_f64().unwrap(),
+            &format!("{who} avoid_t"),
+        );
+        cmp_f64(
+            m.wall_t,
+            mj["wall_t"].as_f64().unwrap(),
+            &format!("{who} wall_t"),
+        );
+        let pw = m.part_with.map(f64::from);
+        cmp_opt_f64(pw, &mj["part_with"], &format!("{who} part_with"));
+        cmp_opt_f64(m.part_s, &mj["part_s"], &format!("{who} part_s"));
+        cmp_opt_f64(m.h_t, &mj["h_t"], &format!("{who} h_t"));
+        if let Some(v) = mj["h_flip"].as_bool() {
+            assert_eq!(m.h_flip, v, "{who} h_flip");
+        }
+        cmp_opt_f64(m.hx, &mj["h"][0], &format!("{who} hx"));
+        cmp_opt_f64(m.hy, &mj["h"][1], &format!("{who} hy"));
+        cmp_opt_f64(m.hx2, &mj["h2"][0], &format!("{who} hx2"));
+        cmp_opt_f64(m.hy2, &mj["h2"][1], &format!("{who} hy2"));
+        if let Some(v) = mj["bleed_tick"].as_u64() {
+            assert_eq!(m.bleed_tick, Some(v), "{who} bleed_tick");
+        }
+        cmp_opt_f64(m.knock_at, &mj["knock_at"], &format!("{who} knock_at"));
+        assert_eq!(m.fled, mj["fled"].as_bool().unwrap_or(false), "{who} fled");
+    }
+}
+// __TEST__
+#[test]
+fn replay_ticks_match_reference() {
+    for (id, level, k) in FIXTURES {
+        let path = format!("tests/reference/replay/{id}-L{level}-K{k}.json");
+        let j: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let mut b = Battle::new(&ScenarioSpec {
+            seed: 77,
+            map: None,
+            men: None,
+            red: Some(Vec::new()),
+            blue: Some(Vec::new()),
+        });
+        load_state(&mut b, &j["before"]);
+        let dt = j["dt"].as_f64().unwrap();
+        b.update(dt);
+        cmp_state(&b, &j["after"], &format!("{id} L{level} K{k}"));
+    }
+}
