@@ -7,3 +7,10 @@ authors.workspace = true
 [dependencies]
 bevy_ecs.workspace = true
 sim-data.workspace = true
+
+[dev-dependencies]
+# float_roundtrip: correctly-rounded JSON float parsing — the parity tests
+# compare bit-exact doubles against the JS oracle; the fast path is ~1 ulp off
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+

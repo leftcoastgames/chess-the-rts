@@ -1,0 +1,164 @@
+//! field.rs
+//! Produces: the Field — ground tiles, the clearance map (px to the nearest
+//! impassable tile, saturating at CLEAR_MAX), border distances and ground
+//! lookups — a byte-exact port of the prototype's typed arrays.
+//! Consumes: sim-data (TERRAIN, cfg).  See terrain.rs for the generators.
+//! PARITY: Float32Array storage is mirrored exactly (f64 compute → f32 store →
+//! f32 load).
+
+#![allow(clippy::needless_range_loop)]
+
+use sim_data::config::cfg;
+use sim_data::tables::TERRAIN;
+
+/// The field: ground, clearance and border distances — all f32, exactly like
+/// the prototype's typed arrays.
+#[derive(Clone)]
+pub struct Field {
+    pub cols: usize,
+    pub rows: usize,
+    pub w: f64,
+    pub h: f64,
+    pub tiles: Vec<u8>,
+    pub clearance: Vec<f32>,
+    pub border: Vec<f32>,
+    /// the deployment zone depth (px) the generator kept free of water/rock
+    pub band: f64,
+}
+
+impl Field {
+    pub fn tile_at(&self, x: f64, y: f64) -> u8 {
+        let c = ((x / cfg::TILE as f64) as i64).clamp(0, self.cols as i64 - 1) as usize;
+        let r = ((y / cfg::TILE as f64) as i64).clamp(0, self.rows as i64 - 1) as usize;
+        self.tiles[r * self.cols + c]
+    }
+
+    pub fn passable(&self, x: f64, y: f64) -> bool {
+        TERRAIN[self.tile_at(x, y) as usize].passable
+    }
+
+    pub fn terrain_speed_at(&self, x: f64, y: f64) -> f64 {
+        TERRAIN[self.tile_at(x, y) as usize].speed
+    }
+
+    pub fn on_hill(&self, x: f64, y: f64) -> bool {
+        self.tile_at(x, y) == 2
+    }
+
+    pub fn in_forest(&self, x: f64, y: f64) -> bool {
+        self.tile_at(x, y) == 1
+    }
+
+    pub fn clearance_at(&self, x: f64, y: f64) -> f64 {
+        let c = ((x / cfg::TILE as f64) as i64).clamp(0, self.cols as i64 - 1) as usize;
+        let r = ((y / cfg::TILE as f64) as i64).clamp(0, self.rows as i64 - 1) as usize;
+        self.clearance[r * self.cols + c] as f64
+    }
+
+    /// nearest point to (x, y) with at least `need` px of clearance (spiral
+    /// over tiles, ring by ring) — 03b_battle.js nearestClearPoint.
+    pub fn nearest_clear_point(&self, x: f64, y: f64, need: f64) -> (f64, f64) {
+        let ts = cfg::TILE as f64;
+        let c0 = ((x / ts) as i64).clamp(0, self.cols as i64 - 1);
+        let r0 = ((y / ts) as i64).clamp(0, self.rows as i64 - 1);
+        if self.clearance_at(x, y) >= need {
+            return (x, y);
+        }
+        for rad in 1i64..=12 {
+            let mut bx: Option<(f64, f64)> = None;
+            let mut bd = 1e12f64;
+            for dc in -rad..=rad {
+                for dr in -rad..=rad {
+                    if dc.abs().max(dr.abs()) != rad {
+                        continue;
+                    }
+                    let c = c0 + dc;
+                    let r = r0 + dr;
+                    if c < 0 || c >= self.cols as i64 || r < 0 || r >= self.rows as i64 {
+                        continue;
+                    }
+                    if (self.clearance[(r as usize) * self.cols + c as usize] as f64) < need {
+                        continue;
+                    }
+                    let px = (c as f64 + 0.5) * ts;
+                    let py = (r as f64 + 0.5) * ts;
+                    let dd = (x - px) * (x - px) + (y - py) * (y - py);
+                    if dd < bd {
+                        bd = dd;
+                        bx = Some((px, py));
+                    }
+                }
+            }
+            if let Some(p) = bx {
+                return p;
+            }
+        }
+        (x, y)
+    }
+
+    /// nearest open tile centre to (x, y) — 03b_battle.js nearestOpenTile
+    /// (the `blocked` filter arrives with the traffic slice, plan 01e).
+    pub fn nearest_open_tile(
+        &self,
+        x: f64,
+        y: f64,
+        fx: Option<f64>,
+        fy: Option<f64>,
+    ) -> Option<(f64, f64)> {
+        let ts = cfg::TILE as f64;
+        let c0 = ((x / ts) as i64).clamp(0, self.cols as i64 - 1);
+        let r0 = ((y / ts) as i64).clamp(0, self.rows as i64 - 1);
+        for rad in 0i64..=20 {
+            let mut best: Option<(f64, f64)> = None;
+            let mut bd = f64::INFINITY;
+            for dc in -rad..=rad {
+                for dr in -rad..=rad {
+                    if dc.abs().max(dr.abs()) != rad {
+                        continue;
+                    }
+                    let c = c0 + dc;
+                    let r = r0 + dr;
+                    if c < 0 || c >= self.cols as i64 || r < 0 || r >= self.rows as i64 {
+                        continue;
+                    }
+                    let idx = (r as usize) * self.cols + c as usize;
+                    if !TERRAIN[self.tiles[idx] as usize].passable {
+                        continue;
+                    }
+                    if (self.clearance[idx] as f64) < cfg::MEMBER_R * 0.8 {
+                        continue;
+                    }
+                    let px = (c as f64 + 0.5) * ts;
+                    let py = (r as f64 + 0.5) * ts;
+                    let dd = match (fx, fy) {
+                        (Some(fx), Some(fy)) => (fx - px) * (fx - px) + (fy - py) * (fy - py),
+                        _ => (x - px) * (x - px) + (y - py) * (y - py),
+                    };
+                    if dd < bd {
+                        bd = dd;
+                        best = Some((px, py));
+                    }
+                }
+            }
+            if best.is_some() {
+                return best;
+            }
+        }
+        None
+    }
+}
+
+/// How far each tile centre is from the field's border (a wall to a block).
+pub fn borders(cols: usize, rows: usize, tile: f64) -> Vec<f32> {
+    let w = cols as f64 * tile;
+    let h = rows as f64 * tile;
+    let mut out = vec![0f32; cols * rows];
+    for r in 0..rows {
+        for c in 0..cols {
+            let px = (c as f64 + 0.5) * tile;
+            let py = (r as f64 + 0.5) * tile;
+            out[r * cols + c] = px.min(w - px).min(py).min(h - py) as f32;
+        }
+    }
+    out
+}
