@@ -1,6 +1,25 @@
 # Progress
 
-## Working now (plan 01a — the reference harness, 2026-12-07)
+## Working now (plan 01b — men move, 2026-12-07)
+
+- **State-replay parity GREEN**: 9 fixtures (GAP-WIDE/NARROW × L1/L2 ×
+  K ∈ {30,150,400}) — load a live-engine mid-march state, one
+  `update(1/30)`, every member & formation field **byte-exact** (f64 bits):
+  positions, velocities, steering intent (dv), stuck clocks, side-step
+  biases, avoid state, wall refusals, cohesion/shock/meanDev, slot
+  feed-forward — through crowding, wall slides and gap walls
+- `movement.rs`: moveMember + integrate + lineWalkable + stamina_step
+- `contacts.rs`: resolveContacts (2 sweeps, weights/brace/right-of-way,
+  wall-share probe, bump + friction, sidestep politics)
+- `battle.rs`: update(dt) pipeline in the prototype's exact order (anchors/
+  traffic/combat/morale are ordered stubs, each tagged with its slice);
+  updateCohesion; grid on Battle
+- grid: `query_ordered` — the JS iteration order (row-major cells, insertion
+  order, dead+distance pre-filter), replacing the sort+dedup for the core
+- harness: `run_course.mjs --replay C L K` (live K ticks → neutralized tick
+  → before/after state dumps; astar/buildPath throw if they ever fire)
+
+## Working (plan 01a — the reference harness, 2026-12-07)
 
 - **The oracle exists**: `tools/proto/run_course.mjs` runs the archived JS
   engine headless (course builders mirrored verbatim from 09_courses.js);

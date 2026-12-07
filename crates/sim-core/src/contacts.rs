@@ -1,0 +1,312 @@
+//! contacts.rs
+//! Produces: resolveContacts — the two-sweep hard-collision pass: overlap
+//! correction by weight (brace, right of way, charge momentum), the inelastic
+//! bump + tangential friction, and the sidestep politics (who parts for whom)
+//! — 03b_battle.js ports, line for line.  Iteration order is load-bearing:
+//! members in battle order, candidates in the grid's own order (row-major
+//! cells, insertion order), seen-capped at 48, two sweeps.
+//! Consumes: battle.rs, field.rs, grid.rs, sim-data.
+
+use crate::battle::{Battle, Member, MoraleState};
+use sim_data::config::cfg;
+use sim_data::tables;
+
+/// MAX_BODY_R — the biggest body radius any unit type can have (03b line 10).
+fn max_body_r() -> f64 {
+    tables::TYPES
+        .iter()
+        .map(|t| t.spacing)
+        .fold(f64::NEG_INFINITY, f64::max)
+        * cfg::BODY_K
+}
+
+/// the sidestep politics (the JS `sidestep` closure): the blocked man steps
+/// around, a man of another friendly block shuffles aside the same way; the
+/// side comes from the geometry, dead-on pairs keep a fixed side.
+fn sidestep(pusher: &mut Member, holder: &mut Member, move_holder: bool) {
+    pusher.push_t = 0.2;
+    let px = pusher.dvx;
+    let py = pusher.dvy;
+    let pl = (px * px + py * py).sqrt();
+    if pl <= 1.0 {
+        return;
+    }
+    let mut lat = (px * (holder.y - pusher.y) - py * (holder.x - pusher.x)) / pl;
+    if lat.abs() < 2.5 {
+        // dead-on: keep a fixed side so the pair does not dither
+        if holder.part_with != Some(pusher.id) {
+            holder.part_with = Some(pusher.id);
+            holder.part_s = Some(if (holder.id + pusher.id) & 1 == 1 {
+                1.0
+            } else {
+                -1.0
+            });
+        }
+        lat = holder.part_s.unwrap();
+    } else {
+        lat = if lat > 0.0 { 1.0 } else { -1.0 };
+    }
+    let lx = (-py / pl) * lat; // toward the holder's side
+    let ly = (px / pl) * lat;
+    if !pusher.charging {
+        pusher.side_x = -lx * pusher.speed * cfg::SIDE_PUSH;
+        pusher.side_y = -ly * pusher.speed * cfg::SIDE_PUSH;
+        pusher.side_t = 0.3;
+    }
+    if move_holder && !holder.charging {
+        holder.side_x = lx * holder.speed * cfg::SIDE_HOLD;
+        holder.side_y = ly * holder.speed * cfg::SIDE_HOLD;
+        holder.side_t = 0.45;
+    }
+}
+// __RESOLVE__
+impl Battle {
+    /// 03b_battle.js resolveContacts — two sweeps over every member's grid
+    /// neighbourhood: overlap correction by weight (brace, right of way,
+    /// charge momentum), the inelastic bump + tangential friction, and the
+    /// sidestep politics.  Iteration order is load-bearing.
+    // approx_constant: the JS stacked-pair split literally uses 0.70710678 —
+    // "fixing" it to FRAC_1_SQRT_2 would change the value and break parity
+    #[allow(clippy::approx_constant)]
+    pub fn resolve_contacts(&mut self) {
+        let slop = cfg::COLL_SLOP;
+        let mr = cfg::MEMBER_R;
+        let reach = max_body_r() + 6.0;
+        let (w, h) = (self.field.w, self.field.h);
+        let mut out: Vec<usize> = Vec::new();
+        let mut again = true;
+        let mut sweep = 0usize;
+        while sweep < 2 && again {
+            again = false;
+            for i in 0..self.members.len() {
+                let (mx, my, m_r) = {
+                    let m = &self.members[i];
+                    (m.x, m.y, m.r)
+                };
+                self.grid
+                    .query_ordered(mx, my, m_r + reach, &self.members, &mut out);
+                let mut seen = 0usize;
+                for &oi in &out {
+                    if oi == i || self.members[oi].dead {
+                        continue;
+                    }
+                    seen += 1;
+                    if seen > 48 {
+                        break; // the JS callback returns true past 48 candidates
+                    }
+                    let m_army = self.formations[self.members[i].formation].army;
+                    let o_army = self.formations[self.members[oi].formation].army;
+                    let m_routing =
+                        self.formations[self.members[i].formation].state == MoraleState::Routing;
+                    let o_routing =
+                        self.formations[self.members[oi].formation].state == MoraleState::Routing;
+                    let same_f = self.members[i].formation == self.members[oi].formation;
+                    let m_lane_t = self.formations[self.members[i].formation].lane_t;
+                    let friend = m_army == o_army;
+                    // disjoint mutable borrows of the pair, whichever order
+                    let (lo, hi) = if i < oi { (i, oi) } else { (oi, i) };
+                    let (first, second) = self.members.split_at_mut(hi);
+                    let (m, o): (&mut Member, &mut Member) = if i == lo {
+                        (&mut first[i], &mut second[oi - hi])
+                    } else {
+                        (&mut second[i - hi], &mut first[oi])
+                    };
+                    // __PAIR__
+                    let dx = o.x - m.x;
+                    let dy = o.y - m.y;
+                    let rr = m.r + o.r;
+                    let d2 = dx * dx + dy * dy;
+                    let lim = if sweep > 0 { rr - slop } else { rr };
+                    if d2 >= lim * lim {
+                        continue;
+                    }
+                    let d = d2.sqrt();
+                    let (nx, ny) = if d < 0.01 {
+                        // exactly stacked: deterministic split
+                        let flip = (m.id * 7 + o.id * 13) & 1 == 1;
+                        if flip {
+                            (0.70710678, 0.70710678)
+                        } else {
+                            (1.0, 0.0)
+                        }
+                    } else {
+                        (dx / d, dy / d)
+                    };
+                    let corr = rr - d - slop;
+                    if sweep > 0 && corr <= 0.0 {
+                        continue;
+                    }
+                    // intent: how hard each is trying to move through the other
+                    let a = m.dvx * nx + m.dvy * ny; // m presses toward o
+                    let b = -(o.dvx * nx + o.dvy * ny); // o presses toward m
+                    let mut wm = m.speed.max(1.0);
+                    let mut wo = o.speed.max(1.0);
+                    let mm = if m.charging {
+                        1.0 + cfg::CHARGE_MASS * (m.charge_dist / 260.0).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    let om = if o.charging {
+                        1.0 + cfg::CHARGE_MASS * (o.charge_dist / 260.0).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    if m.charging {
+                        wm *= mm;
+                    } else if !friend && !m_routing {
+                        // standing in his place in the ranks is braced: far harder
+                        // to shove than one knocked out of it (plan 03 adds charge)
+                        let spacing = tables::unit(m.type_key).spacing;
+                        let melee = if tables::unit(m.type_key).melee {
+                            1.0
+                        } else {
+                            0.35
+                        };
+                        wm *= 1.0
+                            + (if om != 0.0 {
+                                cfg::BRACE_CHARGE
+                            } else {
+                                cfg::BRACE
+                            }) * (1.0 - m.dev / (2.0 * spacing)).clamp(0.0, 1.0)
+                                * melee;
+                    }
+                    if o.charging {
+                        wo *= om;
+                    } else if !friend && !o_routing {
+                        let spacing = tables::unit(o.type_key).spacing;
+                        let melee = if tables::unit(o.type_key).melee {
+                            1.0
+                        } else {
+                            0.35
+                        };
+                        wo *= 1.0
+                            + (if mm != 0.0 {
+                                cfg::BRACE_CHARGE
+                            } else {
+                                cfg::BRACE
+                            }) * (1.0 - o.dev / (2.0 * spacing)).clamp(0.0, 1.0)
+                                * melee;
+                    }
+                    let mut im = 1.0 / wm;
+                    let mut io = 1.0 / wo;
+                    let mut m_go = false;
+                    let mut o_go = false;
+                    if friend {
+                        let vm = (m.dvx * m.dvx + m.dvy * m.dvy).sqrt();
+                        let vo = (o.dvx * o.dvx + o.dvy * o.dvy).sqrt();
+                        m_go = a > 4.0 && a > 0.5 * vm; // pressing INTO, not brushing past
+                        o_go = b > 4.0 && b > 0.5 * vo;
+                        // right of way: whoever has somewhere to go is the harder to stop
+                        if m_go && !o_go {
+                            im *= cfg::RIGHT_OF_WAY;
+                        } else if o_go && !m_go {
+                            io *= cfg::RIGHT_OF_WAY;
+                        } else if m_go && o_go && !m.charging && !o.charging {
+                            if m.dev > o.dev * 1.5 + 8.0 {
+                                io *= cfg::RIGHT_OF_WAY;
+                            } else if o.dev > m.dev * 1.5 + 8.0 {
+                                im *= cfg::RIGHT_OF_WAY;
+                            }
+                        }
+                    }
+                    // __PAIR2__
+                    if corr > 0.0 {
+                        again = true;
+                        let inv = im + io;
+                        let mut s_m = corr * im / inv;
+                        let mut s_o = corr * io / inv;
+                        // never shove a man into a wall: the other side takes that
+                        // share — but only onto free ground (the merged share is
+                        // probed again; two wedged men keep their overlap this tick)
+                        if s_m > 0.0
+                            && self.field.clearance_at(m.x - nx * s_m, m.y - ny * s_m) < mr * 0.8
+                        {
+                            s_o += s_m;
+                            s_m = 0.0;
+                        }
+                        if s_o > 0.0
+                            && self.field.clearance_at(o.x + nx * s_o, o.y + ny * s_o) < mr * 0.8
+                        {
+                            s_m += s_o;
+                            s_o = 0.0;
+                            if s_m > 0.0
+                                && self.field.clearance_at(m.x - nx * s_m, m.y - ny * s_m)
+                                    < mr * 0.8
+                            {
+                                s_m = 0.0;
+                            }
+                        }
+                        m.x = (m.x - nx * s_m).clamp(4.0, w - 4.0);
+                        m.y = (m.y - ny * s_m).clamp(4.0, h - 4.0);
+                        o.x = (o.x + nx * s_o).clamp(4.0, w - 4.0);
+                        o.y = (o.y + ny * s_o).clamp(4.0, h - 4.0);
+                        if !friend {
+                            m.pressure_t = 0.4;
+                            o.pressure_t = 0.4;
+                            m.push_t = 0.2;
+                            o.push_t = 0.2;
+                        }
+                    }
+                    if sweep > 0 {
+                        continue;
+                    }
+                    // bump: cancel the approaching normal velocity (inelastic — men
+                    // do not bounce off men)
+                    let rvx = o.vx - m.vx;
+                    let rvy = o.vy - m.vy;
+                    let vn = rvx * nx + rvy * ny;
+                    let inv = im + io;
+                    if vn < 0.0 {
+                        let j = -vn / inv;
+                        m.vx -= nx * j * im;
+                        m.vy -= ny * j * im;
+                        o.vx += nx * j * io;
+                        o.vy += ny * j * io;
+                    }
+                    // tangential rubbing
+                    let vt = -rvx * ny + rvy * nx;
+                    if vt != 0.0 {
+                        let jt =
+                            -vt * (if friend {
+                                cfg::FRICTION_FRIEND
+                            } else {
+                                cfg::FRICTION_ENEMY
+                            }) / inv;
+                        m.vx += ny * jt * im;
+                        m.vy -= nx * jt * im;
+                        o.vx -= ny * jt * io;
+                        o.vy += nx * jt * io;
+                    }
+                    // the charge-bleed / knock-back block is enemy-only (plan 03);
+                    // every course cohort is army 0, so `friend` is always true here
+                    if friend && (m_go || o_go) {
+                        let lane_f = same_f && m_lane_t > 0.0;
+                        if lane_f && m_go != o_go {
+                            // the block's ranks are held open for this very pusher:
+                            // the man in the lane stands his place, the pusher goes on
+                            if m_go {
+                                sidestep(m, o, false);
+                            } else {
+                                sidestep(o, m, false);
+                            }
+                        } else if m_go && o_go {
+                            // both pressing: both give way
+                            sidestep(m, o, false);
+                            sidestep(o, m, false);
+                        } else {
+                            let (pusher, holder) = if m_go { (m, o) } else { (o, m) };
+                            // a man of the same block stands his place — unless the
+                            // one behind has much farther to go: he shuffles aside
+                            sidestep(
+                                pusher,
+                                holder,
+                                !same_f || pusher.dev > holder.dev * 1.5 + 8.0,
+                            );
+                        }
+                    }
+                }
+            }
+            sweep += 1;
+        }
+    }
+}

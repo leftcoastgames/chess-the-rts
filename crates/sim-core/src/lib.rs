@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod battle;
+pub mod contacts;
 pub mod courses;
 pub mod field;
 pub mod formation;
@@ -15,6 +16,7 @@ pub mod lattice;
 pub mod layout;
 pub mod math;
 pub mod member;
+pub mod movement;
 pub mod rng;
 pub mod systems;
 pub mod terrain;
