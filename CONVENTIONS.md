@@ -1,0 +1,75 @@
+# chess_the_rts — Editing Conventions & Rules
+
+> **The AI editing quick-reference for this repo.**  Rules to follow when
+> editing code + the standards that keep the port faithful.
+> For the *what*, see `memory-bank/projectbrief.md`.  For the *stack*, see
+> `memory-bank/techContext.md`.  For rulings, `memory-bank/decision-log.md`.
+> For the record, `docs/dev_log.md`.
+
+---
+
+## 1. What the AI may and may not edit
+
+- **Functional code — Rust under `crates/`, GDScript under `godot/`, scenes,
+  `project.godot`, `tools/*.sh` — requires explicit permission.**  Ask first;
+  never edit on assumption.
+- **Freely editable without permission:** documentation (`.md`),
+  `memory-bank/`, and code comments inside existing files.
+- Comments describe existing code only — never hide functional code inside
+  comments, and never comment out dead code (delete it instead).
+
+## 2. The laws
+
+1. **Boundary law** — `sim-core` and `sim-data` depend only on `bevy_ecs`
+   (+ serde later); never on godot.  The bridge (`sim-gdext`) depends on sim;
+   sim never on the bridge.  Enforced by `tools/check.sh`'s audit.
+2. **Determinism law** — seeded `Mulberry32` only (bit-exact JS port, pinned by
+   parity tests); fixed 30 Hz tick; single-threaded schedule; every random/IO
+   function wears its impurity in its signature (purity by injection); f64 in
+   the core, f32 only at the view boundary.
+3. **The ONE table** — every tuning constant lives in `sim-data`.  Ported
+   values are LAW: never re-tune without a measured, decision-ruled change
+   recorded in `docs/dev_log.md` — decision rule set *before* the experiment;
+   honest reverts keep their numbers (the turn-4 way).
+4. **The gate** — nothing lands that doesn't pass `./tools/check.sh` (fmt,
+   clippy `-D warnings`, tests, boundary audit, headless Godot smoke).
+5. **The view reads, never writes** — Godot draws snapshots and sends orders
+   through `SimHost`; it never mutates simulation state by any other path.
+
+## 3. Comment standards
+
+- **Rust:** every module opens with a 3-line `//!` block (produces / consumes);
+  every `pub fn` gets a one-line `///` doc; in-function comments only for
+  non-obvious blocks ≥ 4 lines.
+- **GDScript (the CD50 law):** every comment starts with `##`; each file opens
+  with exactly 3 `##` lines (name / what it produces / what it consumes); each
+  function gets exactly one `##` line describing its job.
+- File names snake_case everywhere; Rust struct names PascalCase.
+
+## 4. Commit style
+
+- `scope: description` — short subject, present tense (`sim: …`, `godot: …`,
+  `bridge: …`, `tools: …`, `docs: …`, `foundation: …`).
+- The gate must be green at every pushed commit.
+
+## 5. Memory-bank maintenance (condensed)
+
+- **Decision** → `memory-bank/decision-log.md` at the moment of ruling (dated,
+  with the why).
+- **State** (what the code IS) → `memory-bank/projectMap.md` / `techContext.md`;
+  **activity** (what we're DOING) → `activeContext.md` / `progress.md`.
+- Don't update for uncommitted WIP or opinion/discussion.  When unsure: state →
+  projectMap, activity → activeContext.
+
+## 6. Bugs-if-broken (verify on every edit)
+
+1. **Schedule order:** bodies before members (`systems.rs`) — the pose data
+   must exist before members read it (write-before-read, the ECS cousin of
+   CD50's write-before-emit).
+2. **Same seed, same battle** — any change to spawn order, iteration order, or
+   float operation order is a determinism break; the parity tests must stay
+   green.
+3. **Boundary audit green** — a stray godot dependency in a sim crate compiles
+   fine and rots the core; `check.sh` catches it.  Never skip the gate.
+4. **Fixed tick only** — no system reads wall-clock time; the view's
+   accumulator is the only dt source.
