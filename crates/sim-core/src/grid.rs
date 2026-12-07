@@ -58,6 +58,45 @@ impl SpatialGrid {
         out.sort_unstable();
         out.dedup();
     }
+    /// 03_sim.js SpatialGrid.query — EXACT iteration order (cells row-major,
+    /// candidates in insertion order per cell), dead-skipped and
+    /// distance-filtered here; results in battle-member order per cell.
+    /// Contact resolution is order-sensitive: never sort or dedup.
+    pub fn query_ordered(
+        &self,
+        x: f64,
+        y: f64,
+        radius: f64,
+        members: &[crate::battle::Member],
+        out: &mut Vec<usize>,
+    ) {
+        out.clear();
+        let c0 = (((x - radius - self.min_x) / self.cell) as i64).clamp(0, self.cols as i64 - 1)
+            as usize;
+        let c1 = (((x + radius - self.min_x) / self.cell) as i64).clamp(0, self.cols as i64 - 1)
+            as usize;
+        let r0 = (((y - radius - self.min_y) / self.cell) as i64).clamp(0, self.rows as i64 - 1)
+            as usize;
+        let r1 = (((y + radius - self.min_y) / self.cell) as i64).clamp(0, self.rows as i64 - 1)
+            as usize;
+        let r2 = radius * radius;
+        for r in r0..=r1 {
+            let base = r * self.cols;
+            for c in c0..=c1 {
+                for &id in &self.buckets[base + c] {
+                    let m = &members[id as usize];
+                    if m.dead {
+                        continue;
+                    }
+                    let dx = x - m.x;
+                    let dy = y - m.y;
+                    if dx * dx + dy * dy <= r2 {
+                        out.push(id as usize);
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

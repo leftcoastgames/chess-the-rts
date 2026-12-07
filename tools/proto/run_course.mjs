@@ -282,6 +282,91 @@ function runTrace(id, level, ticks) {
       devMaxSp: +w.devMaxSp.toFixed(2), walked: +w.walked.toFixed(1) })) } });
 }
 
+// ---- state replay (plan 01b) ---------------------------------------------
+// Live-run K ticks of the FULL engine, dump the complete state, neutralize
+// the slices not yet ported (anchors 01c, traffic 01e, morale/charges 03),
+// step exactly one tick, dump again.  The Rust side loads `before`, runs its
+// own single tick, and must match `after` byte for byte.  astar/buildPath
+// THROW during the replay tick — the gate courses never call them (probed),
+// and if one ever would, the capture fails loudly instead of diverging.
+const N = (v) => (v === undefined || v === null ? null : v);
+
+function dumpState(b) {
+  return {
+    time: b.time, tick: b.tick, work: b._work, plan_work: b._planWork, plan_tick: b._planTick,
+    formations: b.formations.map((f) => ({
+      id: f.id, army: b.armies.indexOf(f.army),
+      anchor: [f.anchor.x, f.anchor.y], facing: f.facing, av: [f.avx, f.avy],
+      dest: f.dest ? [f.dest.x, f.dest.y] : null,
+      dest_facing: N(f.destFacing), dest_facing_hold: f.destFacingHold,
+      files: f.files, files_ordered: f.filesOrdered, slot_count: f.slotCount,
+      lattice_ranks: f.latticeRanks, free_slots: f.freeSlots, files_line: f.filesLine,
+      column: f.column, lat_shift: f.latShift, _col_t: f._colT,
+      lane_t: f.laneT, lane_half: f.laneHalf, lane_axis: f.laneAxis, lane_off: f.laneOff,
+      lane_side: f.laneSide, lane_for: f.laneFor, _lane_w: f._laneW, _lane_wt: N(f._laneWT),
+      _lane_done: N(f._laneDone), _lane_t0: N(f._laneT0),
+      keep_facing: f.keepFacing, dominant: f.type, inspired: f.inspired,
+      spacing: f.spacing, depth: f.depth, speed: f.speed, bound_radius: f.boundRadius,
+      half_depth: f.halfDepth, turn_rate: f.turnRate,
+      cohesion: f.cohesion, shock: f.shock, morale: f.morale, morale_base: f.moraleBase,
+      state: f.state, initial_count: f.initialCount,
+      members: f.members.map((m) => b.members.indexOf(m)),
+      slots: f.slots.map((s) => [s.x, s.y, s.px, s.py, s.pt, s.vx, s.vy]),
+      compress_t: f.compressT, flank_contact_t: f.flankContactT, in_contact_t: f.inContactT,
+      death_t: f.deathT, charging_count: f.chargingCount, anticipate_t: f.anticipateT,
+      rally_near: f.rallyNear, moving: f.moving, wheeling: f.wheeling, body_drag: f.bodyDrag,
+      hold_t: f.holdT, stall_t: f.stallT, creeping: f.creeping, far_frac: f.farFrac,
+      block_frac: f.blockFrac, mean_dev: f.meanDev, compact_t2: f.compactT2,
+      _settle_t: f._settleT, dress_t2: f.dressT2, _dress_t: f._dressT,
+      _dress_done: f._dressDone, dirty: f.dirty, removed: f.removed, stats_t: f.statsT,
+      _m_t: f._mT, _m_dur: f._mDur, _m_a: f._mA, _m_b: f._mB, _m_k: f._mK,
+      _order_t: N(f._orderT), _goal_wait_t: f._goalWaitT, _plan_pending: f._planPending,
+      _replan: f._replan, _route_s: f._routeS, _route_off: f._routeOff,
+      _queue_wait: f._queueWait, _yield_wait: f._yieldWait, _lane_ready: f._laneReady,
+    })),
+    members: b.members.map((m) => ({
+      id: m.id, type: m.type, x: m.x, y: m.y, vx: m.vx, vy: m.vy, hp: m.hp,
+      stamina: m.stamina,
+      formation: b.formations.indexOf(m.f),
+      slot: m.slot, charging: m.charging,
+      charge_spd: N(m.chargeSpd), charge_dist: N(m.chargeDist),
+      charge_dir: [N(m.chargeDirX), N(m.chargeDirY)],
+      flash_t: m.flashT, moved: m.moved, dead: m.dead, r: m.r, dev: m.dev,
+      dev_fore: m.devFore, stuck_t: m.stuckT, detouring: m.detouring,
+      pressure_t: m.pressureT, push_t: m.pushT,
+      dv: [m.dvx, m.dvy], side: [m.sideX, m.sideY, m.sideT],
+      avoid: [m.avoidSide, m.avoidT], wall_t: m.wallT || 0,
+      part_with: N(m._partWith), part_s: N(m._partS),
+      h_t: N(m._hT), h_flip: m._hFlip === undefined ? null : m._hFlip,
+      h: [N(m._hx), N(m._hy)], h2: [N(m._hx2), N(m._hy2)],
+      knock_at: N(m._knockAt), fled: N(m.fled),
+    })),
+  };
+}
+
+function runReplay(id, level, k) {
+  const b = field();
+  const watches = SCENES[id].build(level, b);
+  paint(b, () => {});
+  for (const w of watches) if (w.order) w.f.orderMove(w.order[0], w.order[1]);
+  const dt = 1 / C.SIM_HZ;
+  for (let i = 0; i < k; i++) b.update(dt);
+  const before = dumpState(b);
+  const F = U.Formation.prototype, B = U.Battle.prototype;
+  F.updateAnchor = () => {};       // plan 01c
+  F.updateMorale = () => {};       // plan 03 (advances deathT + morale flow)
+  B.updateTraffic = () => {};      // plan 01e
+  B.tryStartCharge = () => {};     // plan 03
+  B.updateTrample = () => {};      // plan 03
+  B.astar = () => { throw new Error("astar fired during replay capture"); };
+  B.buildPath = () => { throw new Error("buildPath fired during replay capture"); };
+  b.update(dt);
+  const after = dumpState(b);
+  console.log(JSON.stringify({
+    kind: "replay", course: id, level, k, dt: 1 / C.SIM_HZ, before, after,
+  }));
+}
+
 // ---- CLI -----------------------------------------------------------------
 const args = process.argv.slice(2);
 const mode = args[0];
@@ -289,6 +374,7 @@ if (mode === "--list") console.log(Object.keys(SCENES).join("\n"));
 else if (mode === "--static") dumpStatic(args[1], Number(args[2]));
 else if (mode === "--field") dumpField(Number(args[1]));
 else if (mode === "--trace") runTrace(args[1], Number(args[2]), Number(args[3] ?? 3600));
+else if (mode === "--replay") runReplay(args[1], Number(args[2]), Number(args[3]));
 else {
   console.error("usage: run_course.mjs --static C L | --field L | --trace C L [TICKS] | --list");
   process.exit(1);
