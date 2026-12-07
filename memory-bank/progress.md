@@ -1,6 +1,23 @@
 # Progress
 
-## Working now (founding session, 2026-12-07)
+## Working now (plan 01a — the reference harness, 2026-12-07)
+
+- **The oracle exists**: `tools/proto/run_course.mjs` runs the archived JS
+  engine headless (course builders mirrored verbatim from 09_courses.js);
+  `tools/proto/dump_refs.sh` dumped 21 static reference layouts
+  (`crates/sim-core/tests/reference/static/`, 2.2 MB)
+- **Byte-exact ports**: field.rs (Field + ground lookups, nearestClearPoint,
+  nearestOpenTile), terrain.rs (genTerrain, buildClearance — f32-exact),
+  layout.rs (deployLayout + muster types), battle.rs (the faithful
+  Battle/Formation/Member core), lattice.rs (recomputeStats, computeSlots,
+  assignSlotsNearest, adoptMembers, orderMove, latticeFits/fit), courses.rs
+  (all nine builders + run_setup)
+- **`tests/ref_parity.rs` GREEN**: 9 courses × 2 levels + FIELD ×3 — tiles,
+  clearance, borders byte-exact; slots/members f64-exact (FIELD L3: 7,504 men)
+- serde_json `float_roundtrip` dev-dep — mandatory for the parity tests
+- Gate green with the full suite
+
+## Working (founding session, 2026-12-07)
 
 - Repo founded: git `main`, remotes (gitea primary + github mirror), repo-local
   identity, `.gitignore`
