@@ -1,0 +1,26 @@
+# ── Godot 4+ ────────────────────────────────────────────────
+.godot/
+godot/bin/*.so
+godot/bin/*.dll
+godot/bin/*.dylib
+godot/bin/*.wasm
+
+# ── Rust ────────────────────────────────────────────────────
+/target/
+
+# ── Aider artifacts ─────────────────────────────────────────
+.aider*
+
+# ── Secrets (NEVER commit API keys) ─────────────────────────
+.env
+*.local.json
+
+# ── Python (the archived prototype's build script) ──────────
+__pycache__/
+
+# ── OS / editor cruft ───────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
