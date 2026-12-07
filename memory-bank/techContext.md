@@ -28,7 +28,10 @@
 - Node v24.23.0 — reference-vector generation only (the JS parity pins)
 - cargo 1.93.0; `gitea` SSH alias → 192.168.1.150:2222, user `git`
 - Remotes: `origin` = `gitea:ssjmarx/chess_the_rts.git` (fetch) + dual push
-  (gitea, `git@github.com:leftcoastgames/chess_the_rts.git`) — knkn pattern
+  (gitea, `git@github.com:leftcoastgames/chess_the_rts.git`) — knkn pattern.
+  **VERIFY BOTH after every push** (`git ls-remote` on each URL): a failed
+  first push URL does not fail the push command, and its result is not
+  retried by the next one (founding-session lesson, 2026-12-07)
 - **Repo-local git identity `Corey Dunaway <corey@dunaway.io>`** — the global
   config is the Gmail identity; never rely on it here
 - Prototype archive: `docs/reference/js-prototype/` — read-only; the JS

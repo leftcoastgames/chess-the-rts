@@ -8,9 +8,14 @@
 - ✅ Rust workspace skeleton (sim-core / sim-data / sim-gdext)
 - ✅ Godot 4.7 project + bridge + battle slice scene
 - ✅ docs + memory-bank + CONVENTIONS + plans
-- 🔨 first full build + gate run — **GATE GREEN** (fmt, clippy, 12 tests,
+- ✅ first full build + gate run — **GATE GREEN** (fmt, clippy, 12 tests,
   boundary audit, headless Godot smoke with the extension initialized)
-- ⬜ founding commits → push to gitea + github
+- ✅ founding commits (3, `scope: description`) → pushed to gitea + github
+  mirror
+
+**Plan 00 is complete.**  Next: plan 01 — the movement & traffic port, with
+the course harness reborn as cargo tests (GAP-WIDE first).
+
 
 ## Immediate next (plan 01 — sim-core port: movement & traffic)
 
