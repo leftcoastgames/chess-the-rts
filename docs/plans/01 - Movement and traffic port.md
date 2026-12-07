@@ -1,0 +1,27 @@
+# Plan 01 — Movement & traffic port (sim-core)
+
+**Goal:** 03_sim.js's movement engine, faithfully — men keep their places
+through wheels, stalls, friends and narrow ground.
+
+**Scope:**
+
+- member velocity ramp (ACCEL/DECEL × walk), stuck clocks, dressRanks
+- body hold/stall laws (HOLD_MAX, STALL_CREEP/FREE), short orders translate
+  without turning (SIDE_*)
+- collisions: BODY_K hard bodies, COLL_SLOP, FRICTION_FRIEND/ENEMY,
+  RIGHT_OF_WAY, SIDE_PUSH/HOLD
+- terrain: `genTerrain` + `buildClearance` ports (parity-tested against the JS
+  output for the level-I seed)
+- route search: work budget (PLAN_BUDGET_WORK), fees (TIGHT_COST,
+  FRIEND_COST), LOOK_*
+- traffic: LANE_*, YIELD_*, FOLLOW_*, GOAL_WAIT_MAX; passages: PASS_*, GLIDE_*,
+  SQUEEZE_*, ASSIGN_*
+- the course harness reborn: 17 courses as data × 2 levels, checks as cargo
+  tests — GAP-WIDE → GAP-NARROW → CHANNEL → BOULDERS → OPEN-RANKS → OVERTAKE →
+  FRIEND-LINE/CONVOY/CROSS first (the prototype's sixteen 0/0 courses)
+
+**Gate:** the sixteen non-FIELD courses pass their bars at both levels in
+`cargo test`; FIELD runs and reports honestly (it is *expected* to fail —
+that is plan 05's work, not a regression to hide).
+
+**Out of scope:** combat (plan 03); Godot-side polish (plan 02).
