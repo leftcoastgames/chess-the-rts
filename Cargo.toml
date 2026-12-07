@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["crates/sim-core", "crates/sim-data", "crates/sim-gdext"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+authors = ["Corey Dunaway <corey@dunaway.io>"]
+
+[workspace.dependencies]
+bevy_ecs = "0.20.1"
+# gdext 0.5.6 compiles against the Godot 4.5 API (its newest); the Godot 4.7.2
+# runtime loads API-4.5 extensions fine (within-major GDExtension compat).
+godot = { version = "0.5.6", features = ["api-4-5"] }
+sim-core = { path = "crates/sim-core" }
+sim-data = { path = "crates/sim-data" }
