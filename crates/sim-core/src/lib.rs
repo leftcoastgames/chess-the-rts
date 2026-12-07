@@ -6,12 +6,18 @@
 
 #![forbid(unsafe_code)]
 
+pub mod battle;
+pub mod courses;
+pub mod field;
 pub mod formation;
 pub mod grid;
+pub mod lattice;
+pub mod layout;
 pub mod math;
 pub mod member;
 pub mod rng;
 pub mod systems;
+pub mod terrain;
 pub mod world;
 
 pub use formation::{Formation, Muster};

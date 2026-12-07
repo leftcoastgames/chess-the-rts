@@ -1,0 +1,638 @@
+//! battle.rs
+//! Produces: the faithful reference core — Battle, Formation, Member — plain
+//! ordered structs mirroring 03_sim.js / 03b_battle.js 1:1, so the trace-parity
+//! discipline holds (insertion order is load-bearing).  Lattice methods live in
+//! lattice.rs, course builders in courses.rs.  (Design note: bevy_ecs remains
+//! the presentation adapter — world.rs — not the parity core.)
+//! Consumes: field.rs, terrain.rs, layout.rs, rng.rs, sim-data.
+
+#![allow(dead_code)] // fields the later slices (01b–01f) consume
+#![allow(clippy::too_many_arguments)] // the port keeps the JS constructors' arity
+
+use crate::field::Field;
+use crate::layout::{DeployBlock, SideMuster, deploy_layout};
+use crate::rng::Mulberry32;
+use crate::terrain::{build_clearance, gen_terrain};
+use sim_data::config::cfg;
+use sim_data::tables;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MoraleState {
+    Steady,
+    Wavering,
+    Routing,
+}
+
+/// One place of the lattice (03_sim.js `this.slots[i]`).
+#[derive(Clone, Copy, Debug)]
+pub struct Slot {
+    pub x: f64,
+    pub y: f64,
+    pub px: f64,
+    pub py: f64,
+    pub pt: f64,
+    pub vx: f64,
+    pub vy: f64,
+}
+
+/// One soldier — 03_sim.js Member ctor, field for field.
+pub struct Member {
+    pub id: u32,
+    pub type_key: &'static str,
+    pub speed: f64,
+    pub hp: u8,
+    pub stamina: f64,
+    pub x: f64,
+    pub y: f64,
+    pub vx: f64,
+    pub vy: f64,
+    pub kills: u32,
+    pub vet: u32,
+    /// index into Battle::formations (JS `f`)
+    pub formation: usize,
+    pub slot: i32,
+    pub target: Option<usize>, // plan 03
+    pub cd: f64,
+    pub acquire_off: u32,
+    pub charging: bool,
+    pub flash_t: f64,
+    pub moved: bool,
+    pub dead: bool,
+    pub r: f64,
+    pub dev: f64,
+    pub dev_fore: f64,
+    pub stuck_t: f64,
+    pub detouring: f64,
+    pub pressure_t: f64,
+    pub push_t: f64,
+    pub dvx: f64,
+    pub dvy: f64,
+    pub side_x: f64,
+    pub side_y: f64,
+    pub side_t: f64,
+    pub avoid_side: f64,
+    pub avoid_t: f64,
+    pub wall_t: f64,
+    pub fled: bool,
+}
+
+impl Member {
+    pub fn new(type_key: &'static str, x: f64, y: f64, id: u32) -> Self {
+        let t = tables::unit(type_key);
+        Self {
+            id,
+            type_key,
+            speed: t.speed,
+            hp: t.hp,
+            stamina: 1.0,
+            x,
+            y,
+            vx: 0.0,
+            vy: 0.0,
+            kills: 0,
+            vet: 0,
+            formation: 0,
+            slot: 0,
+            target: None,
+            // JS: Math.random()*0.5 / ((Math.random()*6)|0) — unseeded there;
+            // the seeded ruling lands with plan 03 (movement never reads these)
+            cd: 0.0,
+            acquire_off: 0,
+            charging: false,
+            flash_t: 0.0,
+            moved: false,
+            dead: false,
+            r: t.spacing * cfg::BODY_K,
+            dev: 0.0,
+            dev_fore: 0.0,
+            stuck_t: 0.0,
+            detouring: 0.0,
+            pressure_t: 0.0,
+            push_t: 0.0,
+            dvx: 0.0,
+            dvy: 0.0,
+            side_x: 0.0,
+            side_y: 0.0,
+            side_t: 0.0,
+            avoid_side: 0.0,
+            avoid_t: 0.0,
+            wall_t: 0.0,
+            fled: false,
+        }
+    }
+}
+
+// __FORMATION__
+/// A formation — a rigid body: an anchor pose and a fixed slot lattice hanging
+/// off it (03_sim.js Formation ctor + every field the movement systems touch).
+#[allow(dead_code)] // fields the later slices consume; the lint returns per slice
+pub struct Formation {
+    pub id: u32,
+    pub army: usize,
+    pub name: String,
+    pub anchor_x: f64,
+    pub anchor_y: f64,
+    pub facing: f64,
+    pub avx: f64,
+    pub avy: f64,
+    pub dest: Option<(f64, f64)>,
+    pub dest_facing: Option<f64>,
+    pub dest_facing_hold: bool,
+    pub attack_target: Option<usize>, // plan 03
+    /// frontage — persistent, set at muster or by an explicit placement
+    pub files: u32,
+    pub files_ordered: bool,
+    pub slots: Vec<Slot>,
+    pub slot_count: usize,
+    pub lattice_ranks: u32,
+    pub free_slots: Vec<i32>,
+    /// the frontage to open out into again after a passage
+    pub files_line: u32,
+    /// closed up into a narrower, deeper lattice to thread a passage
+    pub column: bool,
+    /// the lattice stands this far to one side of its anchor
+    pub lat_shift: f64,
+    pub _pass: Option<()>, // plan 01f
+    pub _col_t: f64,
+    // ---- traffic between friends (plan 01e) ----
+    pub lane_t: f64,
+    pub lane_half: f64,
+    pub lane_axis: f64,
+    pub lane_off: f64,
+    pub lane_side: f64,
+    pub lane_for: u32,
+    pub _lane_w: f64,
+    pub _lane_wt: Option<f64>,
+    pub _lane_done: Option<f64>,
+    pub _lane_t2: Vec<f64>,
+    pub keep_facing: bool,
+    /// dominant unit type key
+    pub dominant: &'static str,
+    pub inspired: bool,
+    pub fallen_fired: bool,
+    pub spacing: f64,
+    pub depth: f64,
+    pub speed: f64,
+    pub bound_radius: f64,
+    pub half_depth: f64,
+    pub turn_rate: f64,
+    pub cohesion: f64,
+    pub shock: f64,
+    pub morale: f64,
+    pub morale_base: f64,
+    pub state: MoraleState,
+    pub initial_count: u32,
+    /// indices into Battle::members
+    pub members: Vec<usize>,
+    pub compress_t: f64,
+    pub _compact_done: bool,
+    pub flank_contact_t: f64,
+    pub in_contact_t: f64,
+    pub death_t: f64,
+    pub charging_count: u32,
+    pub anticipate_t: f64,
+    pub rally_near: f64,
+    // ---- routes (plan 01d) ----
+    pub path: Option<Vec<(f64, f64)>>,
+    pub path_idx: usize,
+    pub _path_key: u64,
+    pub _path_time: f64,
+    pub _prev_goal: Option<(f64, f64)>,
+    pub _order_t: Option<f64>,
+    pub _goal_wait_pt: Option<(f64, f64)>,
+    pub _goal_wait_t: f64,
+    pub _leader: Option<usize>,
+    pub _lead_gap: f64,
+    pub _lead_v: f64,
+    pub _queue_wait: bool,
+    pub _yield_wait: f64,
+    pub _yield_off: Option<(u32, f64)>,
+    pub _lane_ready: bool,
+    pub _route: Option<Vec<(f64, f64)>>,
+    pub _route_len: Option<f64>,
+    pub _route_s: f64,
+    pub _route_off: f64,
+    pub _look: (f64, f64),
+    pub _replan: bool,
+    pub _plan_pending: bool,
+    pub moving: bool,
+    pub wheeling: bool,
+    pub body_drag: bool,
+    pub hold_t: f64,
+    pub stall_t: f64,
+    pub _stall_x: Option<f64>,
+    pub creeping: bool,
+    pub far_frac: f64,
+    pub block_frac: f64,
+    pub mean_dev: f64,
+    pub compact_t2: f64,
+    pub _settle_t: f64,
+    pub dress_t2: f64,
+    pub _dress_t: f64,
+    pub _dress_done: bool,
+    pub dirty: bool,
+    pub removed: bool,
+    pub stats_t: f64,
+    // ---- glide (plan 01f) ----
+    pub _m_t: f64,
+    pub _m_dur: f64,
+    pub _m_a: Vec<f64>,
+    pub _m_b: Vec<f64>,
+    pub _m_k: Vec<f64>,
+    pub _holdback: Option<(f64, f64)>,
+    pub _rp: (f64, f64, f64, f64),
+    /// course bookkeeping (the harness's, not the engine's)
+    pub facing0: Option<f64>,
+}
+// __IMPL__
+impl Formation {
+    /// 03_sim.js Formation ctor defaults.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(army: usize, x: f64, y: f64, facing: f64, name: String, id: u32) -> Self {
+        Self {
+            id,
+            army,
+            name,
+            anchor_x: x,
+            anchor_y: y,
+            facing: norm_a(facing),
+            avx: 0.0,
+            avy: 0.0,
+            dest: None,
+            dest_facing: None,
+            dest_facing_hold: false,
+            attack_target: None,
+            files: 0,
+            files_ordered: false,
+            slots: Vec::new(),
+            slot_count: 0,
+            lattice_ranks: 1,
+            free_slots: Vec::new(),
+            files_line: 0,
+            column: false,
+            lat_shift: 0.0,
+            _pass: None,
+            _col_t: -99.0,
+            lane_t: 0.0,
+            lane_half: 0.0,
+            lane_axis: 0.0,
+            lane_off: 0.0,
+            lane_side: 0.0,
+            lane_for: 0,
+            _lane_w: 0.0,
+            _lane_wt: None,
+            _lane_done: None,
+            _lane_t2: Vec::new(),
+            keep_facing: false,
+            dominant: "pawnL",
+            inspired: false,
+            fallen_fired: false,
+            spacing: 14.0,
+            depth: 21.0,
+            speed: 29.0,
+            bound_radius: 40.0,
+            half_depth: 10.0,
+            turn_rate: 0.3,
+            cohesion: 100.0,
+            shock: 0.0,
+            morale: 70.0,
+            morale_base: 70.0,
+            state: MoraleState::Steady,
+            initial_count: 1,
+            members: Vec::new(),
+            compress_t: 0.0,
+            _compact_done: false,
+            flank_contact_t: 0.0,
+            in_contact_t: 0.0,
+            death_t: 99.0,
+            charging_count: 0,
+            anticipate_t: 0.0,
+            rally_near: 0.0,
+            path: None,
+            path_idx: 0,
+            _path_key: 0,
+            _path_time: -99.0,
+            _prev_goal: None,
+            _order_t: None,
+            _goal_wait_pt: None,
+            _goal_wait_t: 0.0,
+            _leader: None,
+            _lead_gap: 0.0,
+            _lead_v: 0.0,
+            _queue_wait: false,
+            _yield_wait: 0.0,
+            _yield_off: None,
+            _lane_ready: false,
+            _route: None,
+            _route_len: None,
+            _route_s: 0.0,
+            _route_off: 0.0,
+            _look: (0.0, 0.0),
+            _replan: false,
+            _plan_pending: false,
+            moving: false,
+            wheeling: false,
+            body_drag: false,
+            hold_t: 0.0,
+            stall_t: 0.0,
+            _stall_x: None,
+            creeping: false,
+            far_frac: 0.0,
+            block_frac: 0.0,
+            mean_dev: 0.0,
+            compact_t2: -9.0,
+            _settle_t: 0.0,
+            dress_t2: -99.0,
+            _dress_t: 0.0,
+            _dress_done: false,
+            dirty: true,
+            removed: false,
+            stats_t: -9.0,
+            _m_t: 1.0,
+            _m_dur: 1.0,
+            _m_a: Vec::new(),
+            _m_b: Vec::new(),
+            _m_k: Vec::new(),
+            _holdback: None,
+            _rp: (0.0, 0.0, 1.0, 0.0),
+            facing0: None,
+        }
+    }
+}
+
+/// shortest-path angle wrap (01_util.js normA)
+pub fn norm_a(a: f64) -> f64 {
+    let mut a = a % std::f64::consts::TAU;
+    if a > std::f64::consts::PI {
+        a -= std::f64::consts::TAU;
+    } else if a < -std::f64::consts::PI {
+        a += std::f64::consts::TAU;
+    }
+    a
+}
+// __BATTLE__
+#[derive(Clone, Debug)]
+pub struct Army {
+    pub id: usize,
+    pub color: u32,
+    pub is_player: bool,
+    /// indices into Battle::formations
+    pub formations: Vec<usize>,
+    pub defeated: bool,
+}
+
+/// The scenario a battle is raised from (the JS constructor's `scenario`).
+pub struct ScenarioSpec {
+    pub seed: u32,
+    pub map: Option<(u32, u32)>,
+    /// soldiers per cohort when the chess muster is wanted (no red/blue given)
+    pub men: Option<u32>,
+    pub red: Option<Vec<SideMuster>>,
+    pub blue: Option<Vec<SideMuster>>,
+}
+
+pub struct Battle {
+    pub field: Field,
+    pub armies: [Army; 2],
+    pub formations: Vec<Formation>,
+    /// every live member, in battle order (the JS `this.members`)
+    pub members: Vec<Member>,
+    pub rng: Mulberry32,
+    pub time: f64,
+    pub tick: u64,
+    /// route-search work, this tick and in all (03b `_work`/`_planWork`)
+    pub work: f64,
+    pub plan_work: f64,
+    pub plan_tick: i64,
+    pub winner: Option<i32>,
+    pub member_seq: u32,
+}
+
+impl Battle {
+    /// 03b_battle.js Battle constructor.
+    pub fn new(scenario: &ScenarioSpec) -> Self {
+        let mut rng = Mulberry32::new(scenario.seed);
+        let cols = scenario.map.map_or(cfg::COLS as usize, |m| m.0 as usize);
+        let rows = scenario.map.map_or(cfg::ROWS as usize, |m| m.1 as usize);
+        let w = cfg::TILE as f64 * cols as f64;
+        let h = cfg::TILE as f64 * rows as f64;
+        let (red_list, blue_list) = match (&scenario.red, &scenario.blue) {
+            (Some(r), Some(b)) => (r.clone(), b.clone()),
+            _ => {
+                let (r, b) = tables::chess_sides(scenario.men.unwrap_or(0));
+                (
+                    r.into_iter()
+                        .map(|e| SideMuster {
+                            key: e.type_key,
+                            men: e.men,
+                            name: e.name.to_string(),
+                        })
+                        .collect::<Vec<_>>(),
+                    b.into_iter()
+                        .map(|e| SideMuster {
+                            key: e.type_key,
+                            men: e.men,
+                            name: e.name.to_string(),
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            }
+        };
+        let (red_blocks, blue_blocks, band) = deploy_layout(&red_list, &blue_list, w, h);
+        let tiles = gen_terrain(&mut rng, cols as u32, rows as u32, cfg::TILE as f64, band);
+        let clearance = build_clearance(&tiles, cols, rows, cfg::TILE as f64, cfg::CLEAR_MAX);
+        let border = crate::field::borders(cols, rows, cfg::TILE as f64);
+        let field = Field {
+            cols,
+            rows,
+            w,
+            h,
+            tiles,
+            clearance,
+            border,
+            band,
+        };
+        let mut b = Self {
+            field,
+            armies: [
+                Army {
+                    id: 0,
+                    color: cfg::RED,
+                    is_player: true,
+                    formations: Vec::new(),
+                    defeated: false,
+                },
+                Army {
+                    id: 1,
+                    color: cfg::BLUE,
+                    is_player: false,
+                    formations: Vec::new(),
+                    defeated: false,
+                },
+            ],
+            formations: Vec::new(),
+            members: Vec::new(),
+            rng,
+            time: 0.0,
+            tick: 0,
+            work: 0.0,
+            plan_work: 0.0,
+            plan_tick: -1,
+            winner: None,
+            member_seq: 0,
+        };
+        b.spawn(&red_blocks, &blue_blocks);
+        b
+    }
+}
+// __SPAWN__
+impl Battle {
+    /// 03b_battle.js spawn — muster both armies from the layout blocks.
+    fn spawn(&mut self, red: &[DeployBlock], blue: &[DeployBlock]) {
+        for (army_idx, blocks) in [(0usize, red), (1usize, blue)] {
+            for block in blocks {
+                let fi = self.muster_at(
+                    army_idx,
+                    block.key,
+                    block.men,
+                    block.x,
+                    block.y,
+                    block.facing,
+                    block.name.clone(),
+                    block.files,
+                );
+                self.armies[army_idx].formations.push(fi);
+            }
+        }
+    }
+
+    /// Muster one cohort at a pose — the shared inner body of spawn and the
+    /// course builders (09_courses.js `cohort()`).  `files` > 0 pins the
+    /// muster frontage; 0 leaves it to autoFiles.  Members deploy directly
+    /// into ranks, not stacked on the anchor.
+    pub fn muster_at(
+        &mut self,
+        army_idx: usize,
+        key: &'static str,
+        men: u32,
+        x: f64,
+        y: f64,
+        facing: f64,
+        name: String,
+        files: u32,
+    ) -> usize {
+        let name = if name.is_empty() {
+            make_name(&mut self.rng)
+        } else {
+            name
+        };
+        let mut f = Formation::new(
+            army_idx,
+            x,
+            y,
+            facing,
+            name,
+            self.formations.len() as u32 + 1,
+        );
+        let mut members = Vec::with_capacity(men as usize);
+        for _ in 0..men {
+            members.push(self.members.len());
+            let m = Member::new(key, x, y, self.member_seq + 1);
+            self.member_seq += 1;
+            self.members.push(m);
+        }
+        let fi = self.formations.len();
+        for &mi in &members {
+            self.members[mi].formation = fi;
+        }
+        f.members = members.clone();
+        f.slot_count = members.len();
+        self.formations.push(f);
+        self.adopt_members(fi, &members);
+        {
+            let f = &mut self.formations[fi];
+            f.morale = f.morale_base;
+            f.initial_count = men;
+        }
+        // the muster frontage is the cohort's own: keep it through moves
+        if files > 0 {
+            {
+                let f = &mut self.formations[fi];
+                f.files = files.min(men);
+                f.files_ordered = true;
+            }
+            self.recompute_stats(fi);
+            self.assign_slots_nearest(fi);
+            self.compute_slots(fi);
+        }
+        // deploy directly into ranks, not stacked on the anchor
+        let places: Vec<(f64, f64)> = members
+            .iter()
+            .map(|&mi| {
+                let f = &self.formations[fi];
+                let s = &f.slots[self.members[mi].slot as usize];
+                (s.x, s.y)
+            })
+            .collect();
+        for (&mi, place) in members.iter().zip(places) {
+            self.members[mi].x = place.0;
+            self.members[mi].y = place.1;
+        }
+        self.armies[army_idx].formations.push(fi);
+        fi
+    }
+}
+
+// Dwarf-Flavored formation names (01_util.js makeName port — the fallback when
+// a muster block carries no name).
+const ADJ: [&str; 16] = [
+    "Gilded",
+    "Sorrowful",
+    "Bronze",
+    "Ashen",
+    "Grim",
+    "Verdant",
+    "Hollow",
+    "Ivory",
+    "Salted",
+    "Broken",
+    "Iron",
+    "Silent",
+    "Bleak",
+    "Amber",
+    "Feral",
+    "Molten",
+];
+const NOUN: [&str; 16] = [
+    "Cheeses", "Wells", "Wolves", "Oaths", "Banners", "Antlers", "Lanterns", "Bells", "Moors",
+    "Comets", "Anvils", "Goblets", "Thorns", "Pilgrims", "Hinges", "Vultures",
+];
+const OF: [&str; 10] = [
+    "Wells",
+    "Sorrow",
+    "Ash",
+    "Salt",
+    "Bone",
+    "Hunger",
+    "Moors",
+    "Old Rust",
+    "Vale",
+    "Molten Gold",
+];
+
+pub fn make_name(rng: &mut Mulberry32) -> String {
+    let r = rng.f64();
+    if r < 0.55 {
+        let a = ADJ[(rng.f64() * ADJ.len() as f64) as usize];
+        let n = NOUN[(rng.f64() * NOUN.len() as f64) as usize];
+        format!("The {a} {n}")
+    } else if r < 0.85 {
+        let n = NOUN[(rng.f64() * NOUN.len() as f64) as usize];
+        let o = OF[(rng.f64() * OF.len() as f64) as usize];
+        format!("The {n} of {o}")
+    } else {
+        let a = ADJ[(rng.f64() * ADJ.len() as f64) as usize];
+        let o = OF[(rng.f64() * OF.len() as f64) as usize];
+        format!("The {a} {o}")
+    }
+}
