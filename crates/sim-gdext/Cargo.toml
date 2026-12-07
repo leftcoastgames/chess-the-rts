@@ -1,0 +1,14 @@
+[package]
+name = "sim-gdext"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+# the .so name Godot loads via chess_sim.gdextension
+name = "chess_sim"
+crate-type = ["cdylib"]
+
+[dependencies]
+godot.workspace = true
+sim-core.workspace = true

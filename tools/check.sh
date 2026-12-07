@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# check.sh — THE GATE.  Nothing lands that doesn't pass this.
+# fmt → clippy → tests → boundary audit → headless Godot smoke.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+echo "── fmt ──"
+cargo fmt --all -- --check
+
+echo "── clippy ──"
+cargo clippy --workspace --all-targets --quiet -- -D warnings
+
+echo "── tests ──"
+cargo test --workspace --quiet
+
+echo "── boundary audit (sim crates must not depend on godot) ──"
+if cargo tree -p sim-core -p sim-data -e normal --no-dedupe 2>/dev/null | grep -qi 'godot'; then
+  echo "BOUNDARY LAW VIOLATION: a sim crate depends on godot" >&2
+  exit 1
+fi
+echo "boundary clean"
+
+echo "── headless godot smoke ──"
+GODOT="$(./tools/godot_headless.sh)"
+echo "using: $GODOT"
+mkdir -p godot/bin
+cargo build -p sim-gdext --quiet
+cp target/debug/libchess_sim.so godot/bin/
+
+"$GODOT" --headless --path godot --import > /tmp/cts_import.log 2>&1 || true
+# judge the import by evidence (headless --import may abort after completing):
+# the bridge must initialize and no load errors may appear
+if ! grep -q 'Initialize godot-rust' /tmp/cts_import.log; then
+  echo "the chess_sim extension did not load; log tail:"; tail -15 /tmp/cts_import.log; exit 1
+fi
+if grep -Eiq 'SCRIPT ERROR|GDExtension.*not (found|valid)|Error loading extension|Failed to load' /tmp/cts_import.log; then
+  echo "extension errors on import:"; grep -Ei 'error|failed' /tmp/cts_import.log | head -10; exit 1
+fi
+
+"$GODOT" --headless --path godot --quit-after 10 > /tmp/cts_smoke.log 2>&1 || true
+if ! grep -q 'Initialize godot-rust' /tmp/cts_smoke.log; then
+  echo "the chess_sim extension did not load in the smoke run; log tail:"; tail -15 /tmp/cts_smoke.log; exit 1
+fi
+if grep -Eiq 'SCRIPT ERROR|GDExtension.*not (found|valid)|Error loading extension|Failed to load' /tmp/cts_smoke.log; then
+  echo "smoke run errors:"; grep -Ei 'error|failed' /tmp/cts_smoke.log | head -10; exit 1
+fi
+
+echo "GATE GREEN"
