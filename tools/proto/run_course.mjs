@@ -1,0 +1,297 @@
+#!/usr/bin/env node
+// run_course.mjs — the reference harness over the archived JS prototype.
+// The engine files are DOM-free and load headless; the course builders below are
+// verbatim twins of docs/reference/js-prototype/09_courses.js (that file hides
+// SCENES inside its closure) — keep them in lockstep.
+//
+//   node tools/proto/run_course.mjs --static COURSE LEVEL
+//       one JSON line: tiles/clearance/border as hex + every cohort's lattice
+//       and member positions — the byte-exact oracle for the Rust port
+//   node tools/proto/run_course.mjs --field LEVEL
+//       the same, for a FIELD level (the game itself: full chess muster)
+//   node tools/proto/run_course.mjs --trace COURSE LEVEL [TICKS]
+//       JSONL movement trace: per-tick anchors + member hash, snapshots
+//       every 90 ticks + final watch report (consumed from plan 01b on)
+//   node tools/proto/run_course.mjs --list
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, "..", "..");
+const REF = path.join(ROOT, "docs", "reference", "js-prototype");
+
+const U = (globalThis.URTS = {});
+for (const f of ["01_util.js", "02_data.js", "03_sim.js", "03b_battle.js"])
+  (0, eval)(fs.readFileSync(path.join(REF, f), "utf8"));
+const C = U.CONFIG, T = C.TILE;
+
+// ---- builders (verbatim twins of 09_courses.js) --------------------------
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const tileRect = (b, c0, r0, c1, r1, type) => {
+  for (let r = Math.max(0, r0); r <= Math.min(b.rows - 1, r1); r++)
+    for (let c = Math.max(0, c0); c <= Math.min(b.cols - 1, c1); c++)
+      b.tiles[r * b.cols + c] = type;
+};
+const tileDisc = (b, cx, cy, rad, type) => {
+  const c0 = (cx / T) | 0, r0 = (cy / T) | 0, k = Math.ceil(rad / T);
+  for (let r = r0 - k; r <= r0 + k; r++)
+    for (let c = c0 - k; c <= c0 + k; c++) {
+      if (r < 0 || c < 0 || r >= b.rows || c >= b.cols) continue;
+      const dx = (c + 0.5) * T - cx, dy = (r + 0.5) * T - cy;
+      if (dx * dx + dy * dy <= rad * rad) b.tiles[r * b.cols + c] = type;
+    }
+};
+const shape = (level, key) => {
+  const scen = U.SCENARIOS[level - 1];
+  const H = (scen.map ? scen.map[1] : C.ROWS) * T;
+  const n = scen.men, share = (H - 2 * 60 - 7 * 48) / 8, t = U.TYPES[key];
+  return { n, files: clamp(Math.floor(share / t.spacing), 1, n) };
+};
+const cohort = (b, level, key, x, y, facing) => {
+  const army = b.armies[0];
+  const f = new U.Formation(army, x, y, facing, "C" + (b.formations.length + 1), b.rng);
+  f.battle = b;
+  const s = shape(level, key), members = [];
+  for (let j = 0; j < s.n; j++) {
+    const m = new U.Member(key, x, y);
+    m.f = f;
+    members.push(m);
+    b.members.push(m);
+  }
+  f.adoptMembers(members);
+  f.morale = f.moraleBase; f.initialCount = s.n;
+  f.files = s.files; f.filesOrdered = true;
+  f.recomputeStats(); f.assignSlotsNearest(); f.computeSlots();
+  for (const m of members) { const sl = f.slots[m.slot]; if (sl) { m.x = sl.x; m.y = sl.y; } }
+  army.formations.push(f); b.formations.push(f);
+  return f;
+};
+const field = () => {
+  const b = new U.Battle({ seed: 77, red: [], blue: [] });
+  b.updateAI = () => {};
+  return b;
+};
+const paint = (b, fn) => {
+  fn(b);
+  b.clearance = U.buildClearance(b.tiles, b.cols, b.rows, T, C.CLEAR_MAX);
+  return b;
+};
+// __SCENES__
+const W = (f, name, order) => ({ f, name, order, t0: null, arriveT: null, cohMin: 100, stuckMax: 0, devMaxSp: 0, px0: null, walked: 0, lx: null, ly: null });
+
+const openRanks = (moving) => (level, b) => {
+  b.tiles.fill(0);
+  const ws = W(cohort(b, level, "pawnL", moving ? 900 : 1250, 800, 0), "pawns (slower)", moving ? [2000, 800] : null);
+  const wf = W(cohort(b, level, "knightL", moving ? 480 : 560, 800, 0), "knights (faster)", [2000, 800]);
+  wf.f.facing0 = 0;
+  return [ws, wf];
+};
+
+const SCENES = {
+  "GAP-WIDE": {
+    about: "a rock wall across the field, one 288 px way through",
+    build(level, b) {
+      b.tiles.fill(0);
+      const g0 = 25 - (9 >> 1);
+      tileRect(b, 37, 0, 38, g0 - 1, 3); tileRect(b, 37, g0 + 9, 38, b.rows - 1, 3);
+      const f = cohort(b, level, "pawnL", 500, 800, 0); f.facing0 = 0;
+      return [W(f, "pawns", [1900, 800])];
+    },
+  },
+  "GAP-NARROW": {
+    about: "the same wall, a 128 px way through",
+    build(level, b) {
+      b.tiles.fill(0);
+      const g0 = 25 - (4 >> 1);
+      tileRect(b, 37, 0, 38, g0 - 1, 3); tileRect(b, 37, g0 + 4, 38, b.rows - 1, 3);
+      const f = cohort(b, level, "pawnL", 500, 800, 0); f.facing0 = 0;
+      return [W(f, "pawns", [1900, 800])];
+    },
+  },
+  "BOULDERS": {
+    about: "a field of scattered rocks: thread them",
+    build(level, b) {
+      b.tiles.fill(0);
+      let s = 4242;
+      const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+      for (let i = 0; i < 16; i++) {
+        const x = 760 + rnd() * 1000, y = 240 + rnd() * 1120;
+        if (Math.hypot(x - 800, y - 800) < 260) continue;
+        tileDisc(b, x, y, 40 + rnd() * 56, 3);
+      }
+      const f = cohort(b, level, "pawnL", 500, 800, 0); f.facing0 = 0;
+      return [W(f, "pawns", [1900, 800])];
+    },
+  },
+  "CHANNEL": {
+    about: "a diagonal channel between two sheets of water",
+    build(level, b) {
+      b.tiles.fill(0);
+      tileRect(b, 26, 0, 52, b.rows - 1, 4);
+      const r0 = 9, r1 = 39, c0 = 26, c1 = 52, Wd = 7;
+      for (let c = c0; c <= c1; c++) {
+        const rr = r0 + ((c - c0) * (r1 - r0)) / (c1 - c0);
+        for (let k = -(Wd >> 1); k < (Wd >> 1) + 1; k++) {
+          const r = Math.round(rr) + k;
+          if (r >= 0 && r < b.rows) b.tiles[r * b.cols + c] = 0;
+        }
+      }
+      const f = cohort(b, level, "pawnL", 600, 320, 0); f.facing0 = 0;
+      return [W(f, "pawns", [2000, 1320])];
+    },
+  },
+  "OPEN-RANKS": { about: "knights ordered through a standing pawn cohort: it parts and closes", build: openRanks(false) },
+  "OVERTAKE": { about: "knights overtake a pawn cohort on the march", build: openRanks(true) },
+  "FRIEND-LINE": {
+    about: "a rank of friendly cohorts spans the field: through it",
+    build(level, b) {
+      b.tiles.fill(0);
+      const sh = shape(level, "pawnL");
+      const pitch = (sh.files - 1) * U.TYPES.pawnL.spacing + 48;
+      const n = Math.ceil((b.H - 80) / pitch);
+      const top = (b.H - (n * pitch - 48)) / 2;
+      const out = [];
+      for (let k = 0; k < n; k++) {
+        const y = top + pitch * k + ((sh.files - 1) * U.TYPES.pawnL.spacing) / 2;
+        out.push(W(cohort(b, level, "pawnL", 1250, y, Math.PI), "friend " + (k + 1), null));
+      }
+      const f = cohort(b, level, "pawnL", 600, 800, 0); f.facing0 = 0;
+      out.unshift(W(f, "pawns (mover)", [2000, 800]));
+      return out;
+    },
+  },
+  "CONVOY": {
+    about: "rooks, pawns and knights in file through the gap",
+    build(level, b) {
+      b.tiles.fill(0);
+      tileRect(b, 37, 0, 38, 20, 3); tileRect(b, 37, 29, 38, b.rows - 1, 3);
+      const rk = W(cohort(b, level, "rookH", 820, 800, 0), "rooks", [2000, 800]);
+      const pw = W(cohort(b, level, "pawnL", 600, 800, 0), "pawns", [2000, 800]);
+      const kn = W(cohort(b, level, "knightL", 380, 800, 0), "knights", [2000, 800]);
+      for (const w of [rk, pw, kn]) w.f.facing0 = 0;
+      return [rk, pw, kn];
+    },
+  },
+  "CROSS": {
+    about: "two cohorts swap places head-on",
+    build(level, b) {
+      b.tiles.fill(0);
+      const a = W(cohort(b, level, "pawnL", 700, 560, 0), "A (south-east bound)", [1700, 1040]);
+      const c = W(cohort(b, level, "pawnL", 1700, 1040, Math.PI), "B (north-west bound)", [700, 560]);
+      a.f.facing0 = 0; c.f.facing0 = Math.PI;
+      return [a, c];
+    },
+  },
+};
+// ---- dumps ---------------------------------------------------------------
+const hex = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString("hex");
+
+function cohortJson(wt) {
+  return {
+    name: wt.name,
+    files: wt.f.files, ranks: wt.f.latticeRanks, spacing: wt.f.spacing, depth: wt.f.depth,
+    slots: wt.f.slots.map((s) => [s.x, s.y]),
+    members: wt.f.members.map((m) => [m.x, m.y]),
+  };
+}
+
+function dumpStatic(id, level) {
+  const scen = SCENES[id];
+  if (!scen) throw new Error("no course " + id);
+  const b = field();
+  const watches = scen.build(level, b);
+  paint(b, () => {});
+  console.log(JSON.stringify({
+    kind: "static", course: id, level, cols: b.cols, rows: b.rows,
+    tiles: hex(b.tiles), clearance: hex(b.clearance), border: hex(b.border),
+    cohorts: watches.map(cohortJson),
+  }));
+}
+
+function dumpField(level) {
+  const b = new U.Battle({ ...U.SCENARIOS[level - 1] });
+  console.log(JSON.stringify({
+    kind: "field", level, cols: b.cols, rows: b.rows,
+    tiles: hex(b.tiles), clearance: hex(b.clearance), border: hex(b.border),
+    cohorts: b.formations.map((f) => ({
+      name: f.name,
+      files: f.files, ranks: f.latticeRanks, spacing: f.spacing, depth: f.depth,
+      slots: f.slots.map((s) => [s.x, s.y]),
+      members: f.members.map((m) => [m.x, m.y]),
+    })),
+  }));
+}
+
+function runTrace(id, level, ticks) {
+  const scen = SCENES[id];
+  if (!scen) throw new Error("no course " + id);
+  const b = field();
+  const watches = scen.build(level, b);
+  paint(b, () => {});
+  for (const w of watches) if (w.order) w.f.orderMove(w.order[0], w.order[1]);
+
+  // FNV-1a 64 over every member's (x, y, vx, vy) then every anchor — the
+  // divergence detector; the Rust side computes it byte-for-byte the same way
+  const buf = Buffer.alloc(8);
+  const eat = (h, v) => {
+    buf.writeDoubleLE(v, 0);
+    for (const byte of buf) h = ((h ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
+    return h;
+  };
+  const fnv = () => {
+    let h = 0xcbf29ce484222325n;
+    for (const m of b.members) { h = eat(h, m.x); h = eat(h, m.y); h = eat(h, m.vx); h = eat(h, m.vy); }
+    for (const f of b.formations) { h = eat(h, f.anchor.x); h = eat(h, f.anchor.y); }
+    return h.toString(16).padStart(16, "0");
+  };
+
+  const line = (obj) => console.log(JSON.stringify(obj));
+  line({ kind: "trace", course: id, level, ticks, men: b.members.length,
+    formations: b.formations.map((f) => f.name) });
+  let t = 0;
+  const dt = 1 / C.SIM_HZ;
+  const snap = () => line({ t: +t.toFixed(4),
+    m: b.members.map((m) => [+m.x.toFixed(6), +m.y.toFixed(6), +m.vx.toFixed(6), +m.vy.toFixed(6), +m.dev.toFixed(6), +m.stuckT.toFixed(4)]) });
+  snap();
+  for (let i = 1; i <= ticks; i++) {
+    b.update(dt);
+    t += dt;
+    // tickWatch (verbatim of 09_courses.js)
+    for (const w of watches) {
+      if (w.px0 == null) { w.px0 = w.f.anchor.x; w.lx = w.f.anchor.x; w.ly = w.f.anchor.y; }
+      if (w.order && w.arriveT == null && !w.f.dest && Math.hypot(w.f.avx, w.f.avy) < 0.6) w.arriveT = t;
+      if (w.f.cohesion < w.cohMin) w.cohMin = w.f.cohesion;
+      const sp = w.f.spacing || 1;
+      for (const m of w.f.members) {
+        if (m.stuckT > w.stuckMax) w.stuckMax = m.stuckT;
+        const d = m.dev / sp;
+        if (d > w.devMaxSp) w.devMaxSp = d;
+      }
+      w.walked += Math.hypot(w.f.anchor.x - w.lx, w.f.anchor.y - w.ly);
+      w.lx = w.f.anchor.x; w.ly = w.f.anchor.y;
+    }
+    line({ t: +t.toFixed(4), a: b.formations.map((f) => [+f.anchor.x.toFixed(6), +f.anchor.y.toFixed(6)]), h: fnv() });
+    if (i % 90 === 0) snap();
+  }
+  snap();
+  line({ report: { course: id, level, t: +t.toFixed(1),
+    watches: watches.map((w) => ({ name: w.name,
+      arriveT: w.arriveT == null ? null : +w.arriveT.toFixed(2),
+      cohMin: +w.cohMin.toFixed(1), stuckMax: +w.stuckMax.toFixed(2),
+      devMaxSp: +w.devMaxSp.toFixed(2), walked: +w.walked.toFixed(1) })) } });
+}
+
+// ---- CLI -----------------------------------------------------------------
+const args = process.argv.slice(2);
+const mode = args[0];
+if (mode === "--list") console.log(Object.keys(SCENES).join("\n"));
+else if (mode === "--static") dumpStatic(args[1], Number(args[2]));
+else if (mode === "--field") dumpField(Number(args[1]));
+else if (mode === "--trace") runTrace(args[1], Number(args[2]), Number(args[3] ?? 3600));
+else {
+  console.error("usage: run_course.mjs --static C L | --field L | --trace C L [TICKS] | --list");
+  process.exit(1);
+}
+
+
