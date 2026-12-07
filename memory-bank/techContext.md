@@ -57,6 +57,23 @@
   documented, never elsewhere
 - gdext packed arrays: build with `PackedVector2Array::new()` + `push()`
 
+## Lesson notes — parity specifics (plan 01a, 2026-12-07)
+
+- **serde_json's default float parse is ~1 ulp off** — the `float_roundtrip`
+  feature is MANDATORY for the parity tests (the fast path cost an hour)
+- **computeSlots runs against the stale pre-paint clearance** in the courses —
+  the build → paint ordering of 09_courses.js is load-bearing; the Rust
+  builders mirror it exactly
+- **watch order ≠ formation order** in the dumps (FRIEND-LINE's mover is
+  inserted first) — the parity test maps cohorts via `watch.formation`
+- each course cohort's shape uses **its own key's spacing** (knights = 7
+  files, pawns = 11) — never reuse one shape call's files
+- `Math.hypot` appears in BOULDERS' skip comparison; sqrt substituted — at
+  these magnitudes the rounding is identical (flagged, watched by the tiles
+  byte-compare)
+- clippy on ported code: `needless_range_loop` and `too_many_arguments` are
+  allowed at module level — the JS idioms are the spec, not a style offence
+
 ## Lesson notes — bevy_ecs 0.20 / gdext 0.5.6 specifics (founding session)
 
 - the executor: `bevy_ecs::schedule::SingleThreadedExecutor` (re-exported

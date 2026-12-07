@@ -2,31 +2,23 @@
 
 ## Current task
 
-**Repo foundation** (plan 00) — nearly complete:
+**Plan 01 — the movement & traffic port** (in progress):
 
-- ✅ archive sweep, git founding, remotes (gitea + github mirror), identity
-- ✅ Rust workspace skeleton (sim-core / sim-data / sim-gdext)
-- ✅ Godot 4.7 project + bridge + battle slice scene
-- ✅ docs + memory-bank + CONVENTIONS + plans
-- ✅ first full build + gate run — **GATE GREEN** (fmt, clippy, 12 tests,
-  boundary audit, headless Godot smoke with the extension initialized)
-- ✅ founding commits (3, `scope: description`) → pushed to gitea + github
-  mirror
-
-**Plan 00 is complete.**  Next: plan 01 — the movement & traffic port, with
-the course harness reborn as cargo tests (GAP-WIDE first).
-
-
-## Immediate next (plan 01 — sim-core port: movement & traffic)
-
-1. Port 03_sim.js's movement faithfully: member velocity ramp (ACCEL/DECEL ×
-   walk), the body's hold/stall laws (HOLD_MAX, STALL_CREEP/FREE), dressing.
-2. Rebuild the course harness as data + tests: GAP-WIDE, GAP-NARROW, CHANNEL
-   first (the prototype's 0/0 courses), with the prototype's bars.
-3. Port `genTerrain` + `buildClearance` (02_data.js) with a parity test
-   against the JS output for scenario-I's seed.
+- ✅ **01a** — the reference harness + oracle traces + byte-exact
+  field/terrain/layout/lattice ports (`tests/ref_parity.rs` green: 18 course
+  layouts + 3 FIELD musters byte-exact against the live JS engine)
+- 🔨 **01b** — men move: port `moveMember`, `integrate`, `resolveContacts`
+  (03b 565–756, 1056–1222); first full JSONL trace parity on GAP-WIDE /
+  GAP-NARROW L1+L2 (harness `--trace` mode is ready; per-tick FNV hash +
+  member snapshots every 90 ticks)
+- ⬜ 01c — updateAnchor (03_sim 960–1352): wheel/walk/hold/stall laws
+- ⬜ 01d — routes: astar + fees + work budget (03b 1314–1693)
+- ⬜ 01e — traffic: lanes/yield/follow/goal-wait (03b 757–1055)
+- ⬜ 01f — passages: close-up/glide/redeal/assignment (03_sim 406–960)
+- ⬜ 01g — the course bars gate + FIELD honest report
 
 ## Open questions
 
 - None blocking.  FIELD's staggered starts / lane assignment stays a plan-05
   design question, per the turn-4 report.
+
