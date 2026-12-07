@@ -1,0 +1,68 @@
+# Decision Log — Chess: the RTS
+
+Every ruling, dated, with its why.  New rulings append; old rulings are
+corrected by new rulings, never silently rewritten.
+
+## D1 — 2026-12-07 — Stack lock: Godot 4.7.2 + gdext + bevy_ecs
+
+The game is built on Godot (rendering, UI, input, audio, scenes) with the
+simulation core in Rust on **bevy_ecs**, joined by a **GDExtension** (gdext).
+Human ruling at repo founding.  Godot targets the latest 4.x (4.7.2 now; 4.8
+when released, if feasible).  `bevy_ecs` chosen — not the full Bevy engine — so
+the core stays headless-testable and engine-agnostic: the JS prototype's whole
+discipline (sim/view split, node harness, measured courses) depends on that.
+
+## D2 — 2026-12-07 — f64 in the sim core
+
+The prototype tuned every constant against JS f64 arithmetic.  The Rust core
+computes f64 end to end; f32 appears only in `sim-gdext`'s boundary
+(`PackedVector2Array`).  This preserves the measured behavior of the ported
+tuning instead of re-tuning against float drift.
+
+## D3 — 2026-12-07 — The JS prototype is archived reference, not a test contract
+
+Human ruling: the prototype "was always just a working copy"; its tests don't
+carry.  It lives read-only under `docs/reference/js-prototype/` (the 11
+sources, both build scripts, and all three built pages — including the
+recovered turn-3 build `unicode-field-battle.html` and the 2D Phaser variant
+`unicode-field-battle-2d.html`).  Its **tuning tables and reports are canon**;
+its test harness is not.  The course harness gets reborn as `cargo test` +
+courses data (plan 01+).
+
+## D4 — 2026-12-07 — Repo topology
+
+In-place founding of `/home/corey/chess_the_rts`.  Gitea primary + GitHub
+mirror via dual push URLs on `origin` (the knkn pattern).  Repo-local git
+identity `Corey Dunaway <corey@dunaway.io>`.
+
+## D5 — 2026-12-07 — gdext compiled against API 4.5, runtime Godot 4.7.2
+
+gdext 0.5.6's newest API feature is `api-4-5`.  GDExtension compatibility is
+within-major, so the 4.7.2 runtime loads the API-4.5 extension
+(`compatibility_minimum = "4.5"` in `chess_sim.gdextension`).  Revisit when
+gdext ships a 4.6/4.7 API; pinning the feature explicitly keeps builds from
+drifting.
+
+## D6 — 2026-12-07 — The gate
+
+`tools/check.sh` is the single gate: fmt → clippy `-D warnings` → tests →
+boundary audit (`cargo tree` grep for godot in the sim crates) → headless
+Godot import + 10-frame smoke with the freshly built bridge.  Commit style
+`scope: description`.
+
+## D7 — 2026-12-07 — Determinism implementation
+
+`Mulberry32` ported bit-exact from 01_util.js and pinned against
+Node-generated vectors (seeds 42, 77, 20261205).  Fixed 30 Hz tick
+(`STEP = 1/SIM_HZ`); single-threaded schedule; members spawn in deterministic
+order.  Any change here is a determinism break and needs a ruling.
+
+## D8 — 2026-12-07 — Toolchain refresh to stable 1.100.1
+
+The founding build failed before compiling a line: `godot` 0.5.6 (MSRV 1.94)
+and `bevy_ecs` 0.20.1 (MSRV 1.95) postdate the installed rustc 1.93.0
+(2026-01-19).  `rustup update stable` → **1.100.1** (2026-11-25).  No other
+Rust project on the machine depends on the old pin; a per-project rollback is
+available via `rustup toolchain install 1.93.0` + `rust-toolchain.toml` if one
+ever appears.
+

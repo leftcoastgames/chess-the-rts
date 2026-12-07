@@ -1,0 +1,62 @@
+# Dev Log — Chess: the RTS
+
+Session-by-session record.  Addenda numbered; every measured experiment lands
+here with its numbers — wins and honest reverts alike.
+
+## Session 0 — 2026-12-07 — founding
+
+**Recovered, then founded.**  The JS prototype arrived from an unresponsive
+remote environment with no git and no build tooling.  The turn-3 and turn-4
+builds, the 2D Phaser variant and both build scripts were recovered into
+`docs/reference/js-prototype/` (read-only; ruling D3 — the prototype was a
+working copy, its tests don't carry).
+
+Founded the real repo in place: git `main`, gitea origin + github mirror (D4),
+repo-local identity, `.gitignore`.  Stack locked (D1): Godot 4.7.2 (Godots) +
+gdext 0.5.6 (API 4.5 → runtime 4.7.2, D5) + bevy_ecs 0.20.1, f64 core (D2).
+
+**Built the founding slice:**
+
+- `sim-data` — the ONE table: full CONFIG / TYPES / TERRAIN / SCENARIOS /
+  chess_sides port, parity-tested against 02_data.js values
+- `sim-core` — Mulberry32 bit-exact (pinned to Node vectors, seeds 42 / 77 /
+  20261205), F64x2, SpatialGrid, Member/Formation, fixed 30 Hz world — bodies
+  wheel and walk (TURN_INPLACE, WALK_ANCHOR, ANCHOR_ACCEL/DECEL), men arrive
+  (ARRIVE_GAIN/DEAD, HURRY_MAX)
+- `sim-gdext` + Godot — SimHost bridge; battle.tscn steps 30 Hz fixed and
+  draws the snapshot
+- `tools/check.sh` — fmt, clippy -D warnings, tests, boundary audit, headless
+  import + smoke
+
+**Tests:** JS parity (RNG vectors + table spot-checks); same-seed-same-battle
+(600 ticks, byte-equal positions); arrival (anchors within 4 px of orders,
+mean slot dev < 2 px at 50 s).
+
+**Skeleton honesty:** the movement slice is deliberately partial — member
+acceleration ramp, collisions, traffic, passages, routes, combat and morale
+flow are plans 01–04.  The slice tests' bars are skeleton bars; plan 01
+replaces them with the prototype's course bars (GAP-WIDE first).
+
+**Addendum 0.1 — the build battle.**  The founding build surfaced five real
+things, each now a law or lesson in `techContext.md`:
+
+1. **Toolchain:** the installed rustc 1.93.0 predated godot 0.5.6 (MSRV 1.94)
+   and bevy_ecs 0.20.1 (MSRV 1.95) — `rustup update stable` → 1.100.1 (D8).
+2. **Executor API:** bevy_ecs 0.20 removed `ExecutorKind` /
+   `set_executor_kind` — `set_executor(SingleThreadedExecutor::new())` with
+   the `bevy_ecs::schedule::SingleThreadedExecutor` re-export.
+3. **Query mutability:** `World::query` wants `&mut World`; the read
+   accessors now walk `formation_ents` → `members` in muster order.
+4. **Body arrival physics:** the first arrival test failed honestly —
+   `walk = 0` at a fixed 1.6 px radius let the body coast past at 26 px/s and
+   oscillate ±13 px forever.  Kinematic braking (v²/2a against ANCHOR_DECEL)
+   lands it.  Red's anchor: within 4 px of (1500, 800) at 50 s; mean slot
+   deviation < 2 px with bodies at rest.
+5. **Bridge naming:** the cdylib is `libchess_sim.so` via `name =
+   "chess_sim"`; headless `--import` aborts after completing, so the gate
+   judges import by log evidence.
+
+**Gate green** at 2026-12-07: fmt · clippy `-D warnings` · 12 tests (incl.
+mulberry32 JS-parity for seeds 42 / 77 / 20261205, and same-seed-same-battle
+600-tick byte-equality) · boundary audit clean · headless Godot 4.7.2 smoke
+with `Initialize godot-rust (API v4.5, runtime v4.7.2)`.

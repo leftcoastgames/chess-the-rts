@@ -1,0 +1,70 @@
+# Tech Context — stack, tooling, environment
+
+## Locked stack (ruling D1, 2026-12-07 — do not relitigate)
+
+- **Godot 4.7.2** via the Godots version manager (flatpak
+  `io.github.MakovWait.Godots`); upgrade path: 4.8 when released, if feasible
+- **Rust stable 1.100.1** (2026-11-25; refreshed from 1.93.0 at founding —
+  ruling D8), edition 2024
+- **gdext 0.5.6** — the `godot` crate, feature `api-4-5` (its newest API; the
+  4.7 runtime loads API-4.5 extensions — ruling D5)
+- **bevy_ecs 0.20.1** — standalone ECS; no bevy app, no bevy render
+- **GDScript** for view glue only (scenes, HUD, camera, input)
+
+## Layout
+
+- `crates/sim-core` — the bevy_ecs simulation; NEVER a godot dependency
+- `crates/sim-data` — the ONE table (constants, units, terrain, scenarios)
+- `crates/sim-gdext` — the bridge (cdylib); depends on sim-core, one-way
+- `godot/` — the Godot 4.7 project; `godot/bin/*.so` is built, not committed;
+  `godot/bin/chess_sim.gdextension` is committed
+- `tools/check.sh` — THE GATE; `tools/godot_headless.sh` resolves the binary
+
+## Environment (facts)
+
+- Godot binary:
+  `~/.var/app/io.github.MakovWait.Godots/data/godot/app_userdata/Godots/versions/Godot_v4_7_2-stable_linux_x86_64/Godot_v4.7.2-stable_linux.x86_64`
+  (`tools/godot_headless.sh` resolves it; `GODOT_BIN` overrides)
+- Node v24.23.0 — reference-vector generation only (the JS parity pins)
+- cargo 1.93.0; `gitea` SSH alias → 192.168.1.150:2222, user `git`
+- Remotes: `origin` = `gitea:ssjmarx/chess_the_rts.git` (fetch) + dual push
+  (gitea, `git@github.com:leftcoastgames/chess_the_rts.git`) — knkn pattern
+- **Repo-local git identity `Corey Dunaway <corey@dunaway.io>`** — the global
+  config is the Gmail identity; never rely on it here
+- Prototype archive: `docs/reference/js-prototype/` — read-only; the JS
+  prototype was a working copy, its tests are NOT part of this repo's contract
+  (ruling D3)
+
+## Code style rulings
+
+- Rust: rustfmt defaults; 3-line `//!` module headers (produces / consumes);
+  one-line `///` per pub fn; f64 in the core; `#![forbid(unsafe_code)]`
+  everywhere except the bridge's extension entry
+- GDScript: the CD50 law — `##` comments only, 3 opening lines, one `##` per
+  function
+- Commits: `scope: description`; gate green at every pushed commit
+
+## Lesson notes (one-line laws)
+
+- bevy_ecs standalone: set `ExecutorKind::SingleThreaded` on the Schedule —
+  determinism before throughput
+- archetype iteration order is deterministic for identical spawn sequences —
+  spawn order is load-bearing, don't shuffle musters
+- f64 → f32 happens only in `sim-gdext`'s `member_positions` (the boundary),
+  documented, never elsewhere
+- gdext packed arrays: build with `PackedVector2Array::new()` + `push()`
+
+## Lesson notes — bevy_ecs 0.20 / gdext 0.5.6 specifics (founding session)
+
+- the executor: `bevy_ecs::schedule::SingleThreadedExecutor` (re-exported
+  through `schedule`; the `executor` module itself is private) —
+  `schedule.set_executor(SingleThreadedExecutor::new())`
+- `World::query` needs `&mut World` in 0.20 — read accessors walk the
+  formations' member lists in muster order instead (deterministic by law)
+- body arrival needs kinematic braking (v²/2a); a fixed stop radius makes the
+  body coast past at full speed and oscillate around its order point forever
+- the cdylib artifact name = the lib name — `name = "chess_sim"` in
+  sim-gdext's Cargo.toml so the built `.so` matches `chess_sim.gdextension`
+- headless `godot --headless --import` may abort (core dump) *after* the
+  import completes — judge import success by log evidence
+  (`Initialize godot-rust` + no GDExtension load errors), never by exit code
