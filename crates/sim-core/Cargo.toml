@@ -1,0 +1,9 @@
+[package]
+name = "sim-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+bevy_ecs.workspace = true
+sim-data.workspace = true
