@@ -1,0 +1,292 @@
+//! courses.rs
+//! Produces: the course builders — verbatim twins of docs/reference/js-prototype/
+//! 09_courses.js (which hides SCENES in its closure) and tools/proto/run_course.mjs.
+//! Keep all three in lockstep.  The paint ordering is load-bearing for parity:
+//! cohorts are built against the stale pre-paint clearance, exactly like the
+//! prototype (09_courses.js Run: build → paint).
+//! Consumes: battle.rs, terrain.rs, sim-data.
+
+use crate::battle::{Battle, ScenarioSpec};
+use sim_data::config::cfg;
+use sim_data::tables;
+
+/// a watch: the cohort, its display name, its order
+pub struct Watch {
+    pub name: String,
+    pub formation: usize,
+    pub order: Option<(f64, f64)>,
+}
+
+fn tile_rect(b: &mut Battle, c0: i64, r0: i64, c1: i64, r1: i64, ty: u8) {
+    for r in r0.max(0)..=(b.field.rows as i64 - 1).min(r1) {
+        for c in c0.max(0)..=(b.field.cols as i64 - 1).min(c1) {
+            b.field.tiles[(r as usize) * b.field.cols + c as usize] = ty;
+        }
+    }
+}
+
+fn tile_disc(b: &mut Battle, cx: f64, cy: f64, rad: f64, ty: u8) {
+    let ts = cfg::TILE as f64;
+    let c0 = (cx / ts) as i64;
+    let r0 = (cy / ts) as i64;
+    let k = (rad / ts).ceil() as i64;
+    for r in (r0 - k)..=(r0 + k) {
+        for c in (c0 - k)..=(c0 + k) {
+            if r < 0 || c < 0 || r >= b.field.rows as i64 || c >= b.field.cols as i64 {
+                continue;
+            }
+            let dx = (c as f64 + 0.5) * ts - cx;
+            let dy = (r as f64 + 0.5) * ts - cy;
+            if dx * dx + dy * dy <= rad * rad {
+                let idx = (r as usize) * b.field.cols + c as usize;
+                b.field.tiles[idx] = ty;
+            }
+        }
+    }
+}
+
+/// (men, files) for a course cohort of `key` at `level` — 09_courses shape().
+fn shape(level: usize, key: &str) -> (u32, u32) {
+    let scen = &tables::SCENARIOS[level - 1];
+    let h = scen.map_rows as f64 * cfg::TILE as f64;
+    let n = scen.men;
+    let share = (h - 2.0 * 60.0 - 7.0 * 48.0) / 8.0;
+    let t = tables::unit(key);
+    let files = ((share / t.spacing).floor() as i64).clamp(1, n as i64) as u32;
+    (n, files)
+}
+
+/// the courses' empty-army battle (09_courses field()): no AI to step
+fn field() -> Battle {
+    Battle::new(&ScenarioSpec {
+        seed: 77,
+        map: None,
+        men: None,
+        red: Some(Vec::new()),
+        blue: Some(Vec::new()),
+    })
+}
+
+fn paint(b: &mut Battle) {
+    let clearance = crate::terrain::build_clearance(
+        &b.field.tiles,
+        b.field.cols,
+        b.field.rows,
+        cfg::TILE as f64,
+        cfg::CLEAR_MAX,
+    );
+    b.field.clearance = clearance;
+}
+// __SCENES__
+/// Build a course scene — returns the battle and its watches (verbatim of
+/// 09_courses.js SCENES; orders are applied by the caller after paint, like
+/// the prototype's Run).
+pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
+    let mut b = field();
+    let mut watches: Vec<Watch> = Vec::new();
+    let (n, files) = shape(level, "pawnL");
+    let last_row = b.field.rows as i64 - 1;
+    match id {
+        "GAP-WIDE" => {
+            b.field.tiles.fill(0);
+            let g0 = 25 - (9 >> 1);
+            tile_rect(&mut b, 37, 0, 38, g0 - 1, 3);
+            tile_rect(&mut b, 37, g0 + 9, 38, last_row, 3);
+            let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
+            b.formations[fi].facing0 = Some(0.0);
+            watches.push(Watch {
+                name: "pawns".into(),
+                formation: fi,
+                order: Some((1900.0, 800.0)),
+            });
+        }
+        "GAP-NARROW" => {
+            b.field.tiles.fill(0);
+            let g0 = 25 - (4 >> 1);
+            tile_rect(&mut b, 37, 0, 38, g0 - 1, 3);
+            tile_rect(&mut b, 37, g0 + 4, 38, last_row, 3);
+            let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
+            b.formations[fi].facing0 = Some(0.0);
+            watches.push(Watch {
+                name: "pawns".into(),
+                formation: fi,
+                order: Some((1900.0, 800.0)),
+            });
+        }
+        "BOULDERS" => {
+            b.field.tiles.fill(0);
+            let mut s = 4242u32;
+            let mut rnd = || {
+                s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+                f64::from(s) / 4294967296.0
+            };
+            for _ in 0..16 {
+                let x = 760.0 + rnd() * 1000.0;
+                let y = 240.0 + rnd() * 1120.0;
+                let (dx, dy) = (x - 800.0, y - 800.0);
+                // Math.hypot in the JS — the skip comparison; sqrt is the
+                // same value at these magnitudes (documented parity risk)
+                if (dx * dx + dy * dy).sqrt() < 260.0 {
+                    continue;
+                }
+                tile_disc(&mut b, x, y, 40.0 + rnd() * 56.0, 3);
+            }
+            let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
+            b.formations[fi].facing0 = Some(0.0);
+            watches.push(Watch {
+                name: "pawns".into(),
+                formation: fi,
+                order: Some((1900.0, 800.0)),
+            });
+        }
+        "CHANNEL" => {
+            b.field.tiles.fill(0);
+            tile_rect(&mut b, 26, 0, 52, last_row, 4);
+            let (r0, r1, c0, c1, wd) = (9i64, 39i64, 26i64, 52i64, 7i64);
+            for c in c0..=c1 {
+                let rr = r0 as f64 + ((c - c0) as f64 * (r1 - r0) as f64) / (c1 - c0) as f64;
+                for k in -(wd >> 1)..(wd >> 1) + 1 {
+                    let r = rr.round() as i64 + k;
+                    if r >= 0 && (r as usize) < b.field.rows {
+                        b.field.tiles[(r as usize) * b.field.cols + c as usize] = 0;
+                    }
+                }
+            }
+            let fi = b.muster_at(0, "pawnL", n, 600.0, 320.0, 0.0, "C1".into(), files);
+            b.formations[fi].facing0 = Some(0.0);
+            watches.push(Watch {
+                name: "pawns".into(),
+                formation: fi,
+                order: Some((2000.0, 1320.0)),
+            });
+        }
+        "OPEN-RANKS" | "OVERTAKE" => {
+            let moving = id == "OVERTAKE";
+            b.field.tiles.fill(0);
+            let (ns, fs_p) = shape(level, "pawnL");
+            let (_, fs_k) = shape(level, "knightL");
+            let ws = if moving { 900.0 } else { 1250.0 };
+            let wps = if moving { 480.0 } else { 560.0 };
+            let si = b.muster_at(0, "pawnL", ns, ws, 800.0, 0.0, "C1".into(), fs_p);
+            let fi = b.muster_at(0, "knightL", ns, wps, 800.0, 0.0, "C2".into(), fs_k);
+            b.formations[fi].facing0 = Some(0.0);
+            watches.push(Watch {
+                name: "pawns (slower)".into(),
+                formation: si,
+                order: if moving { Some((2000.0, 800.0)) } else { None },
+            });
+            watches.push(Watch {
+                name: "knights (faster)".into(),
+                formation: fi,
+                order: Some((2000.0, 800.0)),
+            });
+        }
+        // __SCENES2__
+        "FRIEND-LINE" => {
+            b.field.tiles.fill(0);
+            let (ns, fs) = shape(level, "pawnL");
+            let spacing = tables::unit("pawnL").spacing;
+            let pitch = (fs - 1) as f64 * spacing + 48.0;
+            let n_line = ((b.field.h - 80.0) / pitch).ceil() as u32;
+            let top = (b.field.h - (n_line as f64 * pitch - 48.0)) / 2.0;
+            for k in 0..n_line {
+                let y = top + pitch * k as f64 + ((fs - 1) as f64 * spacing) / 2.0;
+                let fi = b.muster_at(
+                    0,
+                    "pawnL",
+                    ns,
+                    1250.0,
+                    y,
+                    std::f64::consts::PI,
+                    "C0".into(),
+                    fs,
+                );
+                watches.push(Watch {
+                    name: format!("friend {}", k + 1),
+                    formation: fi,
+                    order: None,
+                });
+            }
+            let fi = b.muster_at(0, "pawnL", ns, 600.0, 800.0, 0.0, "CM".into(), fs);
+            b.formations[fi].facing0 = Some(0.0);
+            watches.insert(
+                0,
+                Watch {
+                    name: "pawns (mover)".into(),
+                    formation: fi,
+                    order: Some((2000.0, 800.0)),
+                },
+            );
+        }
+        "CONVOY" => {
+            b.field.tiles.fill(0);
+            tile_rect(&mut b, 37, 0, 38, 20, 3);
+            tile_rect(&mut b, 37, 29, 38, last_row, 3);
+            let (nr, fr) = shape(level, "rookH");
+            let (np, fp) = shape(level, "pawnL");
+            let (nk, fk) = shape(level, "knightL");
+            let rk = b.muster_at(0, "rookH", nr, 820.0, 800.0, 0.0, "C1".into(), fr);
+            let pw = b.muster_at(0, "pawnL", np, 600.0, 800.0, 0.0, "C2".into(), fp);
+            let kn = b.muster_at(0, "knightL", nk, 380.0, 800.0, 0.0, "C3".into(), fk);
+            for fi in [rk, pw, kn] {
+                b.formations[fi].facing0 = Some(0.0);
+            }
+            watches.push(Watch {
+                name: "rooks".into(),
+                formation: rk,
+                order: Some((2000.0, 800.0)),
+            });
+            watches.push(Watch {
+                name: "pawns".into(),
+                formation: pw,
+                order: Some((2000.0, 800.0)),
+            });
+            watches.push(Watch {
+                name: "knights".into(),
+                formation: kn,
+                order: Some((2000.0, 800.0)),
+            });
+        }
+        "CROSS" => {
+            b.field.tiles.fill(0);
+            let (na, fa) = shape(level, "pawnL");
+            let a = b.muster_at(0, "pawnL", na, 700.0, 560.0, 0.0, "C1".into(), fa);
+            let c = b.muster_at(
+                0,
+                "pawnL",
+                na,
+                1700.0,
+                1040.0,
+                std::f64::consts::PI,
+                "C2".into(),
+                fa,
+            );
+            b.formations[a].facing0 = Some(0.0);
+            b.formations[c].facing0 = Some(std::f64::consts::PI);
+            watches.push(Watch {
+                name: "A (south-east bound)".into(),
+                formation: a,
+                order: Some((1700.0, 1040.0)),
+            });
+            watches.push(Watch {
+                name: "B (north-west bound)".into(),
+                formation: c,
+                order: Some((700.0, 560.0)),
+            });
+        }
+        _ => panic!("no course {id}"),
+    }
+    paint(&mut b);
+    (b, watches)
+}
+
+/// Build + apply the orders (the Run's full setup), ready to tick.
+pub fn run_setup(id: &str, level: usize) -> (Battle, Vec<Watch>) {
+    let (mut b, watches) = build_course(id, level);
+    for w in &watches {
+        if let Some((x, y)) = w.order {
+            b.order_move(w.formation, x, y);
+        }
+    }
+    (b, watches)
+}
