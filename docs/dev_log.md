@@ -128,3 +128,26 @@ its gate.
 **Decision rule set BEFORE the trace run:** any divergence inside the pinned window is a
 port bug to fix; a divergence exactly at a probed passage boundary is a boundary to pin.
 The 470 divergence met the second rule — and the K469 fixture proved it.
+
+## Addendum 0.6 — plan 01f (2026-12-09)
+
+**Scope:** the passage machinery (edgeDist, probe, fold/unfold, redeal, Jonker–Volgenant,
+glide, latShift) + the trace-net harvest.
+
+**Done:**
+- ~560 JS lines ported across field.rs/lattice.rs/anchor.rs; route_point returns the
+  segment direction; Formation gains PassState/_files_auto/f32 glide arrays.
+- All five boundary pins unpinned; eight course/level pairs at full 1500-tick trace
+  parity; GAP-NARROW joined; watch reports compared everywhere.
+- 23 replay fixtures byte-exact, captured with updatePassage live on both sides.
+
+**Caught by the net (two real bugs):**
+- Contact impulse masses read m.speed (34) instead of m.t.weight (1.0) — scale-invariant
+  on same-type pairs, betrayed only by 1-ulp bump rounding (2 fields in one fixture).
+- bodyDrag set-once-never-reset — cohesion tolerance stuck wide after the first far tick
+  (cohMin 81.2 vs 77.8 with byte-identical mean_dev every tick).
+
+**Instrument lessons banked** (harness probes PAIR_DEBUG/DEVLOG_TICK/PAIR_DEBUG=pass/
+COH_DEBUG/FACELOG kept opt-in): Float32Array dumps need Array.from; engine reloads wipe
+injections placed before them; injected code must use process.env (not globalThis) and
+respect TDZ; heredoc regex patches silently no-op — patch via the editor tool.

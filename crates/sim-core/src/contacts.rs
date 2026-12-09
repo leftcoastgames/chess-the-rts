@@ -139,8 +139,11 @@ impl Battle {
                     // intent: how hard each is trying to move through the other
                     let a = m.dvx * nx + m.dvy * ny; // m presses toward o
                     let b = -(o.dvx * nx + o.dvy * ny); // o presses toward m
-                    let mut wm = m.speed.max(1.0);
-                    let mut wo = o.speed.max(1.0);
+                    // JS: `wm = m.t.weight` — the TYPE's weight constant (not the
+                    // member's pace; a wrong-but-equal scale cancels in the split
+                    // for same-type pairs and only shows up as rounding ulps)
+                    let mut wm = tables::unit(m.type_key).weight;
+                    let mut wo = tables::unit(o.type_key).weight;
                     let mm = if m.charging {
                         1.0 + cfg::CHARGE_MASS * (m.charge_dist / 260.0).clamp(0.0, 1.0)
                     } else {

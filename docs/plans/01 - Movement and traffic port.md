@@ -44,3 +44,12 @@ that is plan 05's work, not a regression to hide).
   1-ulp atan2 divergences (glibc vs llvm-libc, ~19% of inputs).
 - Two route-port bugs fixed: JS `|| 1` zero-guard; _pursue look reads post-update state.
 
+
+## Slice 01f — passages (DONE 2026-12-09)
+- edgeDist/_freeSide/glideTime/glideWeight/glideLead, assignSlotsLeastWalking +
+  _dealPlaces (Jonker–Volgenant), redeal + the computeSlots glide branch, updatePassage
+  (probe cache, fold/unfold, latShift), route_point with direction — ~560 JS lines.
+- All five boundary pins unpinned; eight course/level pairs at full 1500-tick trace
+  parity + watch reports; GAP-NARROW joined.  23 replay fixtures byte-exact.
+- Two real bugs the net caught: impulse masses (speed vs weight) and the missing
+  bodyDrag reset.  01g (traffic) is the last movement slice.
