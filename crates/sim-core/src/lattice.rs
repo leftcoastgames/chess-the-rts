@@ -122,6 +122,10 @@ impl Battle {
             return;
         }
         let (files, ranks) = (self.formations[fi].files, self.formations[fi].lattice_ranks);
+        let glide_t = self.formations[fi]._m_t;
+        let glide_a = self.formations[fi]._m_a.clone();
+        let glide_b = self.formations[fi]._m_b.clone();
+        let glide_k = self.formations[fi]._m_k.clone();
         let (sp, dep) = (self.formations[fi].spacing, self.formations[fi].depth);
         let (fx, fy) = {
             let f = &self.formations[fi];
@@ -163,7 +167,18 @@ impl Battle {
             let row = (i / fu) as f64;
             let mut along = (col - (files as f64 - 1.0) / 2.0) * sp;
             let mut back = (row - (ranks as f64 - 1.0) / 2.0) * dep;
-            // a lattice being glided into (plan 01f): the _m_t < 1 branch
+            // a lattice being glided into: this slot is still on its way from
+            // the old place — each on a glide as long as its own walk needed
+            // (03_sim.js:300-309; the arrays are f32 stores, already rounded)
+            if glide_t < 1.0 && i < glide_a.len() {
+                let mut t = glide_t * glide_k[i];
+                if t > 1.0 {
+                    t = 1.0;
+                }
+                let k = t * t * (3.0 - 2.0 * t);
+                along += (glide_a[i] - along) * (1.0 - k);
+                back += (glide_b[i] - back) * (1.0 - k);
+            }
             along *= comp;
             back *= comp;
             let mut sx = ax + rx * along - fx * back;
@@ -433,5 +448,396 @@ impl Battle {
         f._order_t = Some(self.time);
         f._goal_wait_pt = None;
         f._goal_wait_t = 0.0;
+    }
+}
+
+// ---- the glide (03_sim.js 527-927) -----------------------------------------
+// How a block narrower than the way ahead closes up and opens out again: the
+// places themselves glide there, each on a glide as long as its own walk
+// needed, while the body keeps its pace.
+
+/// 03_sim.js glideWeight — the geometric-mean norm weighing a step fore or aft
+/// against one across (527-530).  Pure.
+pub fn glide_weight() -> f64 {
+    ((cfg::GLIDE_JOG + cfg::WALK_ANCHOR) / (cfg::WALK_ANCHOR - cfg::GLIDE_SLOW).max(0.05)).sqrt()
+}
+
+/// 03_sim.js glideTime (541-565) — how long a place takes to travel (fore,
+/// across) px from where its man stands while the body marches on.  `speed`
+/// is the block's pace.  Pure.  PARITY: sqrt + clamps only.
+pub fn glide_time(speed: f64, du: f64, dw: f64) -> f64 {
+    let v = speed.max(1.0);
+    let vb = v * cfg::WALK_ANCHOR;
+    let jog = v * cfg::GLIDE_JOG;
+    let slow = v * cfg::GLIDE_SLOW;
+    let d2 = du * du + dw * dw;
+    if d2 < 1.0 {
+        return 0.0;
+    }
+    // how fast the place travels, in times its walk per second: at `quick` the
+    // man is at his light jog in the middle of the glide
+    let back = -vb * du;
+    let quick = (back
+        + (vb * vb * du * du + d2 * (jog * jog - vb * vb))
+            .max(0.0)
+            .sqrt())
+        / d2;
+    let mut x = quick;
+    if du < 0.0 {
+        let disc = vb * vb * du * du - d2 * (vb * vb - slow * slow);
+        if disc >= 0.0 {
+            // between `crawling` and `backing` he would all but stand still
+            let r = disc.sqrt();
+            let crawling = (back - r) / d2;
+            let backing = (back + r) / d2;
+            if quick > crawling {
+                x = crawling;
+            }
+            if 1.5 / x > cfg::GLIDE_MAX {
+                x = backing.max(quick.min(1.5 / cfg::GLIDE_MAX));
+            }
+        } else {
+            // his step across keeps him moving: he does not walk backwards
+            x = quick.min((vb / -du).max(1.5 / cfg::GLIDE_MAX));
+        }
+    }
+    (1.5 / x).clamp(cfg::GLIDE_MIN, cfg::GLIDE_MAX)
+}
+
+/// V8 Math.round for the non-negative, non-pathological arguments the deal
+/// uses (a ratio of small positive integers can hit .5 exactly, but never the
+/// 0.49999999999999994 corner that needs 54-bit precision to reach).
+fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+/// one deal's shared input (03_sim `_dealPlaces`'s D): the men's and the
+/// places' footing across and ahead of the anchor, and the glide weight.
+struct DealData<'a> {
+    m_a: &'a [f64],
+    m_f: &'a [f64],
+    s_a: &'a [f64],
+    s_f: &'a [f64],
+    w: f64,
+}
+
+impl Battle {
+    /// 03_sim.js assignSlotsLeastWalking (406-441) — every man and every place
+    /// dealt so the walking in all is least: a norm, so no two men's paths
+    /// cross.  Slots' world positions are Float32Array in the JS.
+    pub fn assign_slots_least_walking(&mut self, fi: usize) {
+        let n = self.formations[fi].slot_count;
+        let member_ids: Vec<usize> = self.formations[fi].members.clone();
+        let nm = member_ids.len();
+        self.formations[fi].free_slots.clear();
+        if n == 0 || nm == 0 {
+            return;
+        }
+        let (files, ranks) = (self.formations[fi].files, self.formations[fi].lattice_ranks);
+        let (sp, dep) = (self.formations[fi].spacing, self.formations[fi].depth);
+        let facing = self.formations[fi].facing;
+        let fx = v8_trig::cos(facing);
+        let fy = v8_trig::sin(facing);
+        let (rx, ry) = (-fy, fx);
+        let (ax, ay) = (self.formations[fi].anchor_x, self.formations[fi].anchor_y);
+        // the places, in the world (Float32Array in the JS — f32 stores)
+        let mut xs = vec![0.0f64; n];
+        let mut ys = vec![0.0f64; n];
+        let shift = self.formations[fi].lat_shift;
+        for i in 0..n {
+            let along = shift + ((i % files as usize) as f64 - (files as f64 - 1.0) / 2.0) * sp;
+            let back = ((i / files as usize) as f64 - (ranks as f64 - 1.0) / 2.0) * dep;
+            xs[i] = (ax + rx * along - fx * back) as f32 as f64;
+            ys[i] = (ay + ry * along - fy * back) as f32 as f64;
+        }
+        let im: Vec<usize> = (0..nm.min(n)).collect();
+        let is: Vec<usize> = (0..n).collect();
+        // every man, and every place, as footing across and ahead of the anchor
+        let mut m_a = vec![0.0f64; nm];
+        let mut m_f = vec![0.0f64; nm];
+        for (k, &mi) in member_ids.iter().enumerate() {
+            let dx = self.members[mi].x - ax;
+            let dy = self.members[mi].y - ay;
+            m_a[k] = dx * rx + dy * ry;
+            m_f[k] = dx * fx + dy * fy;
+        }
+        let mut s_a = vec![0.0f64; n];
+        let mut s_f = vec![0.0f64; n];
+        for i in 0..n {
+            let dx = xs[i] - ax;
+            let dy = ys[i] - ay;
+            s_a[i] = dx * rx + dy * ry;
+            s_f[i] = dx * fx + dy * fy;
+        }
+        let d = DealData {
+            m_a: &m_a,
+            m_f: &m_f,
+            s_a: &s_a,
+            s_f: &s_f,
+            w: glide_weight(),
+        };
+        self.deal_places(fi, &d, &mut im.clone(), &mut is.clone());
+        // a place nobody holds is where the lattice puts it from the start
+        let mut held = vec![0u8; n];
+        for &mi in &member_ids {
+            let j = self.members[mi].slot;
+            if j >= 0 && (j as usize) < n {
+                held[j as usize] = 1;
+            }
+        }
+        for (i, &h) in held.iter().enumerate() {
+            if h == 0 {
+                self.formations[fi].free_slots.push(i as i32);
+            }
+        }
+    }
+
+    /// 03_sim.js _dealPlaces (453-520) — the deal: a piece small enough is dealt
+    /// exactly (Jonker–Volgenant on the walking), a bigger one is cut through
+    /// the middle along its longer side, in a gap of the ranks or files, and
+    /// each half dealt on its own.
+    fn deal_places(&mut self, fi: usize, d: &DealData, im: &mut [usize], is: &mut [usize]) {
+        let k = im.len();
+        let m0 = is.len();
+        if k as u32 > cfg::ASSIGN_EXACT && m0 as u32 > cfg::ASSIGN_EXACT {
+            let span = |list: &[usize], key_a: &[f64], key_f: &[f64]| -> (f64, f64) {
+                let mut lo_a = f64::INFINITY;
+                let mut hi_a = f64::NEG_INFINITY;
+                let mut lo_f = f64::INFINITY;
+                let mut hi_f = f64::NEG_INFINITY;
+                for &q in list {
+                    lo_a = lo_a.min(key_a[q]);
+                    hi_a = hi_a.max(key_a[q]);
+                    lo_f = lo_f.min(key_f[q]);
+                    hi_f = hi_f.max(key_f[q]);
+                }
+                (hi_a - lo_a, (hi_f - lo_f) * d.w)
+            };
+            let (em_a, em_f) = span(im, d.m_a, d.m_f);
+            let (es_a, es_f) = span(is, d.s_a, d.s_f);
+            let across = em_a.max(es_a) >= em_f.max(es_f);
+            let (km, ks): (&[f64], &[f64]) = if across {
+                (d.m_a, d.s_a)
+            } else {
+                (d.m_f, d.s_f)
+            };
+            im.sort_by(|&p, &q| {
+                let c = km[p] - km[q];
+                if c < 0.0 {
+                    std::cmp::Ordering::Less
+                } else if c > 0.0 {
+                    std::cmp::Ordering::Greater
+                } else {
+                    p.cmp(&q)
+                }
+            });
+            is.sort_by(|&p, &q| {
+                let c = ks[p] - ks[q];
+                if c < 0.0 {
+                    std::cmp::Ordering::Less
+                } else if c > 0.0 {
+                    std::cmp::Ordering::Greater
+                } else {
+                    p.cmp(&q)
+                }
+            });
+            // the cut nearest the middle that falls between two different standings
+            let cut =
+                |list: &[usize], key: &[f64], want: usize, least: usize, most: usize| -> usize {
+                    let want = want.clamp(least, most);
+                    for dd in 0..list.len() {
+                        let cands: &[usize] = if dd == 0 {
+                            &[want]
+                        } else {
+                            &[want + dd, want - dd]
+                        };
+                        for &c in cands {
+                            if c >= least && c <= most && key[list[c - 1]] < key[list[c]] {
+                                return c;
+                            }
+                        }
+                    }
+                    want
+                };
+            let h = cut(im, km, k >> 1, 1, k - 1);
+            let c = cut(
+                is,
+                ks,
+                js_round(m0 as f64 * h as f64 / k as f64) as usize,
+                h,
+                m0 - (k - h),
+            );
+            let (im_lo, is_lo) = (im[..h].to_vec(), is[..c].to_vec());
+            let (im_hi, is_hi) = (im[h..].to_vec(), is[c..].to_vec());
+            let mut lo_im = im_lo;
+            let mut lo_is = is_lo;
+            self.deal_places(fi, d, &mut lo_im, &mut lo_is);
+            let mut hi_im = im_hi;
+            let mut hi_is = is_hi;
+            self.deal_places(fi, d, &mut hi_im, &mut hi_is);
+            return;
+        }
+        // the exact deal: the shortest-augmenting-path assignment
+        // (Jonker–Volgenant) on the walking from a man's feet to a place, fore
+        // and aft weighed against across
+        let inf = 1e18;
+        let w2 = d.w * d.w;
+        let mut cost = vec![0.0f64; k * m0];
+        for a in 0..k {
+            let pm = im[a];
+            let (ma, mf) = (d.m_a[pm], d.m_f[pm]);
+            for j in 0..m0 {
+                let q = is[j];
+                let df = d.s_f[q] - mf;
+                let da = d.s_a[q] - ma;
+                cost[a * m0 + j] = (df * df * w2 + da * da).sqrt();
+            }
+        }
+        let mut u = vec![0.0f64; k + 1];
+        let mut v = vec![0.0f64; m0 + 1];
+        let mut p = vec![0i32; m0 + 1];
+        let mut way = vec![0i32; m0 + 1];
+        for a in 1..=k {
+            p[0] = a as i32;
+            let mut j0 = 0usize;
+            let mut minv = vec![inf; m0 + 1];
+            let mut used = vec![0u8; m0 + 1];
+            loop {
+                used[j0] = 1;
+                let i0 = p[j0] as usize;
+                let r0 = (i0 - 1) * m0;
+                let mut delta = inf;
+                let mut j1 = 0usize;
+                for j in 1..=m0 {
+                    if used[j] == 0 {
+                        let cur = cost[r0 + j - 1] - u[i0] - v[j];
+                        if cur < minv[j] {
+                            minv[j] = cur;
+                            way[j] = j0 as i32;
+                        }
+                        if minv[j] < delta {
+                            delta = minv[j];
+                            j1 = j;
+                        }
+                    }
+                }
+                for j in 0..=m0 {
+                    if used[j] != 0 {
+                        u[p[j] as usize] += delta;
+                        v[j] -= delta;
+                    } else {
+                        minv[j] -= delta;
+                    }
+                }
+                j0 = j1;
+                if p[j0] == 0 {
+                    break;
+                }
+            }
+            loop {
+                let j1 = way[j0] as usize;
+                p[j0] = p[j1];
+                j0 = j1;
+                if j0 == 0 {
+                    break;
+                }
+            }
+        }
+        for j in 1..=m0 {
+            if p[j] != 0 {
+                let mi = self.formations[fi].members[im[p[j] as usize - 1]];
+                self.members[mi].slot = (is[j - 1]) as i32;
+            }
+        }
+    }
+
+    /// 03_sim.js redeal (881-927) — lay the lattice out anew with `files` files:
+    /// the men are dealt the places for the least walking in all, and the
+    /// places themselves glide there (each as long as its own walk needed).
+    pub fn redeal(&mut self, fi: usize, files: u32) {
+        let n = self.formations[fi].slot_count;
+        let (sp, dep) = (self.formations[fi].spacing, self.formations[fi].depth);
+        let files0 = self.formations[fi].files;
+        let ranks0 = self.formations[fi].lattice_ranks;
+        let member_ids = self.formations[fi].members.clone();
+        let nm = member_ids.len();
+        // where every man stands in lattice terms right now (half-way through
+        // an earlier glide included) — Float32Array in the JS
+        let mut a0 = vec![0.0f64; nm];
+        let mut b0 = vec![0.0f64; nm];
+        let m_t = self.formations[fi]._m_t;
+        for (kk, &mi) in member_ids.iter().enumerate() {
+            let j = self.members[mi].slot;
+            if j < 0 {
+                continue;
+            }
+            let ju = j as usize;
+            let mut a = ((ju % files0 as usize) as f64 - (files0 as f64 - 1.0) / 2.0) * sp;
+            let mut b = ((ju / files0 as usize) as f64 - (ranks0 as f64 - 1.0) / 2.0) * dep;
+            if m_t < 1.0 && ju < n {
+                let mut t = m_t * self.formations[fi]._m_k[ju];
+                if t > 1.0 {
+                    t = 1.0;
+                }
+                let tt = t * t * (3.0 - 2.0 * t);
+                a += (self.formations[fi]._m_a[ju] - a) * (1.0 - tt);
+                b += (self.formations[fi]._m_b[ju] - b) * (1.0 - tt);
+            }
+            a0[kk] = a as f32 as f64;
+            b0[kk] = b as f32 as f64;
+        }
+        self.formations[fi].files = files.clamp(1, (n as u32).max(1));
+        self.recompute_stats(fi);
+        self.assign_slots_least_walking(fi);
+        // a place nobody holds is where the lattice puts it from the start
+        // (f32 stores in the JS)
+        let files_new = self.formations[fi].files;
+        let ranks_new = self.formations[fi].lattice_ranks;
+        self.formations[fi]._m_a.resize(n, 0.0);
+        self.formations[fi]._m_b.resize(n, 0.0);
+        self.formations[fi]._m_k.resize(n, 0.0);
+        for i in 0..n {
+            self.formations[fi]._m_a[i] = (((i % files_new as usize) as f64
+                - (files_new as f64 - 1.0) / 2.0)
+                * sp) as f32 as f64;
+            self.formations[fi]._m_b[i] = (((i / files_new as usize) as f64
+                - (ranks_new as f64 - 1.0) / 2.0)
+                * dep) as f32 as f64;
+            self.formations[fi]._m_k[i] = 1e9; // exact in f32
+        }
+        // each held place starts where the man who now owns it stood a moment
+        // ago, and takes as long to travel as that walk needs beside the body
+        let mut dur = cfg::GLIDE_MIN;
+        for (kk, &mi) in member_ids.iter().enumerate() {
+            let i = self.members[mi].slot;
+            if i < 0 || (i as usize) >= n {
+                continue;
+            }
+            let iu = i as usize;
+            if self.formations[fi]._m_k[iu] != 1e9 {
+                continue;
+            }
+            let col = (iu % files_new as usize) as f64 - (files_new as f64 - 1.0) / 2.0;
+            let row = (iu / files_new as usize) as f64 - (ranks_new as f64 - 1.0) / 2.0;
+            self.formations[fi]._m_a[iu] = a0[kk];
+            self.formations[fi]._m_b[iu] = b0[kk];
+            let speed = self.formations[fi].speed;
+            let dglide = glide_time(speed, b0[kk] - row * dep, col * sp - a0[kk]);
+            self.formations[fi]._m_k[iu] = (-dglide) as f32 as f64; // f32 store in the JS
+            if dglide > dur {
+                dur = dglide;
+            }
+        }
+        // against the longest: how far into its own glide each place is when that one is done
+        for i in 0..n {
+            if self.formations[fi]._m_k[i] < 0.0 {
+                // the ratio stores back into the Float32Array (f32 rounding)
+                self.formations[fi]._m_k[i] = (dur / -self.formations[fi]._m_k[i]) as f32 as f64;
+            }
+        }
+        self.formations[fi]._m_t = 0.0;
+        self.formations[fi]._m_dur = dur;
+        self.compute_slots(fi);
+        self.formations[fi].dirty = true;
     }
 }

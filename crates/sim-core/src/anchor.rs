@@ -258,13 +258,13 @@ impl Battle {
         let s_cap = s_end.min(route_s_now + look);
         let q = self.route_point(fi, s_cap, look_from);
         let f = &mut self.formations[fi];
-        f._look = q;
+        f._look = (q.0, q.1);
         (s_end - f._route_s).max(0.0)
     }
 
     /// 03_sim.js _routePoint — the point `s` px along the route from leg `from`
     /// (clamped), with the zero-segment fallback.
-    pub fn route_point(&self, fi: usize, s: f64, from: usize) -> (f64, f64) {
+    pub fn route_point(&self, fi: usize, s: f64, from: usize) -> (f64, f64, f64, f64) {
         let f = &self.formations[fi];
         let r = f._route.as_ref().expect("route_point without a route");
         let l = f._route_len.as_ref().expect("route_point without lengths");
@@ -278,7 +278,12 @@ impl Battle {
         let seg_raw = l[j + 1] - l[j];
         let seg_l = if seg_raw == 0.0 { 1.0 } else { seg_raw };
         let t = ((s - l[j]) / seg_l).clamp(0.0, 1.0);
-        (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+        (
+            a.0 + (b.0 - a.0) * t,
+            a.1 + (b.1 - a.1) * t,
+            (b.0 - a.0) / seg_l,
+            (b.1 - a.1) / seg_l,
+        )
     }
 }
 // __ANCHOR__
@@ -576,6 +581,8 @@ impl Battle {
             let f = &mut self.formations[fi];
             let sp = f.spacing;
             let lane_tol = f.lane_half;
+            // the vote is re-made every tick (03_sim:1160 resets bodyDrag)
+            f.body_drag = false;
             let mut far = 0usize;
             let mut blocked = 0usize;
             let mut foe = 0usize;
@@ -919,7 +926,8 @@ impl Battle {
         // (2.5 s of standing) — the GAP-WIDE trace window (50 s, arrival ~49 s)
         // ends before the 2.5 s settle completes; dressRanks ports in 01f ----
         // ---- enemyGap — plan 03 (nearestEnemyFormation is None in courses) ----
-        // ---- updatePassage — plan 01f (probed: a no-op on GAP-WIDE L1) ----
+        // ---- updatePassage — the way ahead narrows: close up, squeeze, glide sideways ----
+        self.update_passage(fi, dt);
         // ---- glide advance + the per-tick slot recomputation ----
         {
             let f = &mut self.formations[fi];
@@ -933,4 +941,243 @@ impl Battle {
 
 fn f_id_of(b: &Battle, fi: usize) -> u64 {
     b.formations[fi].id as u64
+}
+
+// ---- passages (03_sim.js 705-871) ------------------------------------------
+// A block wider than the way ahead closes up to thread it: the files stand
+// closer, or the lattice lays out anew with fewer files and more ranks — the
+// same men, nobody crossing the block.  It opens out once its last rank is
+// through, and steps sideways (latShift) to stand squarely in the room there
+// is.
+impl Battle {
+    /// 03_sim.js _freeSide (836-851) — how far the ground stays walkable from
+    /// (px, py) in the direction (dx, dy), with `need` px of free ground
+    /// beyond every point, up to `cap`.  At least 4 px a step, so a walk along
+    /// a wall keeps the wall at the same distance every step (the JS comment
+    /// records the level-II OPEN-RANKS corridor misread this fixes).
+    fn free_side(&self, px: f64, py: f64, dx: f64, dy: f64, need: f64, cap: f64) -> f64 {
+        let mut d = 0.0f64;
+        for _k in 0..120 {
+            let q =
+                crate::field::edge_dist(&self.field, px + dx * d, py + dy * d, cap + need) - need;
+            if q < 0.0 {
+                break;
+            }
+            d += 4.0f64.max(q * 0.8);
+            if d >= cap {
+                return cap;
+            }
+        }
+        d.min(cap)
+    }
+
+    /// 03_sim.js glideLead (861-871) — how much further ahead a block looks for
+    /// the narrow way: the ground it covers while its places glide into the
+    /// lattice it may change into.
+    fn glide_lead(&self, fi: usize) -> f64 {
+        let f = &self.formations[fi];
+        let n = (f.slot_count as f64).max(1.0);
+        let line = if f.column {
+            f.files_line.max(1)
+        } else {
+            f.files.max(1)
+        } as f64;
+        let ranks = (f.lattice_ranks as f64).max(1.0);
+        let mut files_wanted = line;
+        if !f.column {
+            let deepest = ((n / line).ceil() * cfg::PASS_DEPTH_K).floor();
+            if deepest >= 1.0 {
+                files_wanted = ((n / deepest).ceil() as u32).clamp(1, line as u32) as f64;
+            }
+        }
+        let t = 1.5 / (cfg::GLIDE_JOG - cfg::WALK_ANCHOR).max(0.05)
+            * ((n / files_wanted).ceil() - ranks).abs()
+            * f.depth
+            * 0.7
+            / f.speed.max(1.0);
+        f.speed * cfg::WALK_ANCHOR * t.min(cfg::GLIDE_MAX)
+    }
+
+    /// 03_sim.js updatePassage (716-832) — called from update_anchor's tail,
+    /// before the glide advance.  The attack branch reads a centroid (plan 03:
+    /// attack_target is None on every course, so the look falls to `dest`).
+    pub fn update_passage(&mut self, fi: usize, dt: f64) {
+        let n = self.formations[fi].slot_count;
+        if n == 0 || !(cfg::PASS_DEPTH_K > 0.0 || cfg::LAT_RATE > 0.0) {
+            return;
+        }
+        let tick = self.tick;
+        let time = self.time;
+        let id = self.formations[fi].id;
+        let marching =
+            self.formations[fi].dest.is_some() || self.formations[fi].attack_target.is_some();
+        let (avx, avy) = (self.formations[fi].avx, self.formations[fi].avy);
+        let av_mag = (avx * avx + avy * avy).sqrt();
+        // ---- the probe: the way ahead, now and along the look ----
+        if self.formations[fi]._pass.is_none() || (tick + id as u64).is_multiple_of(3) {
+            let f = &self.formations[fi];
+            let sp = f.spacing;
+            let files = f.files;
+            let ranks = f.lattice_ranks;
+            let fx = v8_trig::cos(f.facing);
+            let fy = v8_trig::sin(f.facing);
+            let (rx, ry) = (-fy, fx);
+            // the ground an outer file needs beyond its centre, and what the line needs in all
+            let need = sp * cfg::BODY_K + cfg::PASS_MARGIN;
+            let line = if f.column {
+                f.files_line.max(1)
+            } else {
+                files.max(1)
+            } as f64;
+            // (beyond what the line needs in all with room to spare, the width no longer matters)
+            let cap = (line - 1.0) * sp + 2.0 * need + 32.0;
+            let half = (files as f64 - 1.0) * sp / 2.0;
+            // where the body will be further along its way, and which way it will face
+            let lead = cfg::PASS_LEAD * f.speed + self.glide_lead(fi);
+            let n_adv =
+                ((lead / (ranks as f64 * f.depth + 2.0 * need) - 1e-6).ceil() as usize).max(1);
+            let (ax, ay) = (f.anchor_x, f.anchor_y);
+            let mut adv: Vec<(f64, f64, f64, f64)> = Vec::new();
+            for a in 1..=n_adv {
+                let off = lead * a as f64 / n_adv as f64;
+                let (mut qx, mut qy, mut qdx, mut qdy) = (ax, ay, fx, fy);
+                if f.path.is_some() && f._route.is_some() {
+                    let (qx2, qy2, qdx2, qdy2) = self.route_point(fi, f._route_s + off, f.path_idx);
+                    qx = qx2;
+                    qy = qy2;
+                    qdx = qdx2;
+                    qdy = qdy2;
+                } else {
+                    // (the attack centroid is plan 03; no enemies in the courses)
+                    if let Some(g) = f.dest {
+                        let d = ((g.0 - ax) * (g.0 - ax) + (g.1 - ay) * (g.1 - ay)).sqrt();
+                        let dd = if d == 0.0 { 1.0 } else { d };
+                        qdx = (g.0 - ax) / dd;
+                        qdy = (g.1 - ay) / dd;
+                        qx += qdx * off;
+                        qy += qdy * off;
+                    }
+                }
+                // a step of the look that lies to or past a wall is no way at all
+                if crate::field::edge_dist(&self.field, qx, qy, need) < need {
+                    continue;
+                }
+                adv.push((qx, qy, qdx, qdy));
+            }
+            let mut w_cur = cap;
+            let mut w_adv = cap;
+            let mut lo = -cap / 2.0;
+            let mut hi = cap / 2.0;
+            for i in 0..ranks {
+                let back = (i as f64 - (ranks as f64 - 1.0) / 2.0) * f.depth;
+                // as the block stands — but a rank standing to or past a wall
+                // tells nothing about the way: the way there is over, not shut
+                let sx = ax - fx * back;
+                let sy = ay - fy * back;
+                if crate::field::edge_dist(&self.field, sx, sy, need) >= need {
+                    let wl = self.free_side(sx, sy, -rx, -ry, need, cap);
+                    let wr = self.free_side(sx, sy, rx, ry, need, cap);
+                    if wl + wr < w_cur {
+                        w_cur = wl + wr;
+                    }
+                    lo = lo.max(need + half - wl);
+                    hi = hi.min(wr - need - half);
+                }
+                // as it will stand at each step of the look further along its way
+                for &(qx, qy, qdx, qdy) in &adv {
+                    let sx = qx - qdx * back;
+                    let sy = qy - qdy * back;
+                    if crate::field::edge_dist(&self.field, sx, sy, need) < need {
+                        continue;
+                    }
+                    let wl = self.free_side(sx, sy, -qdy, qdx, need, cap);
+                    let wr = self.free_side(sx, sy, qdy, -qdx, need, cap);
+                    if wl + wr < w_adv {
+                        w_adv = wl + wr;
+                    }
+                }
+            }
+            self.formations[fi]._pass = Some(crate::battle::PassState {
+                w_cur,
+                w_adv,
+                lo,
+                hi,
+                need,
+            });
+        }
+        // ---- fold, unfold, and stand squarely ----
+        let sp = self.formations[fi].spacing;
+        let line = if self.formations[fi].column {
+            self.formations[fi].files_line.max(1)
+        } else {
+            self.formations[fi].files.max(1)
+        } as f64;
+        let moving = marching && av_mag > 3.0;
+        let p = match self.formations[fi]._pass {
+            Some(p) => p,
+            None => return, // unreachable: the probe above always sets it
+        };
+        // f files stand in a way `w` wide when their outer men keep their margin
+        let files_in =
+            |w: f64| -> f64 { (((w - 2.0 * p.need) / sp).floor() + 1.0).clamp(1.0, n as f64) };
+        // the line fits `w` (half a file of give, so it does not flap at the edge)
+        let line_fits = |w: f64| -> bool { w >= (line - 1.0) * sp + 2.0 * p.need - 0.5 * sp };
+        // the fewest files the block may close up into: ceil(n / f) ranks against ceil(n / line) now
+        let deepest = ((n as f64 / line).ceil() * cfg::PASS_DEPTH_K).floor();
+        let fewest = if deepest >= 1.0 {
+            ((n as f64 / deepest).ceil() as u32).clamp(1, line as u32)
+        } else {
+            line as u32
+        };
+        let since = time - self.formations[fi]._col_t;
+        let folding = self.formations[fi]._m_t < 1.0;
+        if !self.formations[fi].column {
+            // as few files as the way calls for — but no fewer than the depth allows
+            let files_wanted = files_in(p.w_adv).max(fewest as f64) as u32;
+            if moving && !line_fits(p.w_adv) && (files_wanted as f64) < line {
+                let f = &mut self.formations[fi];
+                f.column = true;
+                f._files_auto = !f.files_ordered;
+                f.files_ordered = true;
+                self.redeal(fi, files_wanted);
+                self.formations[fi]._col_t = time;
+            }
+        } else if line_fits(p.w_cur)
+            && line_fits(p.w_adv)
+            && self.formations[fi]._m_t >= 1.0
+            && since > cfg::PASS_INT
+        {
+            let files_ordered = !self.formations[fi]._files_auto;
+            let f = &mut self.formations[fi];
+            f.column = false;
+            f.files_ordered = files_ordered;
+            self.redeal(fi, line as u32);
+            self.formations[fi]._col_t = time;
+        } else {
+            // the same depth rule as the first fold: a column narrows for a
+            // way, but never into a queue — one fold at a time: no re-deal
+            // while a glide runs, and afterwards only for a strictly narrower way
+            let files_wanted = files_in(p.w_adv).max(fewest as f64) as u32;
+            if moving
+                && since > cfg::PASS_INT
+                && !line_fits(p.w_adv)
+                && !folding
+                && files_wanted < self.formations[fi].files
+            {
+                self.redeal(fi, files_wanted);
+                self.formations[fi]._col_t = time;
+            }
+        }
+        // stand squarely in what room there is
+        let limit = (self.formations[fi].files as f64 - 1.0) * sp / 2.0 + 24.0;
+        let raw = if p.lo <= p.hi {
+            0.0f64.clamp(p.lo, p.hi)
+        } else {
+            (p.lo + p.hi) / 2.0
+        };
+        let c_t = raw.clamp(-limit, limit);
+        let rate = self.formations[fi].speed * cfg::LAT_RATE * dt;
+        let cur = self.formations[fi].lat_shift;
+        self.formations[fi].lat_shift = cur + (c_t - cur).clamp(-rate, rate);
+    }
 }

@@ -202,3 +202,44 @@ pub fn borders(cols: usize, rows: usize, tile: f64) -> Vec<f32> {
     }
     out
 }
+
+/// 03b_battle.js edgeDist — the distance from (x, y) to the nearest impassable
+/// tile or field border, capped at `cap`.  The border is a wall; the clearance
+/// shortcut answers for a whole tile when its centre has cap to spare beyond
+/// the 24 px worst-case offset.  PARITY: plain arithmetic + sqrt; clearance is
+/// f32 storage promoted exactly (01a).
+pub fn edge_dist(field: &Field, x: f64, y: f64, cap: f64) -> f64 {
+    let ts = cfg::TILE as f64;
+    let cols = field.cols;
+    let rows = field.rows;
+    let c0 = (x / ts) as i32; // JS (x/ts)|0
+    let r0 = (y / ts) as i32;
+    // the border is a wall
+    let mut best = cap.min(x).min(y).min(field.w - x).min(field.h - y);
+    if best >= cap
+        && c0 >= 0
+        && (c0 as usize) < cols
+        && r0 >= 0
+        && (r0 as usize) < rows
+        && field.clearance[r0 as usize * cols + c0 as usize] as f64 - ts / 2.0 - 24.0 >= cap
+    {
+        return cap;
+    }
+    let k = (cap / ts).ceil() as i32 + 1;
+    for r in (r0 - k).max(0)..=(r0 + k).min(rows as i32 - 1) {
+        for c in (c0 - k).max(0)..=(c0 + k).min(cols as i32 - 1) {
+            let ri = r as usize;
+            let ci = c as usize;
+            if tables::TERRAIN[field.tiles[ri * cols + ci] as usize].passable {
+                continue;
+            }
+            let dx = ((x - (ci as f64 + 0.5) * ts).abs() - ts / 2.0).max(0.0);
+            let dy = ((y - (ri as f64 + 0.5) * ts).abs() - ts / 2.0).max(0.0);
+            let d = (dx * dx + dy * dy).sqrt();
+            if d < best {
+                best = d;
+            }
+        }
+    }
+    best
+}

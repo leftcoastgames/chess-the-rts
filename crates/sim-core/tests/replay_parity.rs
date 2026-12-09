@@ -29,6 +29,22 @@ const FIXTURES: &[(&str, usize, u64)] = &[
     // harness records passage_boundary=true for it) proves everything BUT the
     // passage is byte-exact at the divergence state
     ("BOULDERS", 2, 469),
+    // 01f boundary set — the folds, the glides, and the mid-column marches,
+    // captured with updatePassage LIVE on both sides (the K469 after-state
+    // includes the tick-470 fold itself: column, _files_auto, the Jonker-
+    // Volgenant deal, the glide setup, and the glided computeSlots)
+    ("BOULDERS", 2, 470),
+    ("BOULDERS", 2, 480),
+    ("BOULDERS", 2, 550),
+    ("CHANNEL", 2, 3),
+    ("CHANNEL", 2, 10),
+    ("CHANNEL", 2, 23),
+    ("CHANNEL", 1, 22),
+    ("CHANNEL", 1, 23),
+    ("GAP-WIDE", 2, 671),
+    ("GAP-WIDE", 2, 700),
+    ("BOULDERS", 1, 551),
+    ("BOULDERS", 1, 600),
 ];
 
 fn intern_key(s: &str) -> &'static str {
@@ -187,6 +203,17 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
         f.stats_t = fj["stats_t"].as_f64().unwrap_or(-9.0);
         f._m_t = fj["_m_t"].as_f64().unwrap();
         f._m_dur = fj["_m_dur"].as_f64().unwrap();
+        f._pass = fj["_pass"].as_array().map(|a| {
+            let v: Vec<f64> = a.iter().map(|x| x.as_f64().unwrap()).collect();
+            sim_core::battle::PassState {
+                w_cur: v[0],
+                w_adv: v[1],
+                lo: v[2],
+                hi: v[3],
+                need: v[4],
+            }
+        });
+        f._files_auto = fj["_files_auto"].as_bool().unwrap_or(false);
         f._m_a = fj["_m_a"]
             .as_array()
             .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect())
@@ -306,17 +333,28 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
 // __CMP__
 fn cmp_f64(a: f64, e: f64, what: &str) {
     if a.to_bits() != e.to_bits() {
-        panic!(
-            "{what}: rust {} (bits {:x}) vs js {} (bits {:x})",
-            a,
-            a.to_bits(),
-            e,
-            e.to_bits()
-        );
+        DIFFS.with(|d| {
+            let mut d = d.borrow_mut();
+            if d.len() < 10 {
+                d.push(format!(
+                    "{what}: rust {} (bits {:x}) vs js {} (bits {:x})",
+                    a,
+                    a.to_bits(),
+                    e,
+                    e.to_bits()
+                ));
+            }
+            *d.last_mut().unwrap() += " |";
+        });
     }
 }
 
+thread_local! {
+    static DIFFS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 fn cmp_opt_f64(a: Option<f64>, e: &serde_json::Value, what: &str) {
+    // (collects like cmp_f64; presence mismatches still assert)
     match (a, e.is_null()) {
         (None, true) => {}
         (Some(v), false) => cmp_f64(v, e.as_f64().unwrap(), what),
@@ -424,6 +462,30 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
             fj["_col_t"].as_f64().unwrap(),
             &format!("{who} _col_t"),
         );
+        assert_eq!(
+            f._files_auto,
+            fj["_files_auto"].as_bool().unwrap_or(false),
+            "{who} _files_auto"
+        );
+        {
+            let jp = &fj["_pass"];
+            match (&f._pass, jp.is_array()) {
+                (Some(ps), true) => {
+                    let v = jp.as_array().unwrap();
+                    for (name, (ours, want)) in [
+                        ("wCur", (ps.w_cur, v[0].as_f64().unwrap())),
+                        ("wAdv", (ps.w_adv, v[1].as_f64().unwrap())),
+                        ("lo", (ps.lo, v[2].as_f64().unwrap())),
+                        ("hi", (ps.hi, v[3].as_f64().unwrap())),
+                        ("need", (ps.need, v[4].as_f64().unwrap())),
+                    ] {
+                        cmp_f64(ours, want, &format!("{who} _pass.{name}"));
+                    }
+                }
+                (None, false) => {}
+                _ => panic!("{who} _pass presence mismatch"),
+            }
+        }
         cmp_f64(
             f.lane_t,
             fj["lane_t"].as_f64().unwrap(),
@@ -685,9 +747,27 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
                 .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect())
                 .unwrap_or_default()
         };
-        assert_eq!(f._m_a, js_vec(&fj["_m_a"]), "{who} _m_a");
-        assert_eq!(f._m_b, js_vec(&fj["_m_b"]), "{who} _m_b");
-        assert_eq!(f._m_k, js_vec(&fj["_m_k"]), "{who} _m_k");
+        for (name, ours, theirs) in [
+            ("_m_a", &f._m_a, js_vec(&fj["_m_a"])),
+            ("_m_b", &f._m_b, js_vec(&fj["_m_b"])),
+            ("_m_k", &f._m_k, js_vec(&fj["_m_k"])),
+        ] {
+            if *ours != theirs {
+                let i = ours
+                    .iter()
+                    .zip(theirs.iter())
+                    .position(|(a, b)| a.to_bits() != b.to_bits());
+                let (ov, tv) = match i {
+                    Some(i) => (Some(ours[i]), Some(theirs[i])),
+                    None => (None, None),
+                };
+                panic!(
+                    "{who} {name}: first diff at {i:?} — ours {ov:?} vs js {tv:?} (len {} vs {})",
+                    ours.len(),
+                    theirs.len()
+                );
+            }
+        }
         cmp_opt_f64(f._order_t, &fj["_order_t"], &format!("{who} _order_t"));
         cmp_f64(
             f._goal_wait_t,
@@ -947,5 +1027,21 @@ fn replay_ticks_match_reference() {
         let dt = j["dt"].as_f64().unwrap();
         b.update(dt);
         cmp_state(&b, &j["after"], &format!("{id} L{level} K{k}"));
+        // report everything that differed in this fixture, not just the first
+        DIFFS.with(|d| {
+            let mut d = d.borrow_mut();
+            if !d.is_empty() {
+                let report = d.join(
+                    "
+  ",
+                );
+                let n = d.len();
+                d.clear();
+                panic!(
+                    "{id} L{level} K{k}: {n} field diffs:
+  {report}"
+                );
+            }
+        });
     }
 }

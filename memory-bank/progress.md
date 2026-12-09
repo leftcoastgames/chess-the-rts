@@ -111,3 +111,18 @@
   trig battery.
 - 01f (passages) is the critical path — it unlocks all five pinned traces.  Traffic/lanes
   follows; nothing waits on it.
+
+## Plan 01f — passages (gate green)
+- **The passage machinery is in**: edgeDist, _freeSide, glideTime/glideWeight/glideLead,
+  assignSlotsLeastWalking + _dealPlaces (Jonker–Volgenant, f32 arrays), redeal + the
+  computeSlots glide branch, updatePassage (probe cache, fold/unfold, latShift glide),
+  route_point with direction.
+- **All five boundary pins UNPINNED** — full 1500-tick trace parity on eight course/level
+  pairs (GAP-NARROW joined), watch reports compared on all of them.
+- **Two real port bugs caught by the widened net**: the contact impulse masses read
+  speed instead of the type weight (invisible on all-pawn pairs, 1-ulp betrayals); the
+  body vote never reset bodyDrag (cohesion tolerance stuck wide after the first far tick).
+- The replay fixture set grew to 23 (boundary captures at every fold/glide/open-out),
+  all byte-exact with updatePassage LIVE on both sides.
+- 01g remains: traffic/lanes (03b 757-1055) — nothing waits on it; the sixteen-course
+  bars gate needs the multi-cohort courses it unlocks.
