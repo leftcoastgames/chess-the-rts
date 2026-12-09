@@ -82,3 +82,14 @@
 - deferred with evidence: astar (01d — unreachable on the gate course), traffic (01e),
   passages/dressing (01f — GAP-WIDE L2 joins the trace suite there).
 
+## Plan 01d — the route search (gate green with documented pins)
+- ports: astar (Float32Array scratch, generation counters, hand-rolled heap), _planRoute's
+  astar half (cells→pts, cumulative cost, string-pull by halving), buildPath, plus the
+  v8_hypot port (Node's scaled form — 404-case parity).
+- gates: astar parity 127/127 live calls byte-exact; BOULDERS L1 K∈{0,100,300,500} replays
+  byte-exact (incl. two review-tick astar plans); CHANNEL L1 K0 (the fresh-order plan down
+  the winding channel) byte-exact; standing gates all green.
+- pinned out (v8-trig, D9): BOULDERS L2 K0/K100, CHANNEL L2 K0 — 1-ulp atan2 divergences.
+- boundary probes: astar fires ~30×/run on both courses; first passage mutation at
+  BOULDERS tick 551 / CHANNEL tick 22 / GAP-WIDE L2 tick 671 (all pinned in the suite).
+

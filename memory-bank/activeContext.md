@@ -30,3 +30,9 @@
   GAP-WIDE never calls astar, probed). Then 01e traffic, 01f passages (L2's glide from
   tick 671 is waiting), 03 combat.
 
+## Now (plan 01d complete, gate green)
+- The route search is in: astar parity 127/127, BOULDERS L1 marches byte-exact through
+  review-tick replans, CHANNEL L1's fresh-order plan byte-exact.
+- The v8-trig port (llvm-libc shared atan2/sin/cos) opens plan 01e — it gates the three
+  pinned traces.  Then passages (01f).
+

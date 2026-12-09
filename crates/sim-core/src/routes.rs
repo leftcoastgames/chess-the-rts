@@ -132,7 +132,7 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
         }
         // nor a stander with no order in hand, where its ranks have ground to
         // part into for a lane along the mover's line of approach
-        if no_order && (o_avx * o_avx + o_avy * o_avy).sqrt() < 5.0 {
+        if no_order && crate::math::v8_hypot(o_avx, o_avy) < 5.0 {
             let th = (o_ay - mv_ay).atan2(o_ax - mv_ax);
             // laneRoom — plan 01e (multi-cohort courses only)
             let _ = (th, mover_bound + margin);
@@ -147,7 +147,7 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
         let hy = (o_ranks - 1) as f64 * o_depth / 2.0 + ev + cfg::MEMBER_R + ts / 2.0;
         let fx = o_facing.cos();
         let fy = o_facing.sin();
-        let r_cap = hx.hypot(hy);
+        let r_cap = crate::math::v8_hypot(hx, hy);
         let c0 = (((o_ax - r_cap) / ts) as i64).clamp(0, b.field.cols as i64 - 1);
         let c1 = (((o_ax + r_cap) / ts) as i64).clamp(0, b.field.cols as i64 - 1);
         let r0 = (((o_ay - r_cap) / ts) as i64).clamp(0, b.field.rows as i64 - 1);
@@ -232,7 +232,9 @@ impl Battle {
             let reach = self.formations[fi].bound_radius + o.bound_radius + 320.0;
             let dx = gx - ax;
             let dy = gy - ay;
-            let len2 = (dx * dx + dy * dy) + 1.0;
+            // JS `len2 = dx*dx + dy*dy || 1` — a zero-guard, not a slack term
+            let l2_raw = (gx - ax) * (gx - ax) + (gy - ay) * (gy - ay);
+            let len2 = if l2_raw == 0.0 { 1.0 } else { l2_raw };
             let t = (((o.anchor_x - ax) * dx + (o.anchor_y - ay) * dy) / len2).clamp(0.0, 1.0);
             let px = ax + dx * t;
             let py = ay + dy * t;
@@ -260,10 +262,99 @@ impl Battle {
         if straight >= 0.0 && straight <= d_straight + 8.0 {
             return PlanOutcome::Straight; // JS null: the straight line is as good
         }
-        // plan 01d: astar + the string-pull smoothing — unreachable on the gate
-        // courses (their straight line threads the gap walkable); panics loudly
-        // if that ever changes
-        unimplemented!("astar ports with plan 01d");
+        // the search, then the string-pull smoothing
+        let Some(cells) = self.astar(ax, ay, gx, gy, want, k_eff, fc_ref) else {
+            // no way for the block: a lone man can still walk it, and then the
+            // straight line is fine; otherwise the goal point alone is the route,
+            // priced above any real detour so the caller prefers what it had
+            if crate::movement::line_walkable(&self.field, ax, ay, gx, gy, 0.0) {
+                return PlanOutcome::Straight;
+            }
+            if let Some(lp) = &mut self.last_plan {
+                lp.cost = d_straight * 1.5;
+            }
+            return PlanOutcome::Route(vec![(gx, gy)]);
+        };
+        let cols = self.field.cols;
+        let ts = cfg::TILE as f64;
+        let mut pts: Vec<(f64, f64)> = cells
+            .iter()
+            .map(|&i| {
+                (
+                    (((i as usize) % cols) as f64 + 0.5) * ts,
+                    (((i as usize) / cols) as f64 + 0.5) * ts,
+                )
+            })
+            .collect();
+        let plen = pts.len();
+        pts[plen - 1] = (gx, gy);
+        // cost of the tile route, cumulative (a Float64Array in the JS — no f32)
+        let mut cost = vec![0f64; plen];
+        for k in 1..plen {
+            let a = cells[k - 1] as usize;
+            let b = cells[k] as usize;
+            let dc = (a % cols).abs_diff(b % cols) as f64;
+            let dr = (a / cols).abs_diff(b / cols) as f64;
+            let step = if dc > dr {
+                dc + 0.41421356 * dr
+            } else {
+                dr + 0.41421356 * dc
+            };
+            let fee = tile_fee(self, b, want, k_eff, fc_ref);
+            cost[k] = cost[k - 1] + step * ts * fee;
+        }
+        // string-pull: jump to the farthest point a straight line reaches for no
+        // more than the tile route it replaces costs (the farthest point is found
+        // by halving: the test is not quite monotone, but near enough)
+        let mut out: Vec<(f64, f64)> = Vec::new();
+        let mut fx = ax;
+        let mut fy = ay;
+        let mut base = 0.0f64;
+        let mut i = 0usize;
+        let ok = |b: &mut Battle, cx: f64, cy: f64, j: usize, base: f64| -> bool {
+            let c = line_cost(b, cx, cy, pts[j].0, pts[j].1, want, k_eff, fc_ref);
+            c >= 0.0 && c <= cost[j] - base + 8.0
+        };
+        while i < plen - 1 {
+            let mut lo = i + 1;
+            let mut hi = plen - 1;
+
+            let j = if ok(self, fx, fy, hi, base) {
+                hi
+            } else {
+                while hi - lo > 1 {
+                    let mid = (lo + hi) >> 1;
+                    if ok(self, fx, fy, mid, base) {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                lo
+            };
+            out.push(pts[j]);
+            fx = pts[j].0;
+            fy = pts[j].1;
+            base = cost[j];
+            i = j;
+        }
+        let mut total = 0.0f64;
+        fx = ax;
+        fy = ay;
+        for wp in &out {
+            let c = line_cost(self, fx, fy, wp.0, wp.1, want, k_eff, fc_ref);
+            total += if c >= 0.0 { c } else { cost[plen - 1] };
+            fx = wp.0;
+            fy = wp.1;
+        }
+        if let Some(lp) = &mut self.last_plan {
+            lp.cost = total;
+        }
+        if out.is_empty() {
+            PlanOutcome::Straight
+        } else {
+            PlanOutcome::Route(out)
+        }
     }
 }
 
@@ -313,4 +404,241 @@ pub fn route_cost(b: &mut Battle, fi: usize) -> f64 {
         );
     }
     c
+}
+
+/// 03b_battle.js:8-9 — the A* neighbour tables (orthogonal, then diagonal);
+/// STEP's Math.SQRT2 is std::f64::consts::SQRT_2 (the same f64).
+const ASTAR_DX: [i64; 8] = [1, -1, 0, 0, 1, 1, -1, -1];
+const ASTAR_DY: [i64; 8] = [0, 0, 1, -1, 1, -1, 1, -1];
+const ASTAR_STEP: [f64; 8] = [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    std::f64::consts::SQRT_2,
+    std::f64::consts::SQRT_2,
+    std::f64::consts::SQRT_2,
+    std::f64::consts::SQRT_2,
+];
+
+/// 03b_battle.js `_astar` — the reused search scratch.  `gs`/`fs` are f32
+/// (Float32Array): the search computes in f64 and stores f32 at every write,
+/// and every comparison reads the f32 back — that mixed precision is part of
+/// the observable behaviour and is mirrored exactly.
+#[derive(Default)]
+pub struct AstarScratch {
+    pub gs: Vec<f32>,
+    pub fs: Vec<f32>,
+    pub par: Vec<i32>,
+    pub seen: Vec<u32>,
+    pub shut: Vec<u32>,
+    pub generation: u32,
+    pub heap: Vec<u32>,
+}
+
+impl Battle {
+    /// 03b_battle.js astar — 8-connected weighted A*.  `want` > 0 searches for
+    /// a block (fees apply), 0 for a lone man.  Returns the tile path, or None
+    /// when there is no way.
+    #[allow(clippy::too_many_arguments)] // the JS signature, mirrored
+    pub fn astar(
+        &mut self,
+        sx: f64,
+        sy: f64,
+        gx: f64,
+        gy: f64,
+        want: f64,
+        k_eff: f64,
+        fc: Option<&[f32]>,
+    ) -> Option<Vec<u32>> {
+        let cols = self.field.cols;
+        let rows = self.field.rows;
+        let n = cols * rows;
+        let ts = cfg::TILE as f64;
+        let s = self.field.nearest_passable_tile(self.field.cell_at(sx, sy));
+        let g = self.field.nearest_passable_tile(self.field.cell_at(gx, gy));
+        if s < 0 || g < 0 {
+            return None;
+        }
+        let (s, g) = (s as u32, g as u32);
+        // take the scratch out so the field can be read immutably in the loop
+        let mut a = std::mem::take(&mut self.astar_scratch);
+        if a.gs.len() != n {
+            a.gs = vec![0f32; n];
+            a.fs = vec![0f32; n];
+            a.par = vec![0i32; n];
+            a.seen = vec![0u32; n];
+            a.shut = vec![0u32; n];
+        }
+        a.generation += 1;
+        let generation = a.generation;
+        a.heap.clear();
+        let gc = (g as usize) % cols;
+        let gr = (g as usize) / cols;
+        // octile distance to the goal, in tiles, scaled to pixels
+        let hfun = |i: usize| -> f64 {
+            let dc = (i % cols).abs_diff(gc) as f64;
+            let dr = (i / cols).abs_diff(gr) as f64;
+            (if dc > dr {
+                dc + 0.41421356 * dr
+            } else {
+                dr + 0.41421356 * dc
+            }) * ts
+        };
+        // push with the JS's sift-up (a `<=` comparison stops; ties keep the deeper node)
+        fn push(a: &mut AstarScratch, i: u32) {
+            a.heap.push(i);
+            let mut k = a.heap.len() - 1;
+            while k > 0 {
+                let p = (k - 1) >> 1;
+                if a.fs[a.heap[p] as usize] <= a.fs[a.heap[k] as usize] {
+                    break;
+                }
+                a.heap.swap(p, k);
+                k = p;
+            }
+        }
+        let si = s as usize;
+        a.gs[si] = 0.0;
+        a.par[si] = -1;
+        a.seen[si] = generation;
+        a.shut[si] = 0;
+        a.fs[si] = hfun(si) as f32;
+        push(&mut a, s);
+        let mut found = false;
+        while !a.heap.is_empty() {
+            let cur = a.heap[0];
+            let last = a.heap.pop().unwrap();
+            if !a.heap.is_empty() {
+                a.heap[0] = last;
+                // sift-down (strict `<`; ties resolve to the left child first)
+                let mut k = 0usize;
+                loop {
+                    let l = 2 * k + 1;
+                    let r = l + 1;
+                    let mut m = k;
+                    let len = a.heap.len();
+                    if l < len && a.fs[a.heap[l] as usize] < a.fs[a.heap[m] as usize] {
+                        m = l;
+                    }
+                    if r < len && a.fs[a.heap[r] as usize] < a.fs[a.heap[m] as usize] {
+                        m = r;
+                    }
+                    if m == k {
+                        break;
+                    }
+                    a.heap.swap(m, k);
+                    k = m;
+                }
+            }
+            if a.shut[cur as usize] == generation {
+                continue;
+            }
+            a.shut[cur as usize] = generation;
+            self.work += 8.0;
+            if cur == g {
+                found = true;
+                break;
+            }
+            let cc = (cur as usize) % cols;
+            let cr = (cur as usize) / cols;
+            let gcur = a.gs[cur as usize] as f64;
+            for k in 0..8 {
+                let nc = cc as i64 + ASTAR_DX[k];
+                let nr = cr as i64 + ASTAR_DY[k];
+                if nc < 0 || nc >= cols as i64 || nr < 0 || nr >= rows as i64 {
+                    continue;
+                }
+                let (nc, nr) = (nc as usize, nr as usize);
+                let ni = nr * cols + nc;
+                let w = tile_fee(self, ni, want, k_eff, fc);
+                if w < 0.0 {
+                    continue;
+                }
+                // no cutting corners: a diagonal step needs both orthogonal tiles open
+                if k >= 4
+                    && (!tables::TERRAIN[self.field.tiles[cr * cols + nc] as usize].passable
+                        || !tables::TERRAIN[self.field.tiles[nr * cols + cc] as usize].passable)
+                {
+                    continue;
+                }
+                let ng = gcur + ASTAR_STEP[k] * ts * w;
+                if a.seen[ni] != generation || ng < a.gs[ni] as f64 {
+                    a.seen[ni] = generation;
+                    a.shut[ni] = 0;
+                    a.gs[ni] = ng as f32;
+                    a.par[ni] = cur as i32;
+                    a.fs[ni] = (ng + hfun(ni)) as f32;
+                    push(&mut a, ni as u32);
+                }
+            }
+        }
+        let cells = if found {
+            let mut cells = Vec::new();
+            let mut i = g as i32;
+            while i >= 0 {
+                cells.push(i as u32);
+                i = a.par[i as usize];
+            }
+            cells.reverse();
+            Some(cells)
+        } else {
+            None
+        };
+        self.astar_scratch = a;
+        cells
+    }
+}
+
+impl Battle {
+    /// 03b_battle.js buildPath — a walking man's route (a straggler rejoining
+    /// his block): any passable way.  (Callers are the straggler-detour and
+    /// pocket-escape branches — probed dead on every course so far; the guard
+    /// in movement.rs stays until a course wakes them.)
+    #[allow(dead_code)]
+    pub fn build_path(
+        &mut self,
+        sx: f64,
+        sy: f64,
+        gx: f64,
+        gy: f64,
+        radius: f64,
+    ) -> Option<Vec<(f64, f64)>> {
+        let cells = self.astar(sx, sy, gx, gy, 0.0, 0.0, None)?;
+        let cols = self.field.cols;
+        let ts = cfg::TILE as f64;
+        let mut pts: Vec<(f64, f64)> = cells
+            .iter()
+            .map(|&i| {
+                (
+                    (((i as usize) % cols) as f64 + 0.5) * ts,
+                    (((i as usize) / cols) as f64 + 0.5) * ts,
+                )
+            })
+            .collect();
+        let last = pts.len() - 1;
+        pts[last] = (gx, gy);
+        let mut out = Vec::new();
+        let mut from = (sx, sy);
+        let mut i = 0usize;
+        while i < pts.len() - 1 {
+            let mut j = pts.len() - 1;
+            while j > i + 1
+                && !crate::movement::line_walkable(
+                    &self.field,
+                    from.0,
+                    from.1,
+                    pts[j].0,
+                    pts[j].1,
+                    radius,
+                )
+            {
+                j -= 1;
+            }
+            out.push(pts[j]);
+            from = pts[j];
+            i = j;
+        }
+        Some(out)
+    }
 }

@@ -80,7 +80,8 @@ impl UnitBlocker {
             && h.iter().all(|&k| {
                 let g = &b.formations[self.rects[k].formation];
                 self.rects[k].parked
-                    || g.avx.hypot(g.avy) < (g.speed * cfg::WALK_ANCHOR * 0.25).max(3.0)
+                    || crate::math::v8_hypot(g.avx, g.avy)
+                        < (g.speed * cfg::WALK_ANCHOR * 0.25).max(3.0)
             })
     }
 }
@@ -219,7 +220,9 @@ impl Battle {
             let (a, bpt) = (route[k], route[k + 1]);
             let dx = bpt.0 - a.0;
             let dy = bpt.1 - a.1;
-            let l2 = dx * dx + dy * dy + 1.0;
+            let l2_raw = dx * dx + dy * dy;
+            // JS `l2 = dx*dx + dy*dy || 1` — a zero-guard, not a slack term
+            let l2 = if l2_raw == 0.0 { 1.0 } else { l2_raw };
             let t = (((ax - a.0) * dx + (ay - a.1) * dy) / l2).clamp(0.0, 1.0);
             let px = a.0 + dx * t;
             let py = a.1 + dy * t;
@@ -231,10 +234,6 @@ impl Battle {
             }
         }
         // progress along the route is one-way
-        let (route_s_before, look_from) = {
-            let f = &self.formations[fi];
-            (f._route_s, f.path_idx)
-        };
         {
             let f = &mut self.formations[fi];
             if best_s >= f._route_s {
@@ -243,13 +242,19 @@ impl Battle {
             }
             f._route_off = best_off;
         }
+        // the look reads the UPDATED progress and leg — the JS reads
+        // this._routeS / this.pathIdx after the one-way update above
+        let (route_s_now, look_from, bound_radius) = {
+            let f = &self.formations[fi];
+            (f._route_s, f.path_idx, f.bound_radius)
+        };
         let s_end = lens[n - 1];
         let room = self.field.clearance_at(ax, ay) - cfg::TILE as f64 / 2.0;
         let look = (room * cfg::LOOK_ROOM).clamp(
             cfg::LOOK_MIN,
-            (bound_radius_of(self, fi) * cfg::LOOK_MAX_K).max(cfg::LOOK_MIN),
+            (bound_radius * cfg::LOOK_MAX_K).max(cfg::LOOK_MIN),
         );
-        let s_cap = s_end.min(route_s_before + look);
+        let s_cap = s_end.min(route_s_now + look);
         let q = self.route_point(fi, s_cap, look_from);
         let f = &mut self.formations[fi];
         f._look = q;
@@ -865,7 +870,7 @@ impl Battle {
         // a stall; a queue behind a block traffic holds up is not a stall) ----
         {
             let f = &mut self.formations[fi];
-            let av_mag = f.avx.hypot(f.avy);
+            let av_mag = (f.avx * f.avx + f.avy * f.avy).sqrt();
             if goal.is_none() && !waiting && f.dest_facing.is_some() {
                 let settled = f.members.is_empty() || f.mean_dev < f.spacing * 0.5;
                 f._settle_t += dt;
@@ -927,8 +932,4 @@ impl Battle {
 
 fn f_id_of(b: &Battle, fi: usize) -> u64 {
     b.formations[fi].id as u64
-}
-
-fn bound_radius_of(b: &Battle, fi: usize) -> f64 {
-    b.formations[fi].bound_radius
 }

@@ -66,3 +66,13 @@ Rust project on the machine depends on the old pin; a per-project rollback is
 available via `rustup toolchain install 1.93.0` + `rust-toolchain.toml` if one
 ever appears.
 
+## D9 — the v8-trig port precedes the three pinned traces (2026-12-09)
+Ruling: modern V8's trig (atan2/sin/cos) comes from vendored llvm-libc "shared"
+implementations that disagree with glibc on ~19% of inputs by 1 ulp.  Full bit-parity on
+BOULDERS/CHANNEL (and later all multi-cohort courses) requires porting llvm-libc's shared
+atan2/sin/cos to Rust (`v8_trig` module) with bit-parity fixtures dumped from node.
+Order of play: 01e opens with the trig port, then passages (01f scope) — both gate the
+three pinned traces (GAP-WIDE L2 @671, BOULDERS @551, CHANNEL @22).  Math.hypot is DONE
+(scaled form, parity-proven).  Rule: any new JS transcendental call site must map to its
+V8 implementation, not glibc.
+
