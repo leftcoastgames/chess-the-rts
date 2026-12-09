@@ -26,6 +26,15 @@ that is plan 05's work, not a regression to hide).
 
 **Out of scope:** combat (plan 03); Godot-side polish (plan 02).
 
+## Slice 01e — v8 trig + the trace net (DONE 2026-12-09)
+- v8_trig.rs: fdlibm transliteration (ieee754.cc @ 13.6.233.17), bit-exact on live engine
+  calls + 49k battery; 35 sites swapped; the three pinned L2 fixtures unpinned, byte-exact.
+- Trace net widened to six course/level pairs, boundary pins corrected by probe:
+  GAP-WIDE L1 full; GAP-WIDE L2 @671; BOULDERS L1 @551; BOULDERS L2 @470 (not 551);
+  CHANNEL L1 @23 (flag 22); CHANNEL L2 @3.
+- 01f (passages) is the critical path: it unlocks all five pinned traces.  Traffic/lanes
+  follows (nothing waits on it).
+
 ## Slice 01d — the route search (DONE 2026-12-09, with documented pins)
 - astar + string-pull + buildPath ported; 127/127 live astar calls byte-exact;
   BOULDERS L1 K∈{0,100,300,500} + CHANNEL L1 K0 replays byte-exact.

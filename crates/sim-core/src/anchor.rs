@@ -9,6 +9,7 @@
 
 use crate::battle::{Battle, MoraleState};
 use crate::routes::PlanOutcome;
+use crate::v8_trig;
 use sim_data::config::cfg;
 
 /// 03b_battle.js nearestEnemyFormation — nearest opposing formation by anchor
@@ -105,8 +106,8 @@ impl Battle {
     ) -> bool {
         let a = &self.formations[fi_a];
         let b = &self.formations[fi_b];
-        let (ca, sa) = (a.facing.cos(), a.facing.sin());
-        let (cb, sb) = (b.facing.cos(), b.facing.sin());
+        let (ca, sa) = (v8_trig::cos(a.facing), v8_trig::sin(a.facing));
+        let (cb, sb) = (v8_trig::cos(b.facing), v8_trig::sin(b.facing));
         let mut da = a.lattice_ranks as f64 * a.depth / 2.0 + pad;
         let mut fa = a.files as f64 * a.spacing / 2.0 + pad; // a: half-depth, half-frontage
         if as_line && a.column && a.files_line > 0 {
@@ -696,7 +697,7 @@ impl Battle {
                 let d_t = ((tx - ax).powi(2) + (ty - ay).powi(2)).sqrt().max(1.0);
                 let ux = (tx - ax) / d_t;
                 let uy = (ty - ay) / d_t;
-                let want_face = uy.atan2(ux);
+                let want_face = v8_trig::atan2(uy, ux);
                 {
                     let f = &mut self.formations[fi];
                     let diff = crate::battle::norm_a(want_face - f.facing);
@@ -746,7 +747,7 @@ impl Battle {
                 let mut v = if align > cfg::TURN_INPLACE {
                     0.0
                 } else {
-                    v_full * align.cos().clamp(0.35, 1.0)
+                    v_full * v8_trig::cos(align).clamp(0.35, 1.0)
                 };
                 v = v.min(v_stop);
                 // a new order whose route is not searched yet: stand, never step
@@ -771,7 +772,7 @@ impl Battle {
                 // a corner is taken on the circle the look-ahead lays through the
                 // body, never faster than the body can wheel round it
                 if has_path && d_rem > bound_radius {
-                    let curve = 2.0 * align.sin() / d_t.max(8.0);
+                    let curve = 2.0 * v8_trig::sin(align) / d_t.max(8.0);
                     if curve > 1e-4 {
                         v = v.min(turn_rate * terr / curve);
                     }
@@ -780,7 +781,7 @@ impl Battle {
                 // onto the exact order point even a few degrees off facing
                 let (mut dirx, mut diry) = {
                     let f = &self.formations[fi];
-                    (f.facing.cos(), f.facing.sin())
+                    (v8_trig::cos(f.facing), v8_trig::sin(f.facing))
                 };
                 if align < 1.2 && d_rem < 2.0 * bound_radius + 1.0 {
                     let k = (1.0 - d_rem / (2.0 * bound_radius + 1.0)).clamp(0.0, 1.0);

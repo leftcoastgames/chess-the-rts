@@ -19,14 +19,16 @@ const FIXTURES: &[(&str, usize, u64)] = &[
     ("BOULDERS", 1, 100),
     ("BOULDERS", 1, 300),
     ("BOULDERS", 1, 500),
-    // L2/CHANNEL-L2 are PINNED OUT pending the v8-trig port: their tick-1
-    // member atan2 inputs land on a glibc-vs-llvm-libc 1-ulp disagreement
-    // (m19 vy ...65c vs ...65f at BOULDERS L2 K0; m29 at CHANNEL L2 K0).
-    // Fixtures stay committed; restore these lines when the trig port lands.
-    // ("BOULDERS", 2, 0),
-    // ("BOULDERS", 2, 100),
+    // unpinned in plan 01e: the v8_trig port removed the glibc-vs-V8 1-ulp
+    // atan2 divergences these tick-1 states used to hit (member vy, m19/m29)
+    ("BOULDERS", 2, 0),
+    ("BOULDERS", 2, 100),
     ("CHANNEL", 1, 0),
-    // ("CHANNEL", 2, 0),
+    ("CHANNEL", 2, 0),
+    // 01e: the trace gate diverged at tick 470 — this boundary fixture (the
+    // harness records passage_boundary=true for it) proves everything BUT the
+    // passage is byte-exact at the divergence state
+    ("BOULDERS", 2, 469),
 ];
 
 fn intern_key(s: &str) -> &'static str {

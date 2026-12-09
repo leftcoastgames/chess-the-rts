@@ -36,3 +36,12 @@
 - The v8-trig port (llvm-libc shared atan2/sin/cos) opens plan 01e — it gates the three
   pinned traces.  Then passages (01f).
 
+
+## Now (plan 01e complete, gate green)
+- The port answers to V8 itself now: v8_trig (fdlibm transliteration, bit-exact on every
+  engine trig call + a 49k battery) drives all 35 call sites.  The three 01d-pinned L2
+  fixtures are unpinned and byte-exact; the trace net covers six courses with exact
+  boundary pins (BOULDERS L2's passage fires at tick 470, not 551; CHANNEL L2 at 3).
+- Next: **plan 01f — passages** (updatePassage + edgeDist + redeal/Jonker–Volgenant +
+  compact/dressRanks): it unlocks all five pinned traces, starting with BOULDERS L2 @470.
+  Traffic/lanes (old 01e) follows — no pinned trace waits on it.

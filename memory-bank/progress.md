@@ -93,3 +93,21 @@
 - boundary probes: astar fires ~30×/run on both courses; first passage mutation at
   BOULDERS tick 551 / CHANNEL tick 22 / GAP-WIDE L2 tick 671 (all pinned in the suite).
 
+
+## Plan 01e — v8 trig + the trace net (gate green)
+- **v8_trig.rs**: atan2/sin/cos (+atan, kernels, rem_pio2, scalbn) transliterated from
+  v8::base::ieee754 (fdlibm-derived, tag 13.6.233.17 = Node v24.23.0's V8).  Oracle:
+  every live engine trig call in the pinned fixtures' first ticks (526) + a 49,212-case
+  battery — all bit-exact (tests/trig_parity.rs).
+- All 35 std-trig call sites swapped; the three 01d-pinned replay fixtures (BOULDERS L2
+  K0/K100, CHANNEL L2 K0) unpinned and byte-exact.
+- Trace net widened to six course/level pairs; boundary pins corrected by probe:
+  GAP-WIDE L1 full 1500; GAP-WIDE L2 @671; BOULDERS L1 @551; **BOULDERS L2 @470** (the
+  01d "551" was the first glide, not the first mutation — the replay-capture guard tripped
+  at 470, and the K469 boundary fixture proves all but updatePassage byte-exact there);
+  CHANNEL L1 @23 (column flag 22); CHANNEL L2 @3.
+- Instruments: run_course.mjs --replay now records `passage_boundary: true` (instead of
+  refusing) when the capture tick sits on the boundary; gen_trig_battery.mjs generates the
+  trig battery.
+- 01f (passages) is the critical path — it unlocks all five pinned traces.  Traffic/lanes
+  follows; nothing waits on it.
