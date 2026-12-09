@@ -106,3 +106,25 @@ scaled form (a·sqrt(1+(b/a)²)) — ported and parity-proven on 404 cases.  The
 port is ruled in as the head of plan 01e (decision D9), with the three pinned traces as
 its gate.
 
+
+## Addendum 0.5 — plan 01e (2026-12-09)
+
+**Scope:** the v8-trig port (decision D9), the three pinned fixtures, the trace net.
+
+**Done:**
+- `v8_trig.rs`: atan/atan2/sin/cos transliterated line-for-line from v8::base::ieee754
+  (fdlibm-derived, tag 13.6.233.17).  Bit-exact on every live engine trig call captured
+  (526 unique calls across the pinned fixtures) and a 49,212-case battery.
+- All 35 std-trig call sites swapped; the three 01d-pinned replay fixtures unpinned and
+  byte-exact; trace parity widened from 2 to 6 course/level pairs with boundary pins.
+
+**Found by the net:**
+- The trig swap initially didn't happen (heredoc regex no-op, verification output
+  truncated) — the session's real lesson: make verification loud or it didn't run.
+- BOULDERS L2's passage boundary is tick 470, not 551 (81 ticks earlier than the 01d
+  probe); the K469 boundary fixture proves everything but updatePassage byte-exact there.
+- CHANNEL L2's members diverge at tick 3 — the passage is immediate on the wide cohort.
+
+**Decision rule set BEFORE the trace run:** any divergence inside the pinned window is a
+port bug to fix; a divergence exactly at a probed passage boundary is a boundary to pin.
+The 470 divergence met the second rule — and the K469 fixture proved it.

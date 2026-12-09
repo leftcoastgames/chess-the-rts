@@ -8,6 +8,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use crate::battle::{Battle, Slot};
+use crate::v8_trig;
 use sim_data::config::cfg;
 use sim_data::tables;
 
@@ -124,7 +125,7 @@ impl Battle {
         let (sp, dep) = (self.formations[fi].spacing, self.formations[fi].depth);
         let (fx, fy) = {
             let f = &self.formations[fi];
-            (f.facing.cos(), f.facing.sin())
+            (v8_trig::cos(f.facing), v8_trig::sin(f.facing))
         };
         let (rx, ry) = (-fy, fx);
         let (ax, ay) = {
@@ -236,7 +237,7 @@ impl Battle {
         };
         let (fx, fy) = {
             let f = &self.formations[fi];
-            (f.facing.cos(), f.facing.sin())
+            (v8_trig::cos(f.facing), v8_trig::sin(f.facing))
         };
         let (rx, ry) = (-fy, fx);
         let (ax, ay) = {
@@ -327,7 +328,7 @@ impl Battle {
             let f = &self.formations[fi];
             (f.files, f.lattice_ranks, f.spacing, f.depth, f.slot_count)
         };
-        let (fx, fy) = (facing.cos(), facing.sin());
+        let (fx, fy) = (v8_trig::cos(facing), v8_trig::sin(facing));
         let (rx, ry) = (-fy, fx);
         let (w, h, margin) = (self.field.w, self.field.h, cfg::MEMBER_R);
         for i in 0..slot_count {
@@ -394,14 +395,14 @@ impl Battle {
             let march = ((ax - x) * (ax - x) + (ay - y) * (ay - y)).sqrt()
                 > cfg::SIDE_MIN.max(bound_radius * cfg::SIDE_RANGE);
             let fa = if march {
-                (y - ay).atan2(x - ax)
+                v8_trig::atan2(y - ay, x - ax)
             } else {
                 facing
             };
             let hw = files as f64 * spacing / 2.0;
             let hd = lattice_ranks as f64 * depth / 2.0;
-            let c = fa.cos().abs();
-            let s = fa.sin().abs();
+            let c = v8_trig::cos(fa).abs();
+            let s = v8_trig::sin(fa).abs();
             let mx = (c * hd + s * hw + 8.0).min(self.field.w / 2.0);
             let my = (s * hd + c * hw + 8.0).min(self.field.h / 2.0);
             dx = dx.clamp(mx, self.field.w - mx);

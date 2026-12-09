@@ -11,13 +11,28 @@ use sim_core::battle::Battle;
 use sim_core::courses;
 
 const TICKS: usize = 1500;
-const COURSES: &[(&str, usize)] = &[("GAP-WIDE", 1), ("GAP-WIDE", 2)];
-/// GAP-WIDE L2's block is wider than the way, so updatePassage starts gliding
-/// the lattice at tick 671 (probed: the JS's first passage-state mutation is
-/// exactly there — latShift 0 -> 0.68).  The passage port is plan 01f, so the
-/// L2 trace asserts full parity UP TO the boundary and pins the divergence
-/// tick: the gate doubles as proof the boundary is where we say it is.
-const PASSAGE_BOUNDARY_TICK: usize = 671;
+/// The boundary table (plan 01e): the first tick each course's passage state
+/// changes the HASHED simulation state (probed against the live JS engine —
+/// see techContext).  A passage FLAG may flip earlier without touching
+/// positions (CHANNEL's column flag is tick 22, its first member movement 23),
+/// so the pin is where the members/anchors actually diverge.  `None` = the
+/// passage never fires on this course (full-tick parity); `Some(t)` = parity
+/// asserted through tick t-1 and divergence PINNED at tick t — the gate
+/// doubles as proof the boundary is where we say it is, and tightens
+/// automatically when the passage port lands.
+const COURSES: &[(&str, usize, Option<usize>)] = &[
+    ("GAP-WIDE", 1, None),
+    ("GAP-WIDE", 2, Some(671)),
+    ("BOULDERS", 1, Some(551)),
+    // L2's block reaches the choke sooner: updatePassage's FIRST mutation is
+    // tick 470 (probed: the replay-capture guard tripped exactly there; the
+    // 551 latShift glide the 01d probe recorded is only the first VISIBLE
+    // effect).  The K469 replay fixture (passage neutralized on both sides)
+    // proves everything else at that state is byte-exact.
+    ("BOULDERS", 2, Some(470)),
+    ("CHANNEL", 1, Some(23)),
+    ("CHANNEL", 2, Some(3)),
+];
 
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
@@ -104,7 +119,7 @@ fn parse_trace(course: &str, level: usize) -> TraceData {
 // __HASHTEST__
 #[test]
 fn trace_hashes_match_reference() {
-    for (course, level) in COURSES {
+    for (course, level, boundary) in COURSES {
         let (expect_hash, snaps) = parse_trace(course, *level);
         assert_eq!(
             expect_hash.len(),
@@ -123,13 +138,14 @@ fn trace_hashes_match_reference() {
             let (ti, hex) = &expect_hash[i - 1];
             assert_eq!(*ti, i, "{course} L{level}: trace tick index at line {i}");
             let got = fnv_state(&w);
-            let boundary = *course == "GAP-WIDE" && *level == 2 && i >= PASSAGE_BOUNDARY_TICK;
-            if boundary {
+            if let Some(bt) = boundary
+                && i >= *bt
+            {
                 assert_ne!(
                     got, *hex,
                     "{course} L{level}: expected the passage boundary to diverge at tick {i}, but the hash still matches — updatePassage may have landed; tighten this gate",
                 );
-                break; // past the boundary the rest of the trace is 01f's business
+                break; // past the boundary the rest of the trace is the passages slice's business
             }
             assert_eq!(
                 got,
@@ -171,7 +187,12 @@ fn trace_hashes_match_reference() {
 // __WATCHTEST__
 #[test]
 fn trace_watch_report_matches() {
-    for (course, level) in COURSES {
+    for (course, level, boundary) in COURSES {
+        // a boundary-pinned course's report reflects the passage squeeze past
+        // the boundary (the passages slice) — only full-parity courses judge
+        if boundary.is_some() {
+            continue;
+        }
         let trace_path = format!(
             "{}/tests/reference/trace/{course}-L{level}-{TICKS}.jsonl",
             env!("CARGO_MANIFEST_DIR")
@@ -192,11 +213,6 @@ fn trace_watch_report_matches() {
             }
         }
         let mut t = 0.0f64;
-        // L2's report reflects the passage squeeze past tick 671 (plan 01f) —
-        // only the pre-boundary march is ours to judge right now
-        if *course == "GAP-WIDE" && *level == 2 {
-            return;
-        }
         for _ in 0..TICKS {
             w.update(1.0 / 30.0);
             t += 1.0 / 30.0;
