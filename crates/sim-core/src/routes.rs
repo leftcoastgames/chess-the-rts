@@ -9,6 +9,7 @@
 //! counters (`_work`, `_planWork`) are observable state and compared.
 
 use crate::battle::{Battle, MoraleState};
+use crate::v8_trig;
 use sim_data::config::cfg;
 use sim_data::tables;
 
@@ -133,20 +134,20 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
         // nor a stander with no order in hand, where its ranks have ground to
         // part into for a lane along the mover's line of approach
         if no_order && crate::math::v8_hypot(o_avx, o_avy) < 5.0 {
-            let th = (o_ay - mv_ay).atan2(o_ax - mv_ax);
+            let th = v8_trig::atan2(o_ay - mv_ay, o_ax - mv_ax);
             // laneRoom — plan 01e (multi-cohort courses only)
             let _ = (th, mover_bound + margin);
             unimplemented!("laneRoom ports with plan 01e");
         }
-        let th = (o_ay - mv_ay).atan2(o_ax - mv_ax);
+        let th = v8_trig::atan2(o_ay - mv_ay, o_ax - mv_ax);
         let dd = th - o_facing;
         // the mover's extent across the friend's frontage, and along its depth
-        let eu = m_hx * dd.cos().abs() + m_hy * dd.sin().abs();
-        let ev = m_hx * dd.sin().abs() + m_hy * dd.cos().abs();
+        let eu = m_hx * v8_trig::cos(dd).abs() + m_hy * v8_trig::sin(dd).abs();
+        let ev = m_hx * v8_trig::sin(dd).abs() + m_hy * v8_trig::cos(dd).abs();
         let hx = (o_files - 1) as f64 * o_spacing / 2.0 + eu + cfg::MEMBER_R + ts / 2.0;
         let hy = (o_ranks - 1) as f64 * o_depth / 2.0 + ev + cfg::MEMBER_R + ts / 2.0;
-        let fx = o_facing.cos();
-        let fy = o_facing.sin();
+        let fx = v8_trig::cos(o_facing);
+        let fy = v8_trig::sin(o_facing);
         let r_cap = crate::math::v8_hypot(hx, hy);
         let c0 = (((o_ax - r_cap) / ts) as i64).clamp(0, b.field.cols as i64 - 1);
         let c1 = (((o_ax + r_cap) / ts) as i64).clamp(0, b.field.cols as i64 - 1);

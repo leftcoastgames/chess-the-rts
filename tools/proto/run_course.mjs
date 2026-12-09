@@ -390,8 +390,9 @@ function runReplay(id, level, k) {
     for (const w of ws) if (w.order) w.f.orderMove(w.order[0], w.order[1]);
     return bb;
   };
+  let passageBoundaryHit = false;
   // pass 1: the K-point validity probe — run the replay tick with passage
-  // LIVE and throw if it would mutate anything (K past the boundary)
+  // LIVE and record whether it would mutate anything (K on the boundary)
   {
     const b = buildBattle();
     const F = U.Formation.prototype, B = U.Battle.prototype;
@@ -408,7 +409,12 @@ function runReplay(id, level, k) {
       const col = this.column, fl = this.files, ls = this.latShift, ct = this._colT, fll = this.filesLine;
       origPassage.call(this, bb2, dt2);
       if (this.column !== col || this.files !== fl || this.latShift !== ls || this._colT !== ct || this.filesLine !== fll) {
-        throw new Error(`passage mutated during replay capture (${id} L${level} K${k}) — K is past the boundary; choose an earlier one or port updatePassage`);
+        // K sits on the passage boundary: the capture pass below neutralizes
+        // updatePassage on both sides, so the fixture still verifies everything
+        // BUT the passage at this state — record it, don't refuse (plan 01e:
+        // BOULDERS L2's first mutation is tick 470, its glide 551)
+        console.error(`note: K${k} sits on the ${id} L${level} passage boundary — fixture verifies all but updatePassage`);
+        passageBoundaryHit = true;
       }
     };
     for (let i = 0; i < k; i++) b.update(dt);
@@ -438,7 +444,7 @@ function runReplay(id, level, k) {
   b2.update(dt);
   const after = dumpState(b2);
   console.log(JSON.stringify({
-    kind: "replay", course: id, level, k, dt: 1 / C.SIM_HZ, before, after,
+    kind: "replay", course: id, level, k, dt: 1 / C.SIM_HZ, passage_boundary: passageBoundaryHit, before, after,
   }));
 }
 

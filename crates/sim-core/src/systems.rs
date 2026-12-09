@@ -10,6 +10,7 @@
 use crate::formation::Formation;
 use crate::math::{F64x2, wrap_angle};
 use crate::member::Member;
+use crate::v8_trig;
 use crate::world::{BodyPose, BodyPoses, STEP};
 use bevy_ecs::prelude::*;
 use sim_data::config::cfg;
@@ -45,7 +46,7 @@ pub fn update_bodies(mut bodies: Query<(Entity, &mut Formation)>, mut poses: Res
                 walk = 0.0;
             }
         }
-        let target = F64x2::new(walk * f.facing.cos(), walk * f.facing.sin());
+        let target = F64x2::new(walk * v8_trig::cos(f.facing), walk * v8_trig::sin(f.facing));
         let dv = target - F64x2::new(f.avx, f.avy);
         let rate = if walk > 0.0 {
             cfg::ANCHOR_ACCEL

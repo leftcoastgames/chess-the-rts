@@ -22,6 +22,7 @@ pub mod rng;
 pub mod routes;
 pub mod systems;
 pub mod terrain;
+pub mod v8_trig;
 pub mod world;
 
 pub use formation::{Formation, Muster};

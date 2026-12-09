@@ -9,6 +9,7 @@
 
 use crate::battle::{Formation, Member, MoraleState};
 use crate::field::Field;
+use crate::v8_trig;
 use sim_data::config::cfg;
 use sim_data::tables;
 
@@ -72,7 +73,7 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
         let dev = (sdx * sdx + sdy * sdy).sqrt();
         m.dev = dev;
         // the part of the miss along the body's facing
-        m.dev_fore = (sdx * f.facing.cos() + sdy * f.facing.sin()).abs();
+        m.dev_fore = (sdx * v8_trig::cos(f.facing) + sdy * v8_trig::sin(f.facing)).abs();
         if m.detouring > 0.0 {
             m.detouring -= dt;
         }
@@ -123,11 +124,13 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
     if d - stand > cfg::ARRIVE_DEAD {
         // approach speed proportional to what is left to cover: no overshoot, no fidget
         let mut sp = ((d - stand) * cfg::ARRIVE_GAIN).min(lim);
-        let mut ang = dy.atan2(dx);
+        let mut ang = v8_trig::atan2(dy, dx);
         let a0 = ang;
         // look ahead: where the ground has no room for the body, bend around it
         let look = 10.0 + sp * 0.3;
-        if field.clearance_at(m.x + a0.cos() * look, m.y + a0.sin() * look) < cfg::MEMBER_R {
+        if field.clearance_at(m.x + v8_trig::cos(a0) * look, m.y + v8_trig::sin(a0) * look)
+            < cfg::MEMBER_R
+        {
             if m.avoid_t > 0.0 {
                 m.avoid_t -= dt;
             } else {
@@ -145,10 +148,14 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
                 }
                 for s in sides {
                     let a = a0 + 0.35 * ring as f64 * s;
-                    if field.clearance_at(m.x + a.cos() * look * 0.5, m.y + a.sin() * look * 0.5)
-                        >= cfg::MEMBER_R
-                        && field.clearance_at(m.x + a.cos() * look, m.y + a.sin() * look)
-                            >= cfg::MEMBER_R
+                    if field.clearance_at(
+                        m.x + v8_trig::cos(a) * look * 0.5,
+                        m.y + v8_trig::sin(a) * look * 0.5,
+                    ) >= cfg::MEMBER_R
+                        && field.clearance_at(
+                            m.x + v8_trig::cos(a) * look,
+                            m.y + v8_trig::sin(a) * look,
+                        ) >= cfg::MEMBER_R
                     {
                         ang = a;
                         m.avoid_side = s;
@@ -158,14 +165,14 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
                     }
                 }
             }
-            sp *= (ang - a0).cos().max(0.5);
+            sp *= v8_trig::cos(ang - a0).max(0.5);
         } else if m.avoid_t > 0.0 {
             m.avoid_t -= dt;
         } else {
             m.avoid_side = 0.0;
         }
-        dvx += ang.cos() * sp;
-        dvy += ang.sin() * sp;
+        dvx += v8_trig::cos(ang) * sp;
+        dvy += v8_trig::sin(ang) * sp;
     }
     // __MOVE2__
     // never faster than he can go: a place that outruns its man is caught up
@@ -287,9 +294,9 @@ pub fn integrate(
     // the slide looks for free ground nearest the direction he WANTS to go
     let dl = crate::math::v8_hypot(m.dvx, m.dvy); // JS Math.hypot(m.dvx || 0, m.dvy || 0)
     let want = if dl > 1.0 {
-        m.dvy.atan2(m.dvx)
+        v8_trig::atan2(m.dvy, m.dvx)
     } else {
-        m.vy.atan2(m.vx)
+        v8_trig::atan2(m.vy, m.vx)
     };
     if bx && by {
         // pinned or embedded: snap out to the nearest clear point
@@ -306,15 +313,15 @@ pub fn integrate(
             let step = spd.max(dl.min(m.speed) * 0.5);
             for off in [0.5, -0.5, 1.0, -1.0, 1.6, -1.6] {
                 let a = want + off;
-                let ex = m.x + a.cos() * step * dt;
-                let ey = m.y + a.sin() * step * dt;
+                let ex = m.x + v8_trig::cos(a) * step * dt;
+                let ey = m.y + v8_trig::sin(a) * step * dt;
                 if free(ex, ey) {
                     m.x = ex.clamp(4.0, field.w - 4.0);
                     m.y = ey.clamp(4.0, field.h - 4.0);
                     m.moved = true;
                     // keep the velocity that actually happened
-                    m.vx = a.cos() * step;
-                    m.vy = a.sin() * step;
+                    m.vx = v8_trig::cos(a) * step;
+                    m.vy = v8_trig::sin(a) * step;
                     break;
                 }
             }

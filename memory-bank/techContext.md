@@ -134,13 +134,13 @@
   verified bit-exact on 404 engine-range cases (tests/hypot_parity.rs).  It is NOT the
   correctly-rounded llvm-libc double-double algorithm (that was my first port — 139/404
   mismatched), NOT glibc (3/5 of probe examples differ), and NOT naive sqrt (158/404 differ).
-- **Node/V8 trig (atan2/sin/cos) comes from llvm-libc "shared" implementations and they
-  DISAGREE with glibc on ~19% of inputs by 1 ulp** (measured: 3851/20000 engine-like
-  atan2 pairs).  Consequence: BOULDERS L2 / CHANNEL L2 replay fixtures diverge on tick 1
-  (member vy, 1 ulp) — their atan2 inputs land on a disagreeing pair.  GAP-WIDE passed
-  1500 ticks only because a due-east march keeps atan2 inputs "easy" (dy = 0).
-- Decision recorded: the v8-trig port (llvm-libc shared atan2/sin/cos → Rust) is its own
-  slice at the head of plan 01e, BEFORE the three pinned traces can fully join.
+- **Node/V8 trig (atan2/sin/cos) comes from V8's vendored FDLIBM-adapted implementations**
+  (src/base/ieee754.cc — corrected from the 01d "llvm-libc" guess) and they DISAGREE with
+  glibc on ~13% of engine-range atan2 inputs by 1 ulp (measured on the live engine: 39/286
+  unique tick-1 calls on BOULDERS L2; sin 6/120, cos 2/120).  GAP-WIDE passed 1500 ticks
+  only because a due-east march keeps atan2 inputs "easy" (dy = 0).
+- Decision recorded (and EXECUTED in 01e): the v8-trig port is its own slice at the head
+  of plan 01e, BEFORE the pinned traces could join.
 - **astar parity**: all 127 live astar calls from BOULDERS/CHANNEL runs replay byte-exact
   (Float32Array arithmetic, generation counters, hand-rolled heap sift order all faithful).
   tests/astar_parity.rs + tools/proto/run_course.mjs --astar-dump are the instrument.
@@ -155,9 +155,43 @@
   id-derived formula (review tick (id*11)%45, cohesion stagger (tick+id)%2).
 - Fixture schema additions this slice: `path_idx`, `path` (the raw waypoints), plus the
   01c additions.  The comparator now compares route state field-by-field.
-- BOUNDARY TABLE (first passage-state mutation, probed): GAP-WIDE L1 never; GAP-WIDE L2
-  tick 671; BOULDERS L1/L2 tick 551 (latShift), column at 872; CHANNEL L1/L2 tick 22
-  (column immediately).  GAP-WIDE never calls astar; BOULDERS ~30 calls/run; CHANNEL ~33.
+- BOUNDARY TABLE (corrected in 01e — first HASHED divergence = first member-visible effect;
+  flags/glide-targets can mutate earlier without touching positions): GAP-WIDE L1 never;
+  GAP-WIDE L2 tick 671; BOULDERS L1 tick 551, **L2 tick 470** (the 01d "551" was only the
+  first latShift glide — the replay-capture guard tripped at 470, and the K469 fixture
+  proves all but updatePassage byte-exact there); CHANNEL L1 column flag 22, members 23;
+  CHANNEL L2 members 3.  The trace_parity COURSES table is the authority.
+  GAP-WIDE never calls astar; BOULDERS ~30 calls/run; CHANNEL ~33.
 - buildPath/straggler/pocket-escape: 0 calls on every course probed (guard stays).
 - edgeDist is called only from updatePassage — it belongs to 01f, not the route slice.
 
+
+### Plan 01e lessons (v8 trig + the trace net, 2026-12-09)
+- **The v8-trig port is a verbatim transliteration of v8::base::ieee754** (fdlibm-derived;
+  src/base/ieee754.cc at tag 13.6.233.17 = Node v24.23.0's V8), NOT a reimplementation:
+  `v8_trig.rs` (atan/atan2/sin/cos + __kernel_sin/__kernel_cos + __ieee754_rem_pio2 +
+  __kernel_rem_pio2 + a scalbn).  Oracle: every trig call the engine makes in the pinned
+  fixtures' first ticks (tests/reference/trig/*-K0.json) + a 49,212-case battery — all
+  bit-exact.  License notices preserved in the file header.
+- **atan2's NaN check is a uint32 LOGICAL shift in the C**: `(ix | ((lx | NegateWithWraparound<int32_t>(lx)) >> 31)) > 0x7FF00000` — translating `>> 31` as an arithmetic
+  shift on the negated value alone yields 0xFFFFFFFF, fires the NaN branch for EVERY
+  input, and atan2 silently returns x + y.  Found because the battery showed our atan2
+  results equal to x + y for all 20k cases.
+- **A bash-heredoc python one-liner with doubled backslashes in a raw string is a NO-OP
+  regex** — the first site-swap script matched nothing, and the confirming grep's output
+  was lost to terminal truncation, so the swap silently never happened (the engine kept
+  running glibc trig through the whole trig-port debug).  Law: write the script with the
+  editor tool (no heredoc escaping), and make the verification itself loud (`echo
+  RESIDUAL_EXIT=$?`).
+- **The 01d "atan2 caused the pinned divergences" attribution was WRONG** — the divergences
+  persisted after a verified-correct trig port because the CALL SITES still used glibc.
+  Fixing the sites (35 of them) cleared all three pinned fixtures at once.
+- Math.hypot re-verified on 25,000 small-magnitude cases (the slot-seek class) — the
+  simple scaled form holds; v8_hypot needed no change.
+- **Boundary probes must distinguish flag mutations from member-visible effects**: the
+  passage machinery sets column/latTarget flags BEFORE any man moves.  Trace pins are
+  the first HASHED divergence; the replay capture guard (now: records
+  `passage_boundary: true` instead of refusing) is the precise first-mutation probe.
+- The trace net (all nine courses × both levels at 1500 ticks, boundary-pinned) caught a
+  divergence the K-sampled replays never could: BOULDERS L2's passage fires 81 ticks
+  before its glide.  Full-tick traces are worth committing early.

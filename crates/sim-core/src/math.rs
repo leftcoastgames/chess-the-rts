@@ -4,6 +4,7 @@
 //! view boundary.
 //! Consumes: nothing.
 
+use crate::v8_trig;
 use std::ops::{Add, Mul, Sub};
 
 /// A 2-vector in simulation units (px), f64 all the way down.
@@ -41,13 +42,13 @@ impl F64x2 {
 
     /// Bearing (angle from +x) of the direction `self → target`.
     pub fn bearing_to(self, target: Self) -> f64 {
-        (target.y - self.y).atan2(target.x - self.x)
+        v8_trig::atan2(target.y - self.y, target.x - self.x)
     }
 
     /// Rotate the vector by `facing` radians (the lattice's local → world map:
     /// local +x is "forward along the facing", local +y is "to the right").
     pub fn rotated(self, facing: f64) -> Self {
-        let (sin, cos) = facing.sin_cos();
+        let (sin, cos) = (v8_trig::sin(facing), v8_trig::cos(facing));
         Self::new(self.x * cos - self.y * sin, self.x * sin + self.y * cos)
     }
 }
