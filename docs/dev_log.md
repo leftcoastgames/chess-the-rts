@@ -60,3 +60,23 @@ things, each now a law or lesson in `techContext.md`:
 mulberry32 JS-parity for seeds 42 / 77 / 20261205, and same-seed-same-battle
 600-tick byte-equality) · boundary audit clean · headless Godot 4.7.2 smoke
 with `Initialize godot-rust (API v4.5, runtime v4.7.2)`.
+
+## Addendum 0.3 — plan 01c, the body moves (2026-12-09)
+The biggest slice yet (~720 JS lines) and the payoff gate: **the port ran GAP-WIDE L1 for
+1500 ticks at full engine liveness and not one of the 1500 per-tick hashes diverged.**
+The march, the wheel law, the body vote, exact arrival, the sidle, cohesion — bit-identical
+to the live JS engine. The watch report lands to the dump's precision: arriveT 49 s,
+stuckMax 0.77 s, walked 1400 px.
+
+Probes before ports (the plan's own discipline): GAP-WIDE's straight line threads the gap,
+so `planRoute` fires exactly once and returns null — **astar is dead code on the gate
+course** and moved to 01d with a loud panic if ever reached. GAP-WIDE L2, though, is wider
+than its way: `updatePassage` starts gliding `latShift` at **exactly tick 671** — the same
+tick the trace gate diverged. The port had drawn the boundary; the engine confirmed it to
+the tick. The L2 trace now pins that divergence as a standing assertion until 01f lands.
+
+Two fixture lessons: the replay schema needed the route state (`_pathKey`, `_prevGoal`,
+`_look`, `_route`, `_routeLen`, `_stallX/Y`) — the comparator caught the gap via a stall
+clock that refused to start on an empty route; and the loader must restore the course field
+from the static oracle, since `Battle::new` generates terrain the courses never use.
+

@@ -427,7 +427,7 @@ impl Battle {
         f.dest_facing = None;
         f.dest_facing_hold = false;
         f.path = None;
-        f._path_key = 0;
+        f._path_key = None;
         f._prev_goal = None;
         f._order_t = Some(self.time);
         f._goal_wait_pt = None;

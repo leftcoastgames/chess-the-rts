@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod anchor;
 pub mod battle;
 pub mod contacts;
 pub mod courses;
@@ -18,6 +19,7 @@ pub mod math;
 pub mod member;
 pub mod movement;
 pub mod rng;
+pub mod routes;
 pub mod systems;
 pub mod terrain;
 pub mod world;

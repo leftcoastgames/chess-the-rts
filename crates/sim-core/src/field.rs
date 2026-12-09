@@ -9,6 +9,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use sim_data::config::cfg;
+use sim_data::tables;
 use sim_data::tables::TERRAIN;
 
 /// The field: ground, clearance and border distances — all f32, exactly like
@@ -53,6 +54,45 @@ impl Field {
         let c = ((x / cfg::TILE as f64) as i64).clamp(0, self.cols as i64 - 1) as usize;
         let r = ((y / cfg::TILE as f64) as i64).clamp(0, self.rows as i64 - 1) as usize;
         self.clearance[r * self.cols + c] as f64
+    }
+
+    /// index of the tile a point is in, clamped to the map (03b cellAt)
+    pub fn cell_at(&self, x: f64, y: f64) -> usize {
+        let ts = cfg::TILE as f64;
+        (((y / ts) as i64).clamp(0, self.rows as i64 - 1) as usize) * self.cols
+            + (((x / ts) as i64).clamp(0, self.cols as i64 - 1) as usize)
+    }
+
+    /// 03b_battle.js nearestPassableTile — the tile itself when passable, else
+    /// the nearest passable tile centre by expanding rings (up to 24).
+    pub fn nearest_passable_tile(&self, i: usize) -> i64 {
+        let cols = self.cols as i64;
+        let rows = self.rows as i64;
+        if tables::TERRAIN[self.tiles[i] as usize].passable {
+            return i as i64;
+        }
+        let c0 = (i as i64) % cols;
+        let r0 = (i as i64).div_euclid(cols);
+        for rad in 1i64..=24 {
+            for dc in -rad..=rad {
+                for dr in -rad..=rad {
+                    if dc.abs().max(dr.abs()) != rad {
+                        continue;
+                    }
+                    let c = c0 + dc;
+                    let r = r0 + dr;
+                    if c >= 0
+                        && c < cols
+                        && r >= 0
+                        && r < rows
+                        && tables::TERRAIN[self.tiles[(r * cols + c) as usize] as usize].passable
+                    {
+                        return r * cols + c;
+                    }
+                }
+            }
+        }
+        -1
     }
 
     /// nearest point to (x, y) with at least `need` px of clearance (spiral

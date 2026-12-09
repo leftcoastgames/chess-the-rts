@@ -108,3 +108,23 @@
 - headless `godot --headless --import` may abort (core dump) *after* the
   import completes — judge import success by log evidence
   (`Initialize godot-rust` + no GDExtension load errors), never by exit code
+
+### Plan 01c lessons (anchor + routes, 2026-12-09)
+- **The straight line threads GAP-WIDE**: `lineCost(500,800→1900,800)` is positive and
+  `lineWalkable` true, so `planRoute` runs exactly once (tick 1) and returns null —
+  **astar is never called on the gate course** (probed, ticks 1/2/3/4/5 and K∈{30,150,400,900}).
+  `astar`/`buildPath`/fees moved to plan 01d; `planRoute`'s Rust half panics loudly if ever reached.
+- **GAP-WIDE L2 is NOT passage-dormant**: the block (18 files ≈ 414 px) is wider than the
+  288 px way, so `updatePassage` starts gliding `latShift` 0→0.68 at **exactly tick 671** —
+  the trace gate diverged at exactly that tick, pinning the 01c/01f boundary. The gate
+  asserts L2 parity through tick 670 and pins the divergence: proof the boundary is real.
+- **updateMorale is trace-safe to stub on GAP-WIDE**: live vs neutralized hashes are byte-
+  identical over 1500 ticks (probed) — `compactRanks`/`inspiration` are no-ops without casualties.
+- **The replay loader must restore the field** from the static oracle (`fill(0)` + painted
+  wall ≠ `Battle::new`'s generated terrain) — otherwise the anchor march hits different walls.
+- **Trace formats**: per-tick FNV-1a over f64-LE bytes of every member's (x,y,vx,vy) then
+  anchors; snapshots every 90 ticks with `toFixed(6/4)` rounding (JS half-away-from-zero —
+  mirrored by hand, Rust's format! is half-to-even); report values rounded `toFixed(2/1/2/2/1)`.
+- `_routePoint` walks with strict `>`, clamps `from` to `n-2`, and falls back `segL || 1`.
+- `dt` accumulation: the JS trace's `t += dt` drifts (arriveT 48.99999999999978) — report
+  comparisons round to the dump's precision, never compare raw accumulations.
