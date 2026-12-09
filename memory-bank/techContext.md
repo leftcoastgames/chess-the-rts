@@ -195,3 +195,36 @@
 - The trace net (all nine courses × both levels at 1500 ticks, boundary-pinned) caught a
   divergence the K-sampled replays never could: BOULDERS L2's passage fires 81 ticks
   before its glide.  Full-tick traces are worth committing early.
+
+### Plan 01f lessons (passages + the trace-net harvest, 2026-12-09)
+- **JSON.stringify serializes a Float32Array as an OBJECT, not an array** — the replay
+  fixtures' `_m_a/_m_b/_m_k` were silently loading as EMPTY Vecs until the first glide
+  needed them (`Array.from(f._mA || [])` is the dump fix; `_mA` is null until the first
+  redeal, hence the `|| []`).
+- **Every Float32Array store is a parity store**: the redeal glide ratios (`mK[i] =
+  dur / -mK[i]`) and the per-place durations (`mK[i] = -d`) both round to f32 in the JS;
+  missing ONE rounding showed up as a 1-ulp member velocity at the glide's tail.
+- **A wrong-but-equal mass scale cancels in the contact impulse split for same-type
+  pairs** — our port read `m.speed` (34) where the JS reads `m.t.weight` (1.0) and every
+  all-pawn fixture passed for months-equivalent runs; the impulse j absorbs the scale and
+  only the intermediate rounding (1 ulp) betrayed it.  Mixed-type pairs would have
+  diverged hugely.  The extended traces caught it via two 1-ulp vy diffs in one fixture.
+- **The body vote's `bodyDrag` resets EVERY tick** (03_sim:1160) — our port set it true
+  on the first far-heavy tick and never cleared it, pinning the wide cohesion tolerance
+  (58.5 vs 46.8) and reading cohMin 81.2 where the JS reads 77.8.  A missing reset beats
+  a wrong formula: mean_dev was byte-identical the whole time.
+- **Debug-injection survival rules**: (1) a bash-heredoc python patch with doubled
+  backslashes is a silent no-op — patch via the editor tool; (2) runReplay pass 2 RELOADS
+  the engine — injections must live after the reload; (3) env vars are NOT on globalThis
+  in Node ESM — read process.env inside injected code; (4) injected code referencing a
+  later `const` is a TDZ throw; (5) console.log in the harness goes to stdout, which the
+  fixture redirect consumes — log to stderr or grep stdout knowingly.
+- The harness keeps opt-in probes for future slices: `PAIR_DEBUG=<member-idx>` (contact
+  pair trace), `DEVLOG_TICK=<tick>` (per-man dev/target at one tick + the body vote),
+  `PAIR_DEBUG=pass` (the passage probe verdict per tick), `COH_DEBUG=<threshold>`
+  (cohesion inputs under a threshold), `FACELOG=<start-tick>` (facing/av/anchor on probe
+  ticks).  All fire only when the env var is set.
+- **BOUNDARY TABLE (final, 01f)**: all five pins unpinned — the passage port carries
+  GAP-WIDE L2 (fold@3, glide, squeeze, open-out), BOULDERS L1/L2 (551/470), CHANNEL L1/L2
+  (22-23/3), and GAP-NARROW L1/L2 joined the trace suite at full 1500 ticks.  The watch
+  reports (arriveT/cohMin/stuckMax/devMaxSp/walked) now compare on ALL courses.

@@ -45,3 +45,12 @@
 - Next: **plan 01f — passages** (updatePassage + edgeDist + redeal/Jonker–Volgenant +
   compact/dressRanks): it unlocks all five pinned traces, starting with BOULDERS L2 @470.
   Traffic/lanes (old 01e) follows — no pinned trace waits on it.
+
+## Now (plan 01f complete, gate green)
+- The block closes up, squeezes, glides sideways and opens out again — byte-exact end to
+  end.  All five boundary pins are unpinned; eight course/level pairs run full 1500-tick
+  trace parity plus watch-report parity.  23 replay fixtures byte-exact.
+- Next: **01g — traffic** (lanes/yield/follow/goal-wait, 03b 757-1055) for the
+  multi-cohort courses (OPEN-RANKS, OVERTAKE, FRIEND-LINE, CONVOY, CROSS), then the
+  sixteen-course bars gate; dressing (compactRanks/dressRanks) rides with it if a bar
+  needs it.  Then plan 02 (the Godot viewer upgrade) or plan 03 (combat) per priority.

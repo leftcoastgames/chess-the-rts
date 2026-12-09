@@ -21,17 +21,18 @@ const TICKS: usize = 1500;
 /// doubles as proof the boundary is where we say it is, and tightens
 /// automatically when the passage port lands.
 const COURSES: &[(&str, usize, Option<usize>)] = &[
+    // plan 01f: the passage port landed — every boundary pin is UNPINNED; the
+    // full 1500-tick march (folds, squeezes, glides, open-outs) is compared on
+    // all eight course/level pairs.  GAP-NARROW joins here: its way needs the
+    // squeeze by design.
     ("GAP-WIDE", 1, None),
-    ("GAP-WIDE", 2, Some(671)),
-    ("BOULDERS", 1, Some(551)),
-    // L2's block reaches the choke sooner: updatePassage's FIRST mutation is
-    // tick 470 (probed: the replay-capture guard tripped exactly there; the
-    // 551 latShift glide the 01d probe recorded is only the first VISIBLE
-    // effect).  The K469 replay fixture (passage neutralized on both sides)
-    // proves everything else at that state is byte-exact.
-    ("BOULDERS", 2, Some(470)),
-    ("CHANNEL", 1, Some(23)),
-    ("CHANNEL", 2, Some(3)),
+    ("GAP-WIDE", 2, None),
+    ("BOULDERS", 1, None),
+    ("BOULDERS", 2, None),
+    ("CHANNEL", 1, None),
+    ("CHANNEL", 2, None),
+    ("GAP-NARROW", 1, None),
+    ("GAP-NARROW", 2, None),
 ];
 
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;

@@ -160,6 +160,21 @@ impl Member {
 }
 
 // __FORMATION__
+/// 03_sim `_pass` — one probe's verdict on the way ahead (03_sim.js:790), kept
+/// until the formation's next probe tick.
+#[derive(Clone, Copy, Debug)]
+pub struct PassState {
+    /// the narrowest way across the ranks where the block stands now
+    pub w_cur: f64,
+    /// the narrowest way across the ranks along the look-ahead steps
+    pub w_adv: f64,
+    /// the sideways glide window (the lattice steps to stand squarely in the room)
+    pub lo: f64,
+    pub hi: f64,
+    /// the ground an outer file needs beyond its centre (spacing·BODY_K + margin)
+    pub need: f64,
+}
+
 /// A formation — a rigid body: an anchor pose and a fixed slot lattice hanging
 /// off it (03_sim.js Formation ctor + every field the movement systems touch).
 #[allow(dead_code)] // fields the later slices consume; the lint returns per slice
@@ -189,7 +204,12 @@ pub struct Formation {
     pub column: bool,
     /// the lattice stands this far to one side of its anchor
     pub lat_shift: f64,
-    pub _pass: Option<()>, // plan 01f
+    /// the passage probe's cached verdict (03_sim `_pass`) — recomputed when
+    /// absent or on the formation's probe tick `(tick + id) % 3 == 0`
+    pub _pass: Option<PassState>,
+    /// JS `_filesAuto` — the fold changed files that the player had not ordered
+    /// (undefined until the first fold; only read after it is set)
+    pub _files_auto: bool,
     pub _col_t: f64,
     // ---- traffic between friends (plan 01e) ----
     pub lane_t: f64,
@@ -331,6 +351,7 @@ impl Formation {
             column: false,
             lat_shift: 0.0,
             _pass: None,
+            _files_auto: false,
             _col_t: -99.0,
             lane_t: 0.0,
             lane_half: 0.0,

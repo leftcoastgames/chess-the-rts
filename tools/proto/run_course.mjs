@@ -24,6 +24,32 @@ const REF = path.join(ROOT, "docs", "reference", "js-prototype");
 const U = (globalThis.URTS = {});
 for (const f of ["01_util.js", "02_data.js", "03_sim.js", "03b_battle.js"])
   (0, eval)(fs.readFileSync(path.join(REF, f), "utf8"));
+if (process.env.COH_DEBUG) {
+  // log the cohesion update whenever the reading dips under the threshold
+  const src3 = fs.readFileSync(path.join(REF, "03_sim.js"), "utf8");
+  const anchor = "      this.cohesion += (val - this.cohesion) * Math.min(1, dt * 4);";
+  if (!src3.includes(anchor)) throw new Error("coh-debug anchor missing");
+  (0, eval)(src3.replace(anchor, anchor + `
+      if (this.cohesion < Number(process.env.COH_DEBUG)) console.log("coh t=" + battle.time.toFixed(3) + " mean=" + this.meanDev + " tol=" + tol + " col=" + this.column + " drag=" + this.bodyDrag + " opening=" + opening + " mT=" + this._mT + " coh=" + this.cohesion + " val=" + val);`));
+}
+if (process.env.FACELOG) {
+  // per-tick facing/velocity/anchor from updatePassage's entry (per formation)
+  const src3 = fs.readFileSync(path.join(REF, "03_sim.js"), "utf8");
+  const anchor = "        const nAdv =";
+  if (!src3.includes(anchor)) throw new Error("facelog anchor missing");
+  const entry_anchor = "    updatePassage(battle, dt) {";
+  let patched = src3;
+  if (patched.includes(entry_anchor)) {
+    patched = patched.replace(entry_anchor, entry_anchor + `
+    if (battle.tick < 5) console.error("UPDPASS tick=" + battle.tick);`);
+  } else console.error("ENTRY ANCHOR MISSING");
+  patched = patched.replace(anchor, `      if (battle.tick >= Number(process.env.FACELOG)) console.log("face t=" + battle.time.toFixed(4) + " tick=" + battle.tick + " facing=" + this.facing + " avx=" + this.avx + " avy=" + this.avy + " ax=" + this.anchor.x + " ay=" + this.anchor.y);
+` + anchor);
+  console.error("FACELOG INJECTION:", patched.includes("face t="), "len delta:", patched.length - src3.length);
+  (0, eval)(patched);
+  console.error("POST-EVAL patched method:", U.Formation.prototype.updatePassage.toString().includes("face t="));
+}
+
 const C = U.CONFIG, T = C.TILE;
 
 // ---- builders (verbatim twins of 09_courses.js) --------------------------
@@ -349,7 +375,11 @@ function dumpState(b) {
       block_frac: f.blockFrac, mean_dev: f.meanDev, compact_t2: f.compactT2,
       _settle_t: f._settleT, dress_t2: f.dressT2, _dress_t: f._dressT,
       _dress_done: f._dressDone, dirty: f.dirty, removed: f.removed, stats_t: f.statsT,
-      _m_t: f._mT, _m_dur: f._mDur, _m_a: f._mA, _m_b: f._mB, _m_k: f._mK,
+      _m_t: f._mT, _m_dur: f._mDur,
+      // Float32Array serializes as an OBJECT under JSON.stringify — widen it
+      _m_a: Array.from(f._mA || []), _m_b: Array.from(f._mB || []), _m_k: Array.from(f._mK || []),
+      _pass: f._pass ? [f._pass.wCur, f._pass.wAdv, f._pass.lo, f._pass.hi, f._pass.need] : null,
+      _files_auto: !!f._filesAuto,
       _order_t: N(f._orderT), _goal_wait_t: f._goalWaitT, _plan_pending: f._planPending,
       _replan: f._replan, _route_s: f._routeS, _route_off: f._routeOff,
       path_idx: f.pathIdx,
@@ -428,6 +458,29 @@ function runReplay(id, level, k) {
   // (id*11)%45, the cohesion stagger (tick+id)%2, the goal-wait (tick+id)%5)
   for (const f of ["01_util.js", "02_data.js", "03_sim.js", "03b_battle.js"])
     (0, eval)(fs.readFileSync(path.join(REF, f), "utf8"));
+  if (process.env.PAIR_DEBUG === "pass") {
+    // log the passage probe verdict every tick (updatePassage's tail)
+    const src3 = fs.readFileSync(path.join(REF, "03_sim.js"), "utf8");
+    const anchor = "      this.latShift += clamp(cT - this.latShift, -rate, rate);";
+    if (!src3.includes(anchor)) throw new Error("passage-debug anchor missing");
+    (0, eval)(src3.replace(anchor, anchor + `
+      console.log("pass t=" + battle.time.toFixed(3) + " col=" + this.column + " files=" + this.files + " line=" + (this.column ? this.filesLine : this.files) + " wCur=" + (this._pass && this._pass.wCur) + " wAdv=" + (this._pass && this._pass.wAdv) + " lo=" + (this._pass && this._pass.lo) + " hi=" + (this._pass && this._pass.hi) + " need=" + (this._pass && this._pass.need) + " lead=" + (U.CONFIG.PASS_LEAD * this.speed + this.glideLead()));`));
+  } else if (process.env.DEVLOG_TICK) {
+    // log every man's dev/target at one tick (the far-count threshold hunt)
+    let src3b = fs.readFileSync(path.join(REF, "03b_battle.js"), "utf8");
+    const danchor = "      const d = Math.sqrt(dx * dx + dy * dy);";
+    if (!src3b.includes(danchor)) throw new Error("devlog anchor missing");
+    src3b = src3b.replace(danchor, danchor + `\n      if (this.tick === Number(process.env.DEVLOG_TICK)) console.log("dev " + m.id + " " + m.dev + " tx=" + tx + " ty=" + ty);`);
+    (0, eval)(src3b);
+  } else if (process.env.PAIR_DEBUG) {
+    let src3b = fs.readFileSync(path.join(REF, "03b_battle.js"), "utf8");
+    // inject inside the bump branch (vn, inv, j all in scope there)
+    const anchor = "              const j = -vn / inv;";
+    if (!src3b.includes(anchor)) throw new Error("pair-debug anchor missing");
+    src3b = src3b.replace(anchor, anchor + `
+              if (globalThis.PAIR_M && (m === globalThis.PAIR_M || o === globalThis.PAIR_M)) console.log("pair m=" + m.id + " o=" + o.id + " sweep=" + sweep + " vn=" + vn + " j=" + j + " im=" + im + " io=" + io + " nx=" + nx + " ny=" + ny + " mvy=" + m.vy + " ovy=" + o.vy + " rvx=" + rvx + " rvy=" + rvy);`);
+    (0, eval)(src3b);
+  }
   const b2 = buildBattle();
   const F = U.Formation.prototype, B = U.Battle.prototype;
   F.updateMorale = () => {};      // plan 03 (advances deathT + morale flow)
@@ -438,8 +491,11 @@ function runReplay(id, level, k) {
     B.astar = () => { throw new Error("astar fired during replay capture"); };
     B.buildPath = () => { throw new Error("buildPath fired during replay capture"); };
   }
-  F.updatePassage = () => {};     // plan 01f (probe pass proved it dormant here)
+  // updatePassage stays LIVE from plan 01f on — the port is real; the
+  // pass-1 note records when a capture tick sits on the passage boundary
+  if (process.env.PAIR_DEBUG) globalThis.PAIR_M = b2.members[Number(process.env.PAIR_DEBUG)];
   for (let i = 0; i < k; i++) b2.update(dt);
+  if (process.env.PAIR_DEBUG && globalThis.PAIR_M) console.error("PAIR_LOG_START after-before");
   const before = dumpState(b2);
   b2.update(dt);
   const after = dumpState(b2);
