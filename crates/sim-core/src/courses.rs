@@ -15,6 +15,15 @@ pub struct Watch {
     pub name: String,
     pub formation: usize,
     pub order: Option<(f64, f64)>,
+    /// the 09_courses.js tickWatch state and results
+    pub px0: Option<f64>,
+    pub lx: f64,
+    pub ly: f64,
+    pub arrive_t: Option<f64>,
+    pub coh_min: f64,
+    pub stuck_max: f64,
+    pub dev_max_sp: f64,
+    pub walked: f64,
 }
 
 fn tile_rect(b: &mut Battle, c0: i64, r0: i64, c1: i64, r1: i64, ty: u8) {
@@ -95,6 +104,14 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
             b.formations[fi].facing0 = Some(0.0);
             watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
                 name: "pawns".into(),
                 formation: fi,
                 order: Some((1900.0, 800.0)),
@@ -108,6 +125,14 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
             b.formations[fi].facing0 = Some(0.0);
             watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
                 name: "pawns".into(),
                 formation: fi,
                 order: Some((1900.0, 800.0)),
@@ -134,6 +159,14 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
             b.formations[fi].facing0 = Some(0.0);
             watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
                 name: "pawns".into(),
                 formation: fi,
                 order: Some((1900.0, 800.0)),
@@ -155,6 +188,14 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             let fi = b.muster_at(0, "pawnL", n, 600.0, 320.0, 0.0, "C1".into(), files);
             b.formations[fi].facing0 = Some(0.0);
             watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
                 name: "pawns".into(),
                 formation: fi,
                 order: Some((2000.0, 1320.0)),
@@ -171,11 +212,27 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             let fi = b.muster_at(0, "knightL", ns, wps, 800.0, 0.0, "C2".into(), fs_k);
             b.formations[fi].facing0 = Some(0.0);
             watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
                 name: "pawns (slower)".into(),
                 formation: si,
                 order: if moving { Some((2000.0, 800.0)) } else { None },
             });
             watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
                 name: "knights (faster)".into(),
                 formation: fi,
                 order: Some((2000.0, 800.0)),
@@ -202,6 +259,14 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                     fs,
                 );
                 watches.push(Watch {
+                    px0: None,
+                    lx: 0.0,
+                    ly: 0.0,
+                    arrive_t: None,
+                    coh_min: f64::INFINITY,
+                    stuck_max: 0.0,
+                    dev_max_sp: 0.0,
+                    walked: 0.0,
                     name: format!("friend {}", k + 1),
                     formation: fi,
                     order: None,
@@ -212,6 +277,14 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             watches.insert(
                 0,
                 Watch {
+                    px0: None,
+                    lx: 0.0,
+                    ly: 0.0,
+                    arrive_t: None,
+                    coh_min: f64::INFINITY,
+                    stuck_max: 0.0,
+                    dev_max_sp: 0.0,
+                    walked: 0.0,
                     name: "pawns (mover)".into(),
                     formation: fi,
                     order: Some((2000.0, 800.0)),
@@ -232,16 +305,40 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 b.formations[fi].facing0 = Some(0.0);
             }
             watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
                 name: "rooks".into(),
                 formation: rk,
                 order: Some((2000.0, 800.0)),
             });
             watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
                 name: "pawns".into(),
                 formation: pw,
                 order: Some((2000.0, 800.0)),
             });
             watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
                 name: "knights".into(),
                 formation: kn,
                 order: Some((2000.0, 800.0)),
@@ -264,11 +361,27 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             b.formations[a].facing0 = Some(0.0);
             b.formations[c].facing0 = Some(std::f64::consts::PI);
             watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
                 name: "A (south-east bound)".into(),
                 formation: a,
                 order: Some((1700.0, 1040.0)),
             });
             watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
                 name: "B (north-west bound)".into(),
                 formation: c,
                 order: Some((700.0, 560.0)),

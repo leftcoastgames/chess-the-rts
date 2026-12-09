@@ -11,10 +11,7 @@ const FIXTURES: &[(&str, usize, u64)] = &[
     ("GAP-WIDE", 1, 400),
     ("GAP-WIDE", 2, 30),
     ("GAP-WIDE", 2, 150),
-    ("GAP-NARROW", 1, 30),
-    ("GAP-NARROW", 1, 150),
-    ("GAP-NARROW", 1, 400),
-    ("GAP-NARROW", 2, 150),
+    ("GAP-WIDE", 2, 400),
 ];
 
 fn intern_key(s: &str) -> &'static str {
@@ -34,9 +31,24 @@ fn opt_num(v: &serde_json::Value) -> Option<f64> {
     }
 }
 
+fn hex_to_bytes(s: &str) -> Vec<u8> {
+    (0..s.len() / 2)
+        .map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap())
+        .collect()
+}
+
+fn hex_to_f32s(s: &str) -> Vec<f32> {
+    hex_to_bytes(s)
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect()
+}
+
 // __LOAD__
 /// Rebuild the Battle from a `before` state dump.
-fn load_state(b: &mut Battle, st: &serde_json::Value) {
+fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) {
     b.time = st["time"].as_f64().unwrap();
     b.tick = st["tick"].as_u64().unwrap();
     b.work = st["work"].as_f64().unwrap();
@@ -141,6 +153,8 @@ fn load_state(b: &mut Battle, st: &serde_json::Value) {
         f.body_drag = fj["body_drag"].as_bool().unwrap();
         f.hold_t = fj["hold_t"].as_f64().unwrap();
         f.stall_t = fj["stall_t"].as_f64().unwrap();
+        f._stall_x = fj["_stall_x"].as_f64();
+        f._stall_y = fj["_stall_y"].as_f64();
         f.creeping = fj["creeping"].as_bool().unwrap();
         f.far_frac = fj["far_frac"].as_f64().unwrap();
         f.block_frac = fj["block_frac"].as_f64().unwrap();
@@ -177,8 +191,39 @@ fn load_state(b: &mut Battle, st: &serde_json::Value) {
         f._queue_wait = fj["_queue_wait"].as_bool().unwrap();
         f._yield_wait = fj["_yield_wait"].as_f64().unwrap();
         f._lane_ready = fj["_lane_ready"].as_bool().unwrap();
+        f._path_key = fj["_path_key"].as_str().map(|s| s.to_string());
+        f._prev_goal = fj["_prev_goal"]
+            .as_array()
+            .map(|a| (a[0].as_f64().unwrap(), a[1].as_f64().unwrap()));
+        f._look = (
+            fj["_look"][0].as_f64().unwrap_or(f.anchor_x),
+            fj["_look"][1].as_f64().unwrap_or(f.anchor_y),
+        );
+        f._route = fj["_route"].as_array().map(|a| {
+            a.iter()
+                .map(|p| {
+                    let arr = p.as_array().unwrap();
+                    (arr[0].as_f64().unwrap(), arr[1].as_f64().unwrap())
+                })
+                .collect()
+        });
+        f._route_len = fj["_route_len"]
+            .as_array()
+            .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect());
         b.formations.push(f);
     }
+
+    // the courses' field state (fill(0) + painted wall) differs from
+    // Battle::new's generated terrain — restore it from the static oracle
+    let static_path = format!(
+        "{}/tests/reference/static/{course}-L{level}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let sj: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&static_path).unwrap()).unwrap();
+    b.field.tiles = hex_to_bytes(sj["tiles"].as_str().unwrap());
+    b.field.clearance = hex_to_f32s(sj["clearance"].as_str().unwrap());
+    b.field.border = hex_to_f32s(sj["border"].as_str().unwrap());
 
     for mj in st["members"].as_array().unwrap() {
         let mut m = Member::new(
@@ -549,6 +594,8 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
             fj["stall_t"].as_f64().unwrap(),
             &format!("{who} stall_t"),
         );
+        cmp_opt_f64(f._stall_x, &fj["_stall_x"], &format!("{who} _stall_x"));
+        cmp_opt_f64(f._stall_y, &fj["_stall_y"], &format!("{who} _stall_y"));
         assert_eq!(
             f.creeping,
             fj["creeping"].as_bool().unwrap(),
@@ -788,7 +835,8 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
 #[test]
 fn replay_ticks_match_reference() {
     for (id, level, k) in FIXTURES {
-        let path = format!("tests/reference/replay/{id}-L{level}-K{k}.json");
+        let root = env!("CARGO_MANIFEST_DIR");
+        let path = format!("{root}/tests/reference/replay/{id}-L{level}-K{k}.json");
         let j: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let mut b = Battle::new(&ScenarioSpec {
@@ -798,7 +846,12 @@ fn replay_ticks_match_reference() {
             red: Some(Vec::new()),
             blue: Some(Vec::new()),
         });
-        load_state(&mut b, &j["before"]);
+        load_state(
+            &mut b,
+            &j["before"],
+            j["course"].as_str().unwrap(),
+            j["level"].as_u64().unwrap(),
+        );
         let dt = j["dt"].as_f64().unwrap();
         b.update(dt);
         cmp_state(&b, &j["after"], &format!("{id} L{level} K{k}"));

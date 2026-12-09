@@ -23,3 +23,10 @@
 - None blocking.  FIELD's staggered starts / lane assignment stays a plan-05
   design question, per the turn-4 report.
 
+## Now (plan 01c complete)
+- The anchor moves: updateAnchor ported in full; GAP-WIDE L1 traces bit-exact for 1500
+  ticks at full engine liveness (updateMorale/traffic/passage proven no-ops on this course).
+- Next: **plan 01d** — astar + string-pull + BOULDERS/CHANNEL traces (the routing courses;
+  GAP-WIDE never calls astar, probed). Then 01e traffic, 01f passages (L2's glide from
+  tick 671 is waiting), 03 combat.
+

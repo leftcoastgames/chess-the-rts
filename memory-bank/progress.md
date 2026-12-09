@@ -67,3 +67,18 @@
 - the course harness (17 courses, 132 checks) reborn as `cargo test` + a Godot
   watch scene
 - audio — `docs/design/music_notes.md` is curated, nothing implemented
+
+## Plan 01c — the body moves (DONE, gate green)
+- ports: updateAnchor in full (goal selection, holdback/goal-wait, route planning +
+  review, pursue, the body vote, the march + wheel law + braking, exact arrival,
+  fitLattice sidle, stall clock), _pursue/_setRoute/_routePoint, planRoute straight-line
+  surface (work budget, lastPlan, friendFees, routeCost), blocksOverlap/unitBlocker,
+  nearestEnemyFormation, nearestPassableTile/cellAt.
+- gates: 6 anchor-live replay fixtures (GAP-WIDE L1/L2 × K∈{30,150,400}) byte-exact;
+  **1500-tick full-liveness trace parity on GAP-WIDE L1 — zero hash divergence**;
+  L2 trace parity through tick 670 with the divergence pinned at 671 (passage glide — 01f).
+- watch report: arriveT 49 s, cohMin 98.7, stuckMax 0.77 s, walked 1400 px — matches the
+  live engine to the dump's precision.
+- deferred with evidence: astar (01d — unreachable on the gate course), traffic (01e),
+  passages/dressing (01f — GAP-WIDE L2 joins the trace suite there).
+
