@@ -128,3 +128,36 @@
 - `_routePoint` walks with strict `>`, clamps `from` to `n-2`, and falls back `segL || 1`.
 - `dt` accumulation: the JS trace's `t += dt` drifts (arriveT 48.99999999999978) — report
   comparisons round to the dump's precision, never compare raw accumulations.
+
+### Plan 01d lessons (astar + routes + the V8 transcendental discovery, 2026-12-09)
+- **Node/V8 Math.hypot is the simple scaled form**: `a*sqrt(1+(b/a)^2)` with a = |max| —
+  verified bit-exact on 404 engine-range cases (tests/hypot_parity.rs).  It is NOT the
+  correctly-rounded llvm-libc double-double algorithm (that was my first port — 139/404
+  mismatched), NOT glibc (3/5 of probe examples differ), and NOT naive sqrt (158/404 differ).
+- **Node/V8 trig (atan2/sin/cos) comes from llvm-libc "shared" implementations and they
+  DISAGREE with glibc on ~19% of inputs by 1 ulp** (measured: 3851/20000 engine-like
+  atan2 pairs).  Consequence: BOULDERS L2 / CHANNEL L2 replay fixtures diverge on tick 1
+  (member vy, 1 ulp) — their atan2 inputs land on a disagreeing pair.  GAP-WIDE passed
+  1500 ticks only because a due-east march keeps atan2 inputs "easy" (dy = 0).
+- Decision recorded: the v8-trig port (llvm-libc shared atan2/sin/cos → Rust) is its own
+  slice at the head of plan 01e, BEFORE the three pinned traces can fully join.
+- **astar parity**: all 127 live astar calls from BOULDERS/CHANNEL runs replay byte-exact
+  (Float32Array arithmetic, generation counters, hand-rolled heap sift order all faithful).
+  tests/astar_parity.rs + tools/proto/run_course.mjs --astar-dump are the instrument.
+- **JS `|| 1` is a ZERO-GUARD, not a slack term**: my _pursue port read
+  `l2 = dx*dx+dy*dy+1` for JS's `dx*dx+dy*dy || 1` — every route projection was off by
+  ~half an ulp-scale; the comparator caught it as a 1e-4 px anchor drift on BOULDERS.
+- **_pursue's look-ahead reads route_s/path_idx AFTER the one-way update** — my first
+  port captured them before (a borrow-checker dodge changed behaviour).  JS order is the
+  law; a borrow workaround that changes read order is a parity bug.
+- **The replay harness's two-pass capture must RELOAD THE ENGINE between passes**:
+  NEXT_F is a closure counter — a second build hands the cohort id 2 and shifts every
+  id-derived formula (review tick (id*11)%45, cohesion stagger (tick+id)%2).
+- Fixture schema additions this slice: `path_idx`, `path` (the raw waypoints), plus the
+  01c additions.  The comparator now compares route state field-by-field.
+- BOUNDARY TABLE (first passage-state mutation, probed): GAP-WIDE L1 never; GAP-WIDE L2
+  tick 671; BOULDERS L1/L2 tick 551 (latShift), column at 872; CHANNEL L1/L2 tick 22
+  (column immediately).  GAP-WIDE never calls astar; BOULDERS ~30 calls/run; CHANNEL ~33.
+- buildPath/straggler/pocket-escape: 0 calls on every course probed (guard stays).
+- edgeDist is called only from updatePassage — it belongs to 01f, not the route slice.
+

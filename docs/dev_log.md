@@ -80,3 +80,29 @@ Two fixture lessons: the replay schema needed the route state (`_pathKey`, `_pre
 clock that refused to start on an empty route; and the loader must restore the course field
 from the static oracle, since `Battle::new` generates terrain the courses never use.
 
+## Addendum 0.4 — plan 01d, the route search + the V8 transcendental discovery (2026-12-09)
+The astar port went suspiciously smoothly: **all 127 live astar calls** from BOULDERS and
+CHANNEL runs replay byte-exact — Float32Array arithmetic, generation counters, and the
+hand-rolled binary heap's sift order, all faithful.  The integration bit followed:
+BOULDERS L1 marches byte-exact through replays at K∈{0, 100, 300, 500} — including
+two review-tick replans where planRoute → astar → string-pull → routeCost → the take
+decision all run inside the compared tick.  CHANNEL L1's fresh-order plan (astar down the
+winding channel) is byte-exact too.
+
+Three bugs the gates caught along the way, each a lesson:
+1. JS `|| 1` is a zero-guard — my _pursue read it as a +1 slack term.
+2. _pursue's look-ahead reads route progress AFTER the one-way update — a
+   borrow-checker workaround that changed read order changed behaviour.
+3. The replay harness's two-pass capture must reload the engine between passes,
+   or NEXT_F hands the rebuilt cohort a different id and shifts every id-derived
+   formula.  (Found because BOULDERS L1's review tick fired on the wrong tick.)
+
+And then the discovery of the session: after all of that, BOULDERS L2's very first tick
+diverged by **one ulp** on a member's vy.  The cause is not in our code at all — modern
+V8's trig functions come from vendored llvm-libc implementations that disagree with
+glibc on **19% of inputs**.  GAP-WIDE's 1500-tick bit-exact run was possible only because
+a due-east march keeps every atan2 input trivial.  Math.hypot turned out to be the simple
+scaled form (a·sqrt(1+(b/a)²)) — ported and parity-proven on 404 cases.  The atan2/sin/cos
+port is ruled in as the head of plan 01e (decision D9), with the three pinned traces as
+its gate.
+

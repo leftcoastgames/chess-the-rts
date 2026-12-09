@@ -474,6 +474,8 @@ pub struct Battle {
     pub last_plan: Option<LastPlan>,
     /// JS `_fc` — the friend-fee overlay cache (f32, like the JS)
     pub fc: Vec<f32>,
+    /// JS `_astar` — the reused search scratch (f32 gs/fs, gen counters)
+    pub astar_scratch: crate::routes::AstarScratch,
     pub rng: Mulberry32,
     pub time: f64,
     pub tick: u64,
@@ -552,6 +554,7 @@ impl Battle {
             grid: SpatialGrid::new(-40.0, -40.0, w + 40.0, h + 40.0, 32.0),
             last_plan: None,
             fc: Vec::new(),
+            astar_scratch: crate::routes::AstarScratch::default(),
             rng,
             time: 0.0,
             tick: 0,

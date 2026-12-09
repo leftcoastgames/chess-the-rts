@@ -223,6 +223,35 @@ function dumpField(level) {
   }));
 }
 
+// runAstarDump — capture every astar call of a full live run: (inputs, cells).
+// astar is a pure function of the field + its args, so the Rust side replays
+// each call directly against the same static field.  Single-cohort courses
+// have no friend fees; the format asserts fc === null (extend if that ever
+// changes).
+function runAstarDump(id, level) {
+  const scen = SCENES[id];
+  if (!scen) throw new Error("no course " + id);
+  const b = field();
+  const calls = [];
+  const origAstar = U.Battle.prototype.astar;
+  U.Battle.prototype.astar = function (sx, sy, gx, gy, want, kEff, fc) {
+    if (fc !== null) throw new Error("astar dump format assumes fc === null");
+    const res = origAstar.call(this, sx, sy, gx, gy, want, kEff, fc);
+    calls.push({
+      sx, sy, gx, gy, want, kEff,
+      cells: res ? res.cells : null,
+    });
+    return res;
+  };
+  const watches = scen.build(level, b);
+  paint(b, () => {});
+  for (const w of watches) if (w.order) w.f.orderMove(w.order[0], w.order[1]);
+  const dt = 1 / C.SIM_HZ;
+  for (let i = 0; i < 2400; i++) b.update(dt);
+  U.Battle.prototype.astar = origAstar;
+  console.log(JSON.stringify({ kind: "astar", course: id, level, calls }));
+}
+
 function runTrace(id, level, ticks) {
   const scen = SCENES[id];
   if (!scen) throw new Error("no course " + id);
@@ -323,10 +352,12 @@ function dumpState(b) {
       _m_t: f._mT, _m_dur: f._mDur, _m_a: f._mA, _m_b: f._mB, _m_k: f._mK,
       _order_t: N(f._orderT), _goal_wait_t: f._goalWaitT, _plan_pending: f._planPending,
       _replan: f._replan, _route_s: f._routeS, _route_off: f._routeOff,
+      path_idx: f.pathIdx,
       _queue_wait: f._queueWait, _yield_wait: f._yieldWait, _lane_ready: f._laneReady,
       _path_key: N(f._pathKey),
       _prev_goal: f._prevGoal ? [f._prevGoal.x, f._prevGoal.y] : null,
       _look: [f._look.x, f._look.y],
+      path: f.path ? f.path.map((p) => [p.x, p.y]) : null,
       _route: f._route ? f._route.map((p) => [p.x, p.y]) : null,
       _route_len: f._routeLen ? [...f._routeLen] : null,
     })),
@@ -351,26 +382,61 @@ function dumpState(b) {
 }
 
 function runReplay(id, level, k) {
-  const b = field();
-  const watches = SCENES[id].build(level, b);
-  paint(b, () => {});
-  for (const w of watches) if (w.order) w.f.orderMove(w.order[0], w.order[1]);
   const dt = 1 / C.SIM_HZ;
-  for (let i = 0; i < k; i++) b.update(dt);
-  const before = dumpState(b);
+  const buildBattle = () => {
+    const bb = field();
+    const ws = SCENES[id].build(level, bb);
+    paint(bb, () => {});
+    for (const w of ws) if (w.order) w.f.orderMove(w.order[0], w.order[1]);
+    return bb;
+  };
+  // pass 1: the K-point validity probe — run the replay tick with passage
+  // LIVE and throw if it would mutate anything (K past the boundary)
+  {
+    const b = buildBattle();
+    const F = U.Formation.prototype, B = U.Battle.prototype;
+    const origPassage = F.updatePassage;
+    F.updateMorale = () => {};
+    B.updateTraffic = () => {};
+    B.tryStartCharge = () => {};
+    B.updateTrample = () => {};
+    if (id.startsWith("GAP-")) {
+      B.astar = () => { throw new Error("astar fired during replay capture"); };
+      B.buildPath = () => { throw new Error("buildPath fired during replay capture"); };
+    }
+    F.updatePassage = function (bb2, dt2) {
+      const col = this.column, fl = this.files, ls = this.latShift, ct = this._colT, fll = this.filesLine;
+      origPassage.call(this, bb2, dt2);
+      if (this.column !== col || this.files !== fl || this.latShift !== ls || this._colT !== ct || this.filesLine !== fll) {
+        throw new Error(`passage mutated during replay capture (${id} L${level} K${k}) — K is past the boundary; choose an earlier one or port updatePassage`);
+      }
+    };
+    for (let i = 0; i < k; i++) b.update(dt);
+    b.update(dt);
+    F.updatePassage = origPassage;
+  }
+  // pass 2: the real capture — RELOAD THE ENGINE so the rebuilt battle gets
+  // the same formation ids as pass 1 and as a fresh single-process run
+  // (NEXT_F is a closure counter; a second build would otherwise hand the
+  // cohort id 2 and shift every id-derived formula: the review tick
+  // (id*11)%45, the cohesion stagger (tick+id)%2, the goal-wait (tick+id)%5)
+  for (const f of ["01_util.js", "02_data.js", "03_sim.js", "03b_battle.js"])
+    (0, eval)(fs.readFileSync(path.join(REF, f), "utf8"));
+  const b2 = buildBattle();
   const F = U.Formation.prototype, B = U.Battle.prototype;
-  // live: updateAnchor + routes + updateCohesion (01c); neutralized: traffic
-  // (01e), updateMorale (03 — advances deathT, compared field) and charges.
-  // astar/buildPath THROW — GAP-WIDE never calls them (probed); if one ever
-  // would, the capture fails loudly instead of diverging.
   F.updateMorale = () => {};      // plan 03 (advances deathT + morale flow)
   B.updateTraffic = () => {};     // plan 01e
   B.tryStartCharge = () => {};    // plan 03
   B.updateTrample = () => {};     // plan 03
-  B.astar = () => { throw new Error("astar fired during replay capture"); };
-  B.buildPath = () => { throw new Error("buildPath fired during replay capture"); };
-  b.update(dt);
-  const after = dumpState(b);
+  if (id.startsWith("GAP-")) {
+    B.astar = () => { throw new Error("astar fired during replay capture"); };
+    B.buildPath = () => { throw new Error("buildPath fired during replay capture"); };
+  }
+  F.updatePassage = () => {};     // plan 01f (probe pass proved it dormant here)
+  for (let i = 0; i < k; i++) b2.update(dt);
+  const before = dumpState(b2);
+  b2.update(dt);
+  const after = dumpState(b2);
   console.log(JSON.stringify({
     kind: "replay", course: id, level, k, dt: 1 / C.SIM_HZ, before, after,
   }));
@@ -384,8 +450,9 @@ else if (mode === "--static") dumpStatic(args[1], Number(args[2]));
 else if (mode === "--field") dumpField(Number(args[1]));
 else if (mode === "--trace") runTrace(args[1], Number(args[2]), Number(args[3] ?? 3600));
 else if (mode === "--replay") runReplay(args[1], Number(args[2]), Number(args[3]));
+else if (mode === "--astar-dump") runAstarDump(args[1], Number(args[2]));
 else {
-  console.error("usage: run_course.mjs --static C L | --field L | --trace C L [TICKS] | --list");
+  console.error("usage: run_course.mjs --static C L | --field L | --trace C L [TICKS] | --astar-dump C L | --list");
   process.exit(1);
 }
 
