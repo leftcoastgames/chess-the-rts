@@ -13,6 +13,7 @@ use crate::field::Field;
 use crate::grid::SpatialGrid;
 use crate::layout::{DeployBlock, SideMuster, deploy_layout};
 use crate::rng::Mulberry32;
+use crate::routes::LastPlan;
 use crate::terrain::{build_clearance, gen_terrain};
 use sim_data::config::cfg;
 use sim_data::tables;
@@ -231,7 +232,6 @@ pub struct Formation {
     // ---- routes (plan 01d) ----
     pub path: Option<Vec<(f64, f64)>>,
     pub path_idx: usize,
-    pub _path_key: u64,
     pub _path_time: f64,
     pub _prev_goal: Option<(f64, f64)>,
     pub _order_t: Option<f64>,
@@ -245,7 +245,7 @@ pub struct Formation {
     pub _yield_off: Option<(u32, f64)>,
     pub _lane_ready: bool,
     pub _route: Option<Vec<(f64, f64)>>,
-    pub _route_len: Option<f64>,
+    pub _route_len: Option<Vec<f64>>,
     pub _route_s: f64,
     pub _route_off: f64,
     pub _look: (f64, f64),
@@ -288,6 +288,18 @@ pub struct Formation {
     /// JS `_escPath(T)` — the shared pocket-escape path (plan 01d)
     pub esc_path: Option<Vec<(f64, f64)>>,
     pub esc_path_t: Option<f64>,
+    /// JS `_pathKey` — the current order's identity (a string in the JS)
+    pub _path_key: Option<String>,
+    /// JS `_foeNear` — nearest enemy projected on the line to the foe (plan 03)
+    pub foe_near: Option<f64>,
+    /// JS `_atFoe` — the front rank is within fighting reach (plan 03)
+    pub _at_foe: bool,
+    /// JS `_creepMul` — the stall-creep pace factor
+    pub creep_mul: f64,
+    /// JS `_stallY` — the stall-clock anchor's y (with `_stallX`)
+    pub _stall_y: Option<f64>,
+    /// JS `enemyGap` — edge-to-edge distance to the nearest enemy (plan 03)
+    pub enemy_gap: f64,
     /// course bookkeeping (the harness's, not the engine's)
     pub facing0: Option<f64>,
 }
@@ -347,6 +359,11 @@ impl Formation {
             state: MoraleState::Steady,
             initial_count: 1,
             members: Vec::new(),
+            foe_near: None,
+            _at_foe: false,
+            creep_mul: 0.0,
+            _stall_y: None,
+            enemy_gap: 9999.0,
             compress_t: 0.0,
             _compact_done: false,
             flank_contact_t: 0.0,
@@ -357,7 +374,7 @@ impl Formation {
             rally_near: 0.0,
             path: None,
             path_idx: 0,
-            _path_key: 0,
+            _path_key: None,
             _path_time: -99.0,
             _prev_goal: None,
             _order_t: None,
@@ -453,6 +470,10 @@ pub struct Battle {
     pub members: Vec<Member>,
     /// the spatial hash over the members (32 px cells, ±40 margin)
     pub grid: SpatialGrid,
+    /// JS `lastPlan` — what the freshest plan would cost
+    pub last_plan: Option<LastPlan>,
+    /// JS `_fc` — the friend-fee overlay cache (f32, like the JS)
+    pub fc: Vec<f32>,
     pub rng: Mulberry32,
     pub time: f64,
     pub tick: u64,
@@ -529,6 +550,8 @@ impl Battle {
             formations: Vec::new(),
             members: Vec::new(),
             grid: SpatialGrid::new(-40.0, -40.0, w + 40.0, h + 40.0, 32.0),
+            last_plan: None,
+            fc: Vec::new(),
             rng,
             time: 0.0,
             tick: 0,
@@ -712,8 +735,12 @@ impl Battle {
             // update_traffic(dt) — plan 01e
         }
 
-        // 1. formation anchors, slots — plan 01c
-        // (for now the anchors and slots stand exactly as the replay loaded them)
+        // 1. formation anchors, slots — LIVE (plan 01c)
+        for fi in 0..self.formations.len() {
+            if !self.formations[fi].removed {
+                self.update_anchor(fi, dt);
+            }
+        }
 
         // 2. rebuild spatial grid
         self.grid.clear();

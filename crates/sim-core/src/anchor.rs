@@ -1,0 +1,934 @@
+//! anchor.rs
+//! Produces: the body's motion — updateAnchor (goal selection, the holdback
+//! and goal-wait politics, route planning and pursuit, the body vote, the
+//! march with its wheel rate and braking, exact arrival, the stall clock) plus
+//! the blockers and nearestEnemyFormation — 03_sim.js ports, line for line.
+//! Consumes: battle.rs, routes.rs, movement.rs, field.rs.
+//! PARITY: atan2/sin/cos in the wheel law — byte-exact target, the documented
+//! tolerance fallback if V8 and glibc disagree in the last ulp.
+
+use crate::battle::{Battle, MoraleState};
+use crate::routes::PlanOutcome;
+use sim_data::config::cfg;
+
+/// 03b_battle.js nearestEnemyFormation — nearest opposing formation by anchor
+/// distance (None in the courses: one army, no enemies).
+impl Battle {
+    pub fn nearest_enemy_formation(&self, fi: usize) -> Option<usize> {
+        let f = &self.formations[fi];
+        let mut best: Option<usize> = None;
+        let mut bd = 1e12f64;
+        for (oi, o) in self.formations.iter().enumerate() {
+            if o.army == f.army || o.removed || o.members.is_empty() {
+                continue;
+            }
+            let dx = f.anchor_x - o.anchor_x;
+            let dy = f.anchor_y - o.anchor_y;
+            let d = dx * dx + dy * dy;
+            if d < bd {
+                bd = d;
+                best = Some(oi);
+            }
+        }
+        best
+    }
+}
+// __BLOCKER__
+/// A friendly-block obstacle snapshot (unitBlocker's `rects` entries).  `x`/`y`
+/// are taken at creation, like the JS; the formation itself is read live by
+/// blocksOverlap, exactly as the JS does.
+pub struct UnitRect {
+    pub formation: usize,
+    pub x: f64,
+    pub y: f64,
+    pub parked: bool,
+}
+
+/// 03b_battle.js unitBlocker — friendly blocks as obstacles for another
+/// block's order point.  Routing friends and enemies are not obstacles.
+pub struct UnitBlocker {
+    pub rects: Vec<UnitRect>,
+}
+
+impl UnitBlocker {
+    fn holders(&self, b: &Battle, fi: usize, x: f64, y: f64) -> Vec<usize> {
+        let mut out = Vec::new();
+        for (k, r) in self.rects.iter().enumerate() {
+            if b.blocks_overlap(fi, x, y, r.formation, r.x, r.y, 4.0, true) {
+                out.push(k);
+            }
+        }
+        out
+    }
+
+    /// some friend's ground, grown by the mover, holds the point
+    pub fn blocked(&self, b: &Battle, fi: usize, x: f64, y: f64) -> bool {
+        !self.holders(b, fi, x, y).is_empty()
+    }
+
+    /// every holder has no order in hand
+    pub fn parked_at(&self, b: &Battle, fi: usize, x: f64, y: f64) -> bool {
+        let h = self.holders(b, fi, x, y);
+        !h.is_empty() && h.iter().all(|&k| self.rects[k].parked)
+    }
+
+    /// every holder is parked, or stands still with an order (slower than a
+    /// quarter of its walking pace — a crawling jam is not getting out of the way)
+    pub fn resting_at(&self, b: &Battle, fi: usize, x: f64, y: f64) -> bool {
+        let h = self.holders(b, fi, x, y);
+        !h.is_empty()
+            && h.iter().all(|&k| {
+                let g = &b.formations[self.rects[k].formation];
+                self.rects[k].parked
+                    || g.avx.hypot(g.avy) < (g.speed * cfg::WALK_ANCHOR * 0.25).max(3.0)
+            })
+    }
+}
+// __OVERLAP__
+impl Battle {
+    /// 03b_battle.js blocksOverlap — separating-axis test for the two blocks'
+    /// rectangles at the given poses (`pad` px of free ground around a;
+    /// `as_line` takes a as it stands opened-out of a passage, not as the
+    /// column it is in just now).
+    #[allow(clippy::too_many_arguments)] // the JS signature, mirrored
+    pub fn blocks_overlap(
+        &self,
+        fi_a: usize,
+        ax: f64,
+        ay: f64,
+        fi_b: usize,
+        bx: f64,
+        by: f64,
+        pad: f64,
+        as_line: bool,
+    ) -> bool {
+        let a = &self.formations[fi_a];
+        let b = &self.formations[fi_b];
+        let (ca, sa) = (a.facing.cos(), a.facing.sin());
+        let (cb, sb) = (b.facing.cos(), b.facing.sin());
+        let mut da = a.lattice_ranks as f64 * a.depth / 2.0 + pad;
+        let mut fa = a.files as f64 * a.spacing / 2.0 + pad; // a: half-depth, half-frontage
+        if as_line && a.column && a.files_line > 0 {
+            fa = a.files_line as f64 * a.spacing / 2.0 + pad;
+            da = ((a.slot_count.max(1) as f64) / a.files_line as f64).ceil() * a.depth / 2.0 + pad;
+        }
+        let db = b.lattice_ranks as f64 * b.depth / 2.0;
+        let fb = b.files as f64 * b.spacing / 2.0;
+        let dx = bx - ax;
+        let dy = by - ay;
+        // b's facing on a's two axes (along and across); a's on b's is the same pair
+        let c1 = cb * ca + sb * sa;
+        let s1 = -cb * sa + sb * ca;
+        if (dx * ca + dy * sa).abs() > da + db * c1.abs() + fb * s1.abs() {
+            return false;
+        }
+        if ((-dx) * sa + dy * ca).abs() > fa + db * s1.abs() + fb * c1.abs() {
+            return false;
+        }
+        if (dx * cb + dy * sb).abs() > db + da * c1.abs() + fa * s1.abs() {
+            return false;
+        }
+        if ((-dx) * sb + dy * cb).abs() > fb + da * s1.abs() + fa * c1.abs() {
+            return false;
+        }
+        true
+    }
+
+    /// 03b_battle.js unitBlocker — friendly blocks as obstacles for another
+    /// block's order point.  Routing friends and enemies are not obstacles.
+    pub fn unit_blocker(&self, fi: usize) -> Option<UnitBlocker> {
+        let f = &self.formations[fi];
+        let mut rects = Vec::new();
+        for (gi, g) in self.formations.iter().enumerate() {
+            if gi == fi
+                || g.army != f.army
+                || g.removed
+                || g.state == MoraleState::Routing
+                || g.members.is_empty()
+            {
+                continue;
+            }
+            let d = ((f.anchor_x - g.anchor_x).powi(2) + (f.anchor_y - g.anchor_y).powi(2)).sqrt();
+            if d > f.bound_radius + g.bound_radius + 320.0 {
+                continue;
+            }
+            rects.push(UnitRect {
+                formation: gi,
+                x: g.anchor_x,
+                y: g.anchor_y,
+                parked: g.dest.is_none() && g.attack_target.is_none(),
+            });
+        }
+        if rects.is_empty() {
+            None
+        } else {
+            Some(UnitBlocker { rects })
+        }
+    }
+}
+// __PURSUE__
+impl Battle {
+    /// 03_sim.js _setRoute — install the waypoints and their arc lengths.
+    pub fn set_route(&mut self, fi: usize, route: Option<Vec<(f64, f64)>>, x: f64, y: f64) {
+        let f = &mut self.formations[fi];
+        f.path = route.clone();
+        f.path_idx = 0;
+        let Some(route) = route else {
+            f._route = None;
+            return;
+        };
+        let mut r = f._route.take().unwrap_or_default();
+        r.clear();
+        r.push((x, y));
+        for wp in &route {
+            r.push(*wp);
+        }
+        let mut l = f._route_len.take().unwrap_or_default();
+        l.clear();
+        l.resize(r.len(), 0.0);
+        l[0] = 0.0;
+        for i in 1..r.len() {
+            let (ax, ay) = r[i - 1];
+            let (bx, by) = r[i];
+            l[i] = l[i - 1] + ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt();
+        }
+        f._route = Some(r);
+        f._route_len = Some(l);
+        f._route_s = 0.0;
+        f._route_off = 0.0;
+    }
+
+    /// 03_sim.js _pursue — nearest leg, one-way progress, the look-ahead point;
+    /// returns the distance still to travel along the route.
+    pub fn pursue(&mut self, fi: usize) -> f64 {
+        let (n, ax, ay) = {
+            let f = &self.formations[fi];
+            (
+                f._route.as_ref().map(|r| r.len()).unwrap_or(0),
+                f.anchor_x,
+                f.anchor_y,
+            )
+        };
+        let route = self.formations[fi]._route.clone().unwrap_or_default();
+        let lens = self.formations[fi]._route_len.clone().unwrap_or_default();
+        let mut best = self.formations[fi].path_idx;
+        let mut best_off = f64::INFINITY;
+        let mut best_s = self.formations[fi]._route_s;
+        let last = (n - 2).min(self.formations[fi].path_idx + 2);
+        for k in self.formations[fi].path_idx..=last {
+            let (a, bpt) = (route[k], route[k + 1]);
+            let dx = bpt.0 - a.0;
+            let dy = bpt.1 - a.1;
+            let l2 = dx * dx + dy * dy + 1.0;
+            let t = (((ax - a.0) * dx + (ay - a.1) * dy) / l2).clamp(0.0, 1.0);
+            let px = a.0 + dx * t;
+            let py = a.1 + dy * t;
+            let off = ((ax - px).powi(2) + (ay - py).powi(2)).sqrt();
+            if off < best_off {
+                best = k;
+                best_off = off;
+                best_s = lens[k] + l2.sqrt() * t;
+            }
+        }
+        // progress along the route is one-way
+        let (route_s_before, look_from) = {
+            let f = &self.formations[fi];
+            (f._route_s, f.path_idx)
+        };
+        {
+            let f = &mut self.formations[fi];
+            if best_s >= f._route_s {
+                f.path_idx = best;
+                f._route_s = best_s;
+            }
+            f._route_off = best_off;
+        }
+        let s_end = lens[n - 1];
+        let room = self.field.clearance_at(ax, ay) - cfg::TILE as f64 / 2.0;
+        let look = (room * cfg::LOOK_ROOM).clamp(
+            cfg::LOOK_MIN,
+            (bound_radius_of(self, fi) * cfg::LOOK_MAX_K).max(cfg::LOOK_MIN),
+        );
+        let s_cap = s_end.min(route_s_before + look);
+        let q = self.route_point(fi, s_cap, look_from);
+        let f = &mut self.formations[fi];
+        f._look = q;
+        (s_end - f._route_s).max(0.0)
+    }
+
+    /// 03_sim.js _routePoint — the point `s` px along the route from leg `from`
+    /// (clamped), with the zero-segment fallback.
+    pub fn route_point(&self, fi: usize, s: f64, from: usize) -> (f64, f64) {
+        let f = &self.formations[fi];
+        let r = f._route.as_ref().expect("route_point without a route");
+        let l = f._route_len.as_ref().expect("route_point without lengths");
+        let n = r.len();
+        let mut j = (from as i64).clamp(0, n as i64 - 2) as usize;
+        while j < n - 2 && s > l[j + 1] {
+            j += 1;
+        }
+        let a = r[j];
+        let b = r[j + 1];
+        let seg_raw = l[j + 1] - l[j];
+        let seg_l = if seg_raw == 0.0 { 1.0 } else { seg_raw };
+        let t = ((s - l[j]) / seg_l).clamp(0.0, 1.0);
+        (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+    }
+}
+// __ANCHOR__
+impl Battle {
+    /// 03_sim.js updateAnchor — the body walks where it looks, at a pace a man
+    /// can hold.  Movement slice: updatePassage (01f) is a no-op on the gate
+    /// course (probed: 0 changes on GAP-WIDE L1) and is stubbed; updateMorale
+    /// (03) is stubbed — no combat, so no morale flow; deathT is excluded from
+    /// the compared schema.  The attack branch (plan 03) is ported as dormant:
+    /// attack_target is None on every course.
+    pub fn update_anchor(&mut self, fi: usize, dt: f64) {
+        // ---- attackTarget hygiene — plan 03 (no enemies in the courses) ----
+        // attackTarget hygiene — plan 03 (no enemies in the courses: the drop
+        // + reacquire branch, nearest enemy within 600 px, never fires here)
+        let _ = self.formations[fi].attack_target;
+
+        // ---- where the body is going ----
+        let mut goal: Option<(f64, f64)> = None;
+        let attacking = false;
+        {
+            let f = &mut self.formations[fi];
+            f._at_foe = false;
+            if let Some(d) = f.dest {
+                let dist = ((f.anchor_x - d.0).powi(2) + (f.anchor_y - d.1).powi(2)).sqrt();
+                if dist <= 0.5 {
+                    f.dest = None;
+                    f.avx = 0.0;
+                    f.avy = 0.0;
+                } else {
+                    goal = Some(d);
+                }
+            }
+        }
+
+        // ---- a friend has right of way: walk to the holding point and stand
+        // (set and cleared by Battle.updateTraffic — plan 01e; None here) ----
+        let mut held = false;
+        let mut waiting = false;
+        let mut yielding = false;
+        {
+            let f = &self.formations[fi];
+            if let (Some(hb), Some(_)) = (f._holdback, goal) {
+                yielding = true;
+                let d = ((f.anchor_x - hb.0).powi(2) + (f.anchor_y - hb.1).powi(2)).sqrt();
+                if d > 6.0 {
+                    goal = Some(hb);
+                    held = true;
+                } else {
+                    goal = None;
+                    let f = &mut self.formations[fi];
+                    f.avx *= 0.5;
+                    f.avy *= 0.5; // stand
+                    waiting = true;
+                }
+            }
+        }
+
+        // ---- ground for the order point: a friendly block parked on it is not
+        // walked through; a friend merely passing through is waited out
+        // (looked at every fifth tick) ----
+        let wait_pt: Option<(f64, f64)>;
+        {
+            let f_id = self.formations[fi].id;
+            let has_goal = goal.is_some();
+            let due = (self.tick + f_id as u64).is_multiple_of(5);
+            let gwp_exists = self.formations[fi]._goal_wait_pt.is_some();
+            if has_goal && !held {
+                let avoid = if !gwp_exists || due {
+                    self.unit_blocker(fi)
+                } else {
+                    None
+                };
+                let p: Option<(f64, f64)> = None;
+                let mut cut = attacking;
+                if let Some(ub) = &avoid
+                    && let Some(g) = goal
+                {
+                    if ub.blocked(self, fi, g.0, g.1) {
+                        // nearestOpenTile with the blocked predicate — plan 01e
+                        // (multi-cohort); a single-cohort course never reaches it
+                        unimplemented!("nearestOpenTile with blockers — plan 01e");
+                    }
+                    let gwt = self.formations[fi]._goal_wait_t;
+                    cut = cut
+                        || ub.parked_at(self, fi, g.0, g.1)
+                        || (gwt > cfg::GOAL_WAIT_MAX && ub.resting_at(self, fi, g.0, g.1));
+                }
+                if let Some(pp) = p {
+                    if cut {
+                        self.formations[fi]._goal_wait_pt = None;
+                        goal = Some(pp);
+                        if !attacking {
+                            self.formations[fi].dest = Some(pp);
+                        }
+                    } else {
+                        self.formations[fi]._goal_wait_pt = Some(pp);
+                    }
+                } else {
+                    self.formations[fi]._goal_wait_pt = None;
+                }
+            } else {
+                self.formations[fi]._goal_wait_pt = None;
+            }
+            wait_pt = self.formations[fi]._goal_wait_pt;
+            let _ = f_id;
+        }
+        {
+            let f = &mut self.formations[fi];
+            f._goal_wait_t = if wait_pt.is_some() {
+                f._goal_wait_t + dt
+            } else {
+                0.0
+            };
+        }
+        if let Some(wp) = wait_pt {
+            let (ax2, ay2, avx2, avy2) = {
+                let f = &self.formations[fi];
+                (f.anchor_x, f.anchor_y, f.avx, f.avy)
+            };
+            if ((ax2 - wp.0).powi(2) + (ay2 - wp.1).powi(2)).sqrt() > 6.0 {
+                goal = Some(wp);
+                held = true;
+            } else {
+                goal = None;
+                let f = &mut self.formations[fi];
+                f.avx *= 0.5;
+                f.avy *= 0.5; // stand
+                waiting = true;
+                let _ = (ax2, ay2, avx2, avy2);
+            }
+        }
+        {
+            let f = &mut self.formations[fi];
+            f._yield_wait = if yielding { f._yield_wait + dt } else { 0.0 };
+        }
+        // __ANCHOR_PLAN__
+        // ---- route planning: a fresh order plans at once; the route is
+        // reviewed every REPLAN_TICKS, each block in its own tick, and
+        // whenever the body has been shoved off it ----
+        {
+            let has_goal = goal.is_some();
+            let (no_dest, no_target) = {
+                let f = &self.formations[fi];
+                (f.dest.is_none(), f.attack_target.is_none())
+            };
+            if has_goal {
+                let goal_now = goal.unwrap();
+                let key = format!(
+                    "m{},{}",
+                    (goal_now.0 / 8.0) as i64,
+                    (goal_now.1 / 8.0) as i64
+                );
+                let fresh = {
+                    let f = &self.formations[fi];
+                    f._path_key.as_deref() != Some(key.as_str())
+                };
+                if fresh {
+                    {
+                        let f = &mut self.formations[fi];
+                        f._path_key = Some(key.clone());
+                        f._path_time = self.time;
+                        if f.path.is_none() {
+                            f._plan_pending = true; // no route in hand for this order yet
+                        }
+                    }
+                    // a short hop slides sideways/backwards keeping its facing;
+                    // only a real march turns
+                    let jump = {
+                        let f = &self.formations[fi];
+                        f._prev_goal.is_none()
+                            || f._prev_goal
+                                .map(|pg| {
+                                    ((goal_now.0 - pg.0).powi(2) + (goal_now.1 - pg.1).powi(2))
+                                        .sqrt()
+                                        > (30.0f64).max(f.bound_radius * 0.5)
+                                })
+                                .unwrap_or(true)
+                    };
+                    if jump || !self.formations[fi].moving {
+                        let (ax, ay) = {
+                            let f = &self.formations[fi];
+                            (f.anchor_x, f.anchor_y)
+                        };
+                        let d_goal = ((ax - goal_now.0).powi(2) + (ay - goal_now.1).powi(2)).sqrt();
+                        let range =
+                            cfg::SIDE_MIN.max(self.formations[fi].bound_radius * cfg::SIDE_RANGE);
+                        let f = &mut self.formations[fi];
+                        f.keep_facing = d_goal <= range;
+                    }
+                }
+                let f = &mut self.formations[fi];
+                f._prev_goal = Some(goal_now);
+                let _ = f;
+                // reviewed every 1.5 s, each block in its own tick; sooner when
+                // shoved off the route
+                let review = self.tick % cfg::REPLAN_TICKS as u64
+                    == (f_id_of(self, fi) * 11) % cfg::REPLAN_TICKS as u64;
+                let stray = {
+                    let f = &self.formations[fi];
+                    f.path.is_some()
+                        && f._route.is_some()
+                        && f._route_off > (40.0f64).max(f.bound_radius * 0.8)
+                };
+                let fresh_now = fresh;
+                if fresh_now || self.formations[fi]._replan || review || stray {
+                    let outcome = self.plan_route(fi, goal_now.0, goal_now.1);
+                    match outcome {
+                        PlanOutcome::Deferred => {
+                            self.formations[fi]._replan = true; // out of search time; plan next tick
+                        }
+                        outcome => {
+                            {
+                                let f = &mut self.formations[fi];
+                                f._replan = false;
+                                f._plan_pending = false;
+                            }
+                            // an existing route is kept unless the fresh one is
+                            // clearly better (REPLAN_GAIN) — GAP-WIDE's path is
+                            // None on first plan, so take is true there
+                            let mut take = true;
+                            if !fresh_now && !stray && !attacking {
+                                let (has_route, has_r) = {
+                                    let f = &self.formations[fi];
+                                    (f.path.is_some(), f._route.is_some())
+                                };
+                                if has_route && has_r {
+                                    let old = crate::routes::route_cost(self, fi);
+                                    let fresh_cost = self
+                                        .last_plan
+                                        .as_ref()
+                                        .map(|p| p.cost)
+                                        .unwrap_or(f64::INFINITY);
+                                    take = old < 0.0 || fresh_cost < old * (1.0 - cfg::REPLAN_GAIN);
+                                }
+                            }
+                            if take {
+                                let (ax, ay) = {
+                                    let f = &self.formations[fi];
+                                    (f.anchor_x, f.anchor_y)
+                                };
+                                let route = match outcome {
+                                    PlanOutcome::Route(r) => Some(r),
+                                    PlanOutcome::Straight => None,
+                                    PlanOutcome::Deferred => unreachable!(),
+                                };
+                                self.set_route(fi, route, ax, ay);
+                            }
+                        }
+                    }
+                }
+            } else if no_dest && no_target {
+                // no order in hand at all
+                let f = &mut self.formations[fi];
+                f._path_key = None;
+                f._prev_goal = None;
+                f.path = None;
+                f._replan = false;
+            }
+        }
+        // __ANCHOR_TRAVEL__
+        // ---- travel target: a point a little ahead on the route, or the goal
+        // itself when the way is straight ----
+        let mut tx = goal.map(|g| g.0).unwrap_or_else(|| {
+            let f = &self.formations[fi];
+            f.anchor_x
+        });
+        let mut ty = goal.map(|g| g.1).unwrap_or_else(|| {
+            let f = &self.formations[fi];
+            f.anchor_y
+        });
+        let mut d_rem = match goal {
+            Some(g) => {
+                let f = &self.formations[fi];
+                ((f.anchor_x - g.0).powi(2) + (f.anchor_y - g.1).powi(2)).sqrt()
+            }
+            None => 0.0,
+        };
+        if goal.is_some() && !held {
+            let has_route = {
+                let f = &self.formations[fi];
+                f.path.is_some() && f._route.is_some()
+            };
+            if has_route {
+                d_rem = self.pursue(fi);
+                let look = self.formations[fi]._look;
+                tx = look.0;
+                ty = look.1;
+            }
+        }
+        // __ANCHOR_MOVE__
+        // ---- the body votes: men lagging behind, or blocked by a wall of
+        // bodies, slow the anchor ----
+        let mut body_mul = 1.0f64;
+        {
+            let f = &mut self.formations[fi];
+            let sp = f.spacing;
+            let lane_tol = f.lane_half;
+            let mut far = 0usize;
+            let mut blocked = 0usize;
+            let mut foe = 0usize;
+            for &mi in &f.members {
+                let mm = &self.members[mi];
+                let miss = if lane_tol > 0.0 { mm.dev_fore } else { mm.dev };
+                if miss > sp * 3.0 {
+                    far += 1;
+                }
+                if mm.push_t > 0.0 {
+                    blocked += 1;
+                }
+                if mm.pressure_t > 0.0 {
+                    foe += 1; // in contact with an enemy: a fight, not a jam
+                }
+            }
+            let n_m = f.members.len();
+            let far_frac = if n_m > 0 {
+                far as f64 / n_m as f64
+            } else {
+                0.0
+            };
+            let block_frac = if n_m > 0 {
+                blocked as f64 / n_m as f64
+            } else {
+                0.0
+            };
+            f.far_frac = far_frac;
+            f.block_frac = block_frac;
+            if far_frac > 0.08 {
+                body_mul = (1.0 - (far_frac - 0.08) / 0.17).clamp(0.0, 1.0);
+                f.body_drag = true;
+            }
+            // a block closed into a column is pressing the walls by design:
+            // pressing is not jamming, and the body walks on
+            if f.column && block_frac > 0.6 {
+                let b2 = (1.0 - (block_frac - 0.6) / 0.3).clamp(0.0, 1.0);
+                if b2 < body_mul {
+                    body_mul = b2;
+                }
+                body_mul = body_mul.max(0.3);
+            }
+            // never wait forever on stragglers that cannot come: creep on after a while
+            if far_frac > 0.25 && block_frac <= 0.3 {
+                f.hold_t += dt;
+                if f.hold_t > cfg::HOLD_MAX {
+                    body_mul = body_mul.max(0.5);
+                }
+            } else {
+                f.hold_t = 0.0;
+            }
+            // never freeze for good: a body standing on one spot a while with
+            // somewhere to go walks on — not while it is fighting
+            let foe_free = foe == 0;
+            f.creeping = false;
+            f.creep_mul = 0.0;
+            if goal.is_some()
+                && foe_free
+                && (!attacking || !f._at_foe)
+                && f.stall_t > cfg::STALL_CREEP
+            {
+                let k = ((f.stall_t - cfg::STALL_CREEP) / (cfg::STALL_FREE - cfg::STALL_CREEP))
+                    .clamp(0.0, 1.0);
+                body_mul = body_mul.max(0.4 + 0.6 * k);
+                f.creep_mul = 0.4 + 0.6 * k;
+                f.creeping = true;
+            }
+        }
+        // __ANCHOR_MOVE2__
+        // ---- move the body ----
+        let terr = {
+            let f = &self.formations[fi];
+            self.field.terrain_speed_at(f.anchor_x, f.anchor_y)
+        };
+        let v_walk = {
+            let f = &self.formations[fi];
+            f.speed * cfg::WALK_ANCHOR * terr
+        };
+        let mut tvx = 0.0;
+        let mut tvy = 0.0;
+        {
+            let f = &mut self.formations[fi];
+            f.wheeling = false;
+        }
+        if goal.is_some() {
+            let keep = self.formations[fi].keep_facing;
+            if keep {
+                // translate toward the target without turning; ease into the stop
+                let (ax, ay) = {
+                    let f = &self.formations[fi];
+                    (f.anchor_x, f.anchor_y)
+                };
+                let dx = tx - ax;
+                let dy = ty - ay;
+                let d = (dx * dx + dy * dy).sqrt().max(1.0);
+                let (side_anchor, anchor_decel) = (cfg::SIDE_ANCHOR, cfg::ANCHOR_DECEL);
+                let (f_speed, pending) = {
+                    let f = &self.formations[fi];
+                    (f.speed, f._plan_pending)
+                };
+                let v_full = f_speed * side_anchor * terr * body_mul;
+                let v_stop =
+                    (2.0 * (f_speed * side_anchor / anchor_decel) * (d_rem - 0.3).max(0.0)).sqrt();
+                let v = if pending {
+                    0.0
+                } else {
+                    v_full.min(v_stop).min(d / dt)
+                };
+                tvx = (dx / d) * v;
+                tvy = (dy / d) * v;
+            } else {
+                // __MARCH__
+                // march: face the way of travel at the block's wheel rate, step
+                // off once aligned; in a fight the facing is frozen
+                let (ax, ay) = {
+                    let f = &self.formations[fi];
+                    (f.anchor_x, f.anchor_y)
+                };
+                let d_t = ((tx - ax).powi(2) + (ty - ay).powi(2)).sqrt().max(1.0);
+                let ux = (tx - ax) / d_t;
+                let uy = (ty - ay) / d_t;
+                let want_face = uy.atan2(ux);
+                {
+                    let f = &mut self.formations[fi];
+                    let diff = crate::battle::norm_a(want_face - f.facing);
+                    let turn_max = f.turn_rate * terr * dt;
+                    let wrestling = (f.in_contact_t > 0.0 || f._at_foe) && diff.abs() < 0.9;
+                    if !wrestling {
+                        f.facing =
+                            crate::battle::norm_a(f.facing + diff.clamp(-turn_max, turn_max));
+                    }
+                }
+                let (
+                    align,
+                    turn_rate,
+                    bound_radius,
+                    lane_half,
+                    lane_w,
+                    has_leader,
+                    lead_v,
+                    lead_gap,
+                    creeping,
+                    creep_mul,
+                    has_path,
+                    plan_pending,
+                ) = {
+                    let f = &self.formations[fi];
+                    (
+                        crate::battle::norm_a(want_face - f.facing).abs(),
+                        f.turn_rate,
+                        f.bound_radius,
+                        f.lane_half,
+                        f._lane_w,
+                        f._leader.is_some(),
+                        f._lead_v,
+                        f._lead_gap,
+                        f.creeping,
+                        f.creep_mul,
+                        f.path.is_some(),
+                        f._plan_pending,
+                    )
+                };
+                {
+                    let f = &mut self.formations[fi];
+                    f.wheeling = align > 0.3;
+                }
+                let v_full = v_walk * body_mul;
+                let v_stop = (2.0 * (v_walk / cfg::ANCHOR_DECEL) * (d_rem - 0.3).max(0.0)).sqrt();
+                let mut v = if align > cfg::TURN_INPLACE {
+                    0.0
+                } else {
+                    v_full * align.cos().clamp(0.35, 1.0)
+                };
+                v = v.min(v_stop);
+                // a new order whose route is not searched yet: stand, never step
+                // off blind — it is planned next tick
+                if plan_pending {
+                    v = 0.0;
+                }
+                // ranks parting for a friend, or closing after one: the body
+                // takes a slow pace while the lane widens (plan 01e: 0 until then)
+                if lane_half > 0.0 && lane_w > 0.5 && lane_w < lane_half - 0.5 {
+                    v = v.min(v_walk * cfg::LANE_PACE);
+                }
+                // a friend ahead in the same stream sets the pace (plan 01e)
+                if has_leader {
+                    let follow = (lead_v + cfg::FOLLOW_GAIN * lead_gap).max(0.0);
+                    v = v.min(if creeping {
+                        follow.max(v_full * creep_mul)
+                    } else {
+                        follow
+                    });
+                }
+                // a corner is taken on the circle the look-ahead lays through the
+                // body, never faster than the body can wheel round it
+                if has_path && d_rem > bound_radius {
+                    let curve = 2.0 * align.sin() / d_t.max(8.0);
+                    if curve > 1e-4 {
+                        v = v.min(turn_rate * terr / curve);
+                    }
+                }
+                // the body walks where it looks — on the last stretch it settles
+                // onto the exact order point even a few degrees off facing
+                let (mut dirx, mut diry) = {
+                    let f = &self.formations[fi];
+                    (f.facing.cos(), f.facing.sin())
+                };
+                if align < 1.2 && d_rem < 2.0 * bound_radius + 1.0 {
+                    let k = (1.0 - d_rem / (2.0 * bound_radius + 1.0)).clamp(0.0, 1.0);
+                    dirx += (ux - dirx) * k;
+                    diry += (uy - diry) * k;
+                    let dl = (dirx * dirx + diry * diry).sqrt().max(1.0);
+                    dirx /= dl;
+                    diry /= dl;
+                }
+                tvx = dirx * v;
+                tvy = diry * v;
+            }
+        }
+        // __ACCEL__
+        // acceleration-limited anchor: no teleport starts, no glide stops
+        {
+            let f = &mut self.formations[fi];
+            let dvx = tvx - f.avx;
+            let dvy = tvy - f.avy;
+            let dv_t = (dvx * dvx + dvy * dvy).sqrt();
+            let v_walk = f.speed * cfg::WALK_ANCHOR;
+            let cap = (if tvx * tvx + tvy * tvy > f.avx * f.avx + f.avy * f.avy {
+                v_walk / cfg::ANCHOR_ACCEL
+            } else {
+                v_walk / cfg::ANCHOR_DECEL
+            }) * dt;
+            if dv_t <= cap || dv_t == 0.0 {
+                f.avx = tvx;
+                f.avy = tvy;
+            } else {
+                let k = cap / dv_t;
+                f.avx += dvx * k;
+                f.avy += dvy * k;
+            }
+            f.anchor_x += f.avx * dt;
+            f.anchor_y += f.avy * dt;
+        }
+        // arrival: land exactly on the order point (never a holding point: that
+        // is a wait, not an order)
+        if let Some(g) = goal
+            && !attacking
+            && !held
+        {
+            let (ax, ay, avx, avy) = {
+                let f = &self.formations[fi];
+                (f.anchor_x, f.anchor_y, f.avx, f.avy)
+            };
+            let d_now = ((ax - g.0).powi(2) + (ay - g.1).powi(2)).sqrt();
+            let step = (avx * avx + avy * avy).sqrt() * dt;
+            if d_now <= 0.6f64.max(step + 0.05) {
+                // the ranks must have ground: if the lattice as it stands
+                // overhangs water or rock, sidle to the nearest spot where
+                // all of it fits
+                let fa = self.formations[fi]
+                    .dest_facing
+                    .unwrap_or(self.formations[fi].facing);
+                let fit = if self.lattice_fits_at(fi, g.0, g.1, fa) {
+                    None
+                } else {
+                    self.fit_lattice(fi, g.0, g.1, fa)
+                };
+                let overhang = match fit {
+                    Some((fx, fy)) => ((fx - g.0).powi(2) + (fy - g.1).powi(2)).sqrt() > 0.6,
+                    None => false,
+                };
+                if overhang {
+                    let f = &mut self.formations[fi];
+                    f.dest = Some(fit.unwrap());
+                    f.path = None;
+                    f._path_key = None;
+                    f._prev_goal = None;
+                } else {
+                    let f = &mut self.formations[fi];
+                    f.anchor_x = g.0;
+                    f.anchor_y = g.1;
+                    f.avx = 0.0;
+                    f.avy = 0.0;
+                    f.dest = None;
+                }
+            }
+        }
+        // ---- dressing onto the drawn facing (orderPlace flow; the gate courses
+        // use no destFacing orders, so this stays dormant here) ----
+        // ---- moving flag ----
+        // ---- stall clock: how long the body has stayed within half its radius
+        // of one spot while it had somewhere to go (a wheel into position is not
+        // a stall; a queue behind a block traffic holds up is not a stall) ----
+        {
+            let f = &mut self.formations[fi];
+            let av_mag = f.avx.hypot(f.avy);
+            if goal.is_none() && !waiting && f.dest_facing.is_some() {
+                let settled = f.members.is_empty() || f.mean_dev < f.spacing * 0.5;
+                f._settle_t += dt;
+                if settled || f._settle_t > 3.0 {
+                    let diff = crate::battle::norm_a(f.dest_facing.unwrap() - f.facing);
+                    let turn_max = f.turn_rate * dt;
+                    f.facing = crate::battle::norm_a(f.facing + diff.clamp(-turn_max, turn_max));
+                    f.wheeling = diff.abs() > 0.02;
+                    if diff.abs() < 0.01 {
+                        f.facing = crate::battle::norm_a(f.dest_facing.unwrap());
+                        f.dest_facing = None;
+                        f.dest_facing_hold = false;
+                        f.wheeling = false;
+                    }
+                }
+            } else {
+                f._settle_t = 0.0;
+            }
+            f.moving = goal.is_some() || av_mag > 0.5 || f.wheeling;
+            if goal.is_some() && !f.wheeling && !f._queue_wait {
+                let moved_far = match (f._stall_x, f._stall_y) {
+                    (Some(sx), Some(sy)) => {
+                        ((f.anchor_x - sx).powi(2) + (f.anchor_y - sy).powi(2)).sqrt()
+                            > (24.0f64).max(f.bound_radius * 0.5)
+                    }
+                    _ => true,
+                };
+                if moved_far {
+                    f._stall_x = Some(f.anchor_x);
+                    f._stall_y = Some(f.anchor_y);
+                    f.stall_t = 0.0;
+                } else {
+                    f.stall_t += dt;
+                }
+            } else {
+                f._stall_x = None;
+                f._stall_y = None;
+                f.stall_t = 0.0;
+            }
+        }
+        // ---- compacting gaps after casualties: gated on deathT > 1.2 s —
+        // deathT advances in updateMorale (plan 03), so this never fires in the
+        // movement slice; compactRanks ports with the casualty slice ----
+        // ---- dressing ranks after a march: gated on _dressT > DRESS_WAIT
+        // (2.5 s of standing) — the GAP-WIDE trace window (50 s, arrival ~49 s)
+        // ends before the 2.5 s settle completes; dressRanks ports in 01f ----
+        // ---- enemyGap — plan 03 (nearestEnemyFormation is None in courses) ----
+        // ---- updatePassage — plan 01f (probed: a no-op on GAP-WIDE L1) ----
+        // ---- glide advance + the per-tick slot recomputation ----
+        {
+            let f = &mut self.formations[fi];
+            if f._m_t < 1.0 {
+                f._m_t = (f._m_t + dt / f._m_dur).min(1.0);
+            }
+        }
+        self.compute_slots(fi);
+    }
+}
+
+fn f_id_of(b: &Battle, fi: usize) -> u64 {
+    b.formations[fi].id as u64
+}
+
+fn bound_radius_of(b: &Battle, fi: usize) -> f64 {
+    b.formations[fi].bound_radius
+}

@@ -316,6 +316,7 @@ function dumpState(b) {
       death_t: f.deathT, charging_count: f.chargingCount, anticipate_t: f.anticipateT,
       rally_near: f.rallyNear, moving: f.moving, wheeling: f.wheeling, body_drag: f.bodyDrag,
       hold_t: f.holdT, stall_t: f.stallT, creeping: f.creeping, far_frac: f.farFrac,
+      _stall_x: N(f._stallX), _stall_y: N(f._stallY),
       block_frac: f.blockFrac, mean_dev: f.meanDev, compact_t2: f.compactT2,
       _settle_t: f._settleT, dress_t2: f.dressT2, _dress_t: f._dressT,
       _dress_done: f._dressDone, dirty: f.dirty, removed: f.removed, stats_t: f.statsT,
@@ -323,6 +324,11 @@ function dumpState(b) {
       _order_t: N(f._orderT), _goal_wait_t: f._goalWaitT, _plan_pending: f._planPending,
       _replan: f._replan, _route_s: f._routeS, _route_off: f._routeOff,
       _queue_wait: f._queueWait, _yield_wait: f._yieldWait, _lane_ready: f._laneReady,
+      _path_key: N(f._pathKey),
+      _prev_goal: f._prevGoal ? [f._prevGoal.x, f._prevGoal.y] : null,
+      _look: [f._look.x, f._look.y],
+      _route: f._route ? f._route.map((p) => [p.x, p.y]) : null,
+      _route_len: f._routeLen ? [...f._routeLen] : null,
     })),
     members: b.members.map((m) => ({
       id: m.id, type: m.type, x: m.x, y: m.y, vx: m.vx, vy: m.vy, hp: m.hp,
@@ -353,11 +359,14 @@ function runReplay(id, level, k) {
   for (let i = 0; i < k; i++) b.update(dt);
   const before = dumpState(b);
   const F = U.Formation.prototype, B = U.Battle.prototype;
-  F.updateAnchor = () => {};       // plan 01c
-  F.updateMorale = () => {};       // plan 03 (advances deathT + morale flow)
-  B.updateTraffic = () => {};      // plan 01e
-  B.tryStartCharge = () => {};     // plan 03
-  B.updateTrample = () => {};      // plan 03
+  // live: updateAnchor + routes + updateCohesion (01c); neutralized: traffic
+  // (01e), updateMorale (03 — advances deathT, compared field) and charges.
+  // astar/buildPath THROW — GAP-WIDE never calls them (probed); if one ever
+  // would, the capture fails loudly instead of diverging.
+  F.updateMorale = () => {};      // plan 03 (advances deathT + morale flow)
+  B.updateTraffic = () => {};     // plan 01e
+  B.tryStartCharge = () => {};    // plan 03
+  B.updateTrample = () => {};     // plan 03
   B.astar = () => { throw new Error("astar fired during replay capture"); };
   B.buildPath = () => { throw new Error("buildPath fired during replay capture"); };
   b.update(dt);
