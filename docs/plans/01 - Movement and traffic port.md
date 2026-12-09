@@ -25,3 +25,13 @@ through wheels, stalls, friends and narrow ground.
 that is plan 05's work, not a regression to hide).
 
 **Out of scope:** combat (plan 03); Godot-side polish (plan 02).
+
+## Slice 01d — the route search (DONE 2026-12-09, with documented pins)
+- astar + string-pull + buildPath ported; 127/127 live astar calls byte-exact;
+  BOULDERS L1 K∈{0,100,300,500} + CHANNEL L1 K0 replays byte-exact.
+- v8_hypot ported (Node's scaled form; 404-case parity fixture).
+- Boundary probes recorded (boundary table in techContext).  GAP-WIDE never calls astar.
+- Pinned out pending the v8-trig port (D9): BOULDERS L2 K0/K100, CHANNEL L2 K0 —
+  1-ulp atan2 divergences (glibc vs llvm-libc, ~19% of inputs).
+- Two route-port bugs fixed: JS `|| 1` zero-guard; _pursue look reads post-update state.
+

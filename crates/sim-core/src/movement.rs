@@ -222,7 +222,7 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
                 field.clearance_at(m.x + e * scale, m.y) - field.clearance_at(m.x - e * scale, m.y);
             let gy =
                 field.clearance_at(m.x, m.y + e * scale) - field.clearance_at(m.x, m.y - e * scale);
-            let gl = (gx * gx + gy * gy).sqrt(); // Math.hypot — parity note
+            let gl = crate::math::v8_hypot(gx, gy); // JS Math.hypot — llvm-libc algorithm
             if gl > 0.5 {
                 exg = gx / gl;
                 eyg = gy / gl;
@@ -283,9 +283,9 @@ pub fn integrate(
         |x: f64, y: f64| field.clearance_at(x, y) >= cfg::MEMBER_R * 0.8 && field.passable(x, y);
     let bx = !free(nx, m.y) || !free(nx, ny); // no step in x
     let by = !free(m.x, ny) || !free(nx, ny); // no step in y
-    let spd = (m.vx * m.vx + m.vy * m.vy).sqrt(); // Math.hypot — parity note
+    let spd = crate::math::v8_hypot(m.vx, m.vy); // JS Math.hypot
     // the slide looks for free ground nearest the direction he WANTS to go
-    let dl = (m.dvx * m.dvx + m.dvy * m.dvy).sqrt();
+    let dl = crate::math::v8_hypot(m.dvx, m.dvy); // JS Math.hypot(m.dvx || 0, m.dvy || 0)
     let want = if dl > 1.0 {
         m.dvy.atan2(m.dvx)
     } else {
@@ -381,7 +381,7 @@ pub fn integrate(
 pub fn stamina_step(m: &mut Member, routing: bool, dt: f64) {
     if !m.charging {
         if m.moved {
-            let hurry = ((m.vx * m.vx + m.vy * m.vy).sqrt() - m.speed * cfg::WALK_ANCHOR).max(0.0);
+            let hurry = (crate::math::v8_hypot(m.vx, m.vy) - m.speed * cfg::WALK_ANCHOR).max(0.0);
             let rate = if routing {
                 0.05
             } else {

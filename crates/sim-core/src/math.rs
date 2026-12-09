@@ -84,6 +84,26 @@ impl Mul<f64> for F64x2 {
     }
 }
 
+/// V8's `Math.hypot` — the simple scaled form (verified bit-exact against the
+/// live Node on engine-range inputs; tests/hypot_parity.rs is the oracle).
+/// Scaling branches for huge/tiny magnitudes are not implemented: the engine's
+/// hypot inputs are velocity/gradient components, never outside ~[1e-20, 1e3].
+pub fn v8_hypot(x: f64, y: f64) -> f64 {
+    // Node's Math.hypot is the simple scaled form (verified bit-exact on 404
+    // engine-range cases against the live V8: see tests/hypot_parity.rs):
+    //   a = |x|, b = |y| with a >= b;  a * sqrt(1 + (b/a)^2)
+    let mut a = x.abs();
+    let mut b = y.abs();
+    if a < b {
+        std::mem::swap(&mut a, &mut b);
+    }
+    if a == 0.0 {
+        return 0.0;
+    }
+    let t = b / a;
+    a * (1.0 + t * t).sqrt()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
