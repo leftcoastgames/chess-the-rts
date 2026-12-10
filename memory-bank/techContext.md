@@ -228,3 +228,26 @@
   GAP-WIDE L2 (fold@3, glide, squeeze, open-out), BOULDERS L1/L2 (551/470), CHANNEL L1/L2
   (22-23/3), and GAP-NARROW L1/L2 joined the trace suite at full 1500 ticks.  The watch
   reports (arriveT/cohMin/stuckMax/devMaxSp/walked) now compare on ALL courses.
+
+### 01g lessons (traffic + dress)
+- **The dev hash gap**: trace FNV hashes cover member (x,y,vx,vy) — not dev — and
+  snapshots only land on multiples of 90. A pre-dress divergence in `dev`
+  (ticks 91–103 on OPEN-RANKS) was invisible until the dress at tick 104
+  exposed it as an assignment difference. Lesson: a *conditional* subsystem
+  (dress fires when jammed men exist) turns a small pre-divergence into a
+  huge one; the replay comparator sees it directly.
+- **01g open divergence (OPEN-RANKS L1 tick 104)**: at the dress moment the JS
+  jam member reads `stuckT 2.1`, ours 0.99 — its stuck clock accumulates from
+  ~tick 80 where ours starts later. The instruments are ready: K104 replay
+  fixture committed (`OPEN-RANKS-L1-K104.json`), JS probes
+  (DEVLOG_TICK + dress_needed/dress-gain hooks, FACELOG, COH_DEBUG,
+  PAIR_DEBUG=pass), Rust DRESS_DEBUG/LANE_DEBUG probes (removed from the
+  committed tree — re-add on demand). Suspects: our stall-checkpoint reset
+  (`moved_far` branch) vs JS `if (this._stallX === undefined || dist > max(24,
+  boundRadius*0.5))`, or the hT/hFlip hold state at the lane edge.
+- **clippy vs the port**: module-level `#![allow(...)]` headers (traffic,
+  dress) — the JS idioms are the spec; style lints do not apply to a
+  transliteration (CONVENTIONS parity law).
+- **Debug scripts via heredoc**: the regex-patch-in-heredoc pattern silently
+  no-ops when the anchor string drifts (twice this slice). Editor tool + a
+  loud grep count after, always.
