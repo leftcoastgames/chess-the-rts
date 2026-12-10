@@ -132,6 +132,13 @@ the explicit muster-order iteration law (§6.6) are load-bearing under this
 model: walk order comes from the stored entity lists, never raw query
 iteration, wherever order is certified.
 
+**Amendment (02a-1c planning):** the ruling's WHY — the cohort is the smallest
+unit the *player* interfaces with (~80 men): selection, orders, AI and morale
+operate at formation level; the men are simulation-internal entities.  The
+formation entity is therefore a command-level entity, not just architectural
+purity — and it is what makes cohort-level mechanics (D15.2) mechanically
+possible later: cohort resolution needs a cohort-level entity to hang it on.
+
 ## D14 — 2026-12-09 — the parity constitution
 1. **Byte-identical is dropped as a requirement.** Plan 01 achieved
    byte-exactness as its verification *method* — 18 traces, 27 replay
@@ -151,3 +158,19 @@ During the 02a migration the byte fixtures remain the preferred *diagnostic*
 (a refactor should change nothing); a red fixture is information, not failure
 — diagnose, then either fix the regression or record a deliberate idiomatic
 divergence and re-baseline/retire the fixture.
+
+## D15 — individualized units are the contract; cohort-graduation is the first perf lever
+1. **Individual units are committed** — per-man recordkeeping (kills, vet,
+   hp) and future mechanics (individual XP) stay per-man.  The
+   entity-per-man model (D10.1) is not a perf decision and is not on the
+   table.
+2. **When more perf is needed, the FIRST lever is graduating individual
+   mechanics to cohort-level resolution** — chosen per-mechanic, by
+   measurement, behind a recorded decision.  The known candidate: contacts'
+   pair physics (the term that scales with density × count).
+3. **No pre-optimization that breaks the currently-assumed contracts.**  The
+   movement engine's per-man fidelity, as certified by the plan-01 fixtures,
+   stays exactly as assumed until a measured need says otherwise.
+Lever hierarchy when the 30k dream needs it: cohort-graduation (2) →
+contract-preserving caching (e.g. the position mirror — changes no semantics,
+so legal under (3), but second) → parallelism (02a-3) → never unsafe.

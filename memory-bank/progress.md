@@ -163,3 +163,14 @@
   same-seed-same-battle proof.  MoraleState re-exports from battle.
 - Interim state: Battle is still plain structs; bevy_ecs is an (unused-for-
   now) dependency — 02a-1's component cut wires it in next.
+
+## Plan 02a-1c — formations as entities (2026-12-09)
+Every cohort is its own bevy Entity (D10.1 complete): `formations: Vec<Entity>`
++ `form`/`form_mut` accessors + the `form2_q` optional-component pair query for
+mixed sites; muster spawns the cohort; the loader spawns; the serializer reads
+through accessors (h2 shape frozen).  The three borrow patterns (accessor /
+fetch-late two-phase / pair-per-iteration) carried ~400 formation sites across.
+All fixtures byte-green through the change (traces 226 s, replays, statics,
+astar, bars); bench perf-neutral (~10.7–11.2 ms at L3 — recorded, with the
+single-sample-fluke lesson); GATE GREEN.  D15 (individual-units contract,
+cohort-graduation as the first perf lever) locked in the decision log.

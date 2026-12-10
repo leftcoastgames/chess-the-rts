@@ -349,3 +349,31 @@ as long as its neutralizations stay maintainable.
   shift later pairs' distance filters (the JS reads live objects). Note
   `QueryState::get_many_mut` needs `update_archetypes` — build the state
   AFTER the muster, not on the empty world.
+
+### 02a-1c lessons (formations → entities, 2026-12-09)
+
+- **The mixed-site tool**: `form2_q: QueryState<(Option<&mut Formation>,
+  Option<&mut Member>)>` — one optional-component query matches BOTH
+  archetypes; `get_many_mut([fe, me])` yields `[(Some(f), None), (None,
+  Some(m))]` with bevy validating disjointness.  Also serves formation+formation
+  pairs (`[fe1, fe2]`).  Built post-muster like `pair_q` (get_many_mut needs an
+  up-to-date match; §6.5 makes it permanent).
+- **The disjoint-field escape hatch is GONE once both storages live in
+  `world`** — `world.get::<Formation>` + `world.get_mut::<Member>` conflict.
+  The three legal patterns: (1) accessor methods for simple scopes; (2)
+  **fetch-late / two-phase** — read members into locals first, then fetch the
+  formation (no data dependency ⇒ identical semantics; used for the vote,
+  the glide init, recompute_stats' morale block); (3) **pair-per-iteration**
+  for true interleaving (move_member's per-member formation read).
+- **The sed ate the `&` off `.members` iterations** (`&self.formations[fi].members`
+  → `self.form(fi).members` lost its iterator borrow) — every members iteration
+  in the codebase needed `.iter()` restored.  bulk-rule consequence, again.
+- `drop(f)` on a `&mut` fires clippy's `drop_non_drop` — NLL ends the borrow at
+  its last use anyway; just let it fall out of scope.
+- **D13 after 02a-1c**: L3 ~10.7–11.2 ms/tick — **perf-neutral** (the movement
+  pair fetches + the vote's member-list clones offset the alias-analysis wins
+  from the local-copy restructures).  First reading said 7.7 — a single-sample
+  fluke; re-run before believing a number.  The remaining ~6.5 ms gap to the
+  4.1 plain-struct baseline stays attributed: probe 2.2 + pair fetch 1.45 +
+  physics (was always there).  Per D15 the next lever when needed is
+  cohort-graduation of chosen mechanics, not micro-optimizing the dispatch.

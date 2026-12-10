@@ -7,7 +7,7 @@
 
 #![allow(clippy::needless_range_loop)]
 
-use crate::battle::{Battle, Member, Slot};
+use crate::battle::{Battle, Slot};
 use crate::v8_trig;
 use sim_data::config::cfg;
 use sim_data::tables;
@@ -23,7 +23,7 @@ impl Battle {
     /// 03_sim.js adoptMembers.
     pub fn adopt_members(&mut self, fi: usize, list: &[usize]) {
         {
-            let f = &mut self.formations[fi];
+            let f = self.form_mut(fi);
             f.members = list.to_vec();
             f.slot_count = list.len();
             f.slots.clear();
@@ -34,20 +34,15 @@ impl Battle {
         self.recompute_stats(fi);
         self.assign_slots_nearest(fi);
         {
-            let f = &mut self.formations[fi];
-            f.initial_count = f.initial_count.max(list.len() as u32);
+            // phase 1: the member reads (no formation borrow held — both live
+            // in `world` now)
             let msum: f64 = list
                 .iter()
-                .map(|&mi| {
-                    tables::unit(
-                        self.world
-                            .get::<Member>(self.members[mi])
-                            .expect("member entity alive")
-                            .type_key,
-                    )
-                    .morale_base
-                })
+                .map(|&mi| tables::unit(self.mem(mi).type_key).morale_base)
                 .sum();
+            // phase 2: the formation writes
+            let f = self.form_mut(fi);
+            f.initial_count = f.initial_count.max(list.len() as u32);
             f.morale_base = msum / list.len() as f64;
             f.morale = f.morale.clamp(1.0, f.morale_base);
         }
@@ -56,13 +51,13 @@ impl Battle {
 
     /// 03_sim.js recomputeStats — dominant type, block stats, frontage rules.
     pub fn recompute_stats(&mut self, fi: usize) {
-        let n = self.formations[fi].members.len();
+        let n = self.form(fi).members.len();
         if n == 0 {
             return;
         }
         // dominant type by count (first-encounter wins ties, like the JS scan)
         let mut counts: Vec<(&'static str, u32)> = Vec::new();
-        for &mi in &self.formations[fi].members {
+        for &mi in self.form(fi).members.iter() {
             let k = self.mem(mi).type_key;
             match counts.iter_mut().find(|(kk, _)| *kk == k) {
                 Some((_, c)) => *c += 1,
@@ -80,7 +75,7 @@ impl Battle {
         let dt = tables::unit(best);
         let mut speed = 999.0f64;
         let mut mb = 0.0f64;
-        for &mi in &self.formations[fi].members {
+        for &mi in self.form(fi).members.iter() {
             let t = tables::unit(self.mem(mi).type_key);
             speed = speed.min(t.speed);
             mb += t.morale_base;
@@ -88,7 +83,7 @@ impl Battle {
         if speed == 999.0 {
             speed = 29.0;
         }
-        let f = &mut self.formations[fi];
+        let f = self.form_mut(fi);
         f.dominant = best;
         f.spacing = dt.spacing;
         f.depth = dt.spacing * 1.5;
@@ -109,14 +104,15 @@ impl Battle {
         f.turn_rate =
             (cfg::TURN_K * f.speed / f.bound_radius.max(40.0)).clamp(cfg::TURN_MIN, cfg::TURN_MAX);
         let br = f.spacing * cfg::BODY_K;
-        for &mi in &f.members {
-            self.world
-                .get_mut::<Member>(self.members[mi])
-                .expect("member entity alive")
-                .into_inner()
-                .r = br;
+        let member_list = f.members.clone();
+        let not_column = !f.column;
+        // the formation borrow ends at its last use above; the men's body
+        // radii are written after (both storages live in `world` now)
+        for &mi in &member_list {
+            self.mem_mut(mi).r = br;
         }
-        if !f.column {
+        let f = self.form_mut(fi);
+        if not_column {
             f.files_line = f.files;
         }
         f.initial_count = f.initial_count.max(n as u32);
@@ -129,27 +125,27 @@ impl Battle {
     /// The clearance-slide path is live — the course builders call this against
     /// the stale pre-paint clearance, exactly like the prototype.
     pub fn compute_slots(&mut self, fi: usize) {
-        let n = self.formations[fi].slot_count;
+        let n = self.form(fi).slot_count;
         if n == 0 {
-            self.formations[fi].slots.clear();
+            self.form_mut(fi).slots.clear();
             return;
         }
-        let (files, ranks) = (self.formations[fi].files, self.formations[fi].lattice_ranks);
-        let glide_t = self.formations[fi]._m_t;
-        let glide_a = self.formations[fi]._m_a.clone();
-        let glide_b = self.formations[fi]._m_b.clone();
-        let glide_k = self.formations[fi]._m_k.clone();
-        let (sp, dep) = (self.formations[fi].spacing, self.formations[fi].depth);
+        let (files, ranks) = (self.form(fi).files, self.form(fi).lattice_ranks);
+        let glide_t = self.form(fi)._m_t;
+        let glide_a = self.form(fi)._m_a.clone();
+        let glide_b = self.form(fi)._m_b.clone();
+        let glide_k = self.form(fi)._m_k.clone();
+        let (sp, dep) = (self.form(fi).spacing, self.form(fi).depth);
         let (fx, fy) = {
-            let f = &self.formations[fi];
+            let f = self.form(fi);
             (v8_trig::cos(f.facing), v8_trig::sin(f.facing))
         };
         let (rx, ry) = (-fy, fx);
         let (ax, ay) = {
-            let f = &self.formations[fi];
+            let f = self.form(fi);
             (f.anchor_x + rx * f.lat_shift, f.anchor_y + ry * f.lat_shift)
         };
-        let comp = if self.formations[fi].compress_t > 0.0 {
+        let comp = if self.form(fi).compress_t > 0.0 {
             0.88
         } else {
             1.0
@@ -159,10 +155,15 @@ impl Battle {
         // (the parting opens from closed at a pace the wings can walk, and
         // closes again at one they can walk home: a place never outruns its man)
         let mut lane = 0.0f64;
+        // hoisted reads: the lane block mutates the formation, so time and the
+        // ground's pace are taken before the mutable fetch (both live in world)
+        let t_now = self.time;
+        let terrain = self
+            .field
+            .terrain_speed_at(self.form(fi).anchor_x, self.form(fi).anchor_y);
         {
-            let f = &mut self.formations[fi];
+            let f = self.form_mut(fi);
             if f.lane_half > 0.0 {
-                let t_now = self.time;
                 if !f._lane_w.is_normal() {
                     f._lane_w = 0.0;
                 }
@@ -178,7 +179,7 @@ impl Battle {
                     let along = (f.avx * v8_trig::cos(f.lane_axis)
                         + f.avy * v8_trig::sin(f.lane_axis))
                     .abs();
-                    let walk = f.speed * self.field.terrain_speed_at(f.anchor_x, f.anchor_y);
+                    let walk = f.speed * terrain;
                     let share = walk * cfg::LANE_WALK;
                     let pace = (share * share - along * along).max(0.0).sqrt();
                     let target = if f.lane_t > 0.0 { f.lane_half } else { 0.0 };
@@ -199,7 +200,7 @@ impl Battle {
             }
         }
         let lane_target: Option<Vec<f64>> = if lane != 0.0 {
-            let f = &self.formations[fi];
+            let f = self.form(fi);
             let lfx = v8_trig::cos(f.lane_axis);
             let lfy = v8_trig::sin(f.lane_axis);
             let par = (fx * lfx + fy * lfy).abs(); // 1: files run across the lane
@@ -260,7 +261,7 @@ impl Battle {
             None
         };
         let (lane_lfx, lane_lfy) = if lane != 0.0 {
-            let f = &self.formations[fi];
+            let f = self.form(fi);
             (v8_trig::cos(f.lane_axis), v8_trig::sin(f.lane_axis))
         } else {
             (0.0, 0.0)
@@ -268,7 +269,7 @@ impl Battle {
         let now_t = self.time;
         let fu = files as usize;
         {
-            let f = &mut self.formations[fi];
+            let f = self.form_mut(fi);
             if f.slots.len() < n {
                 f.slots.resize(
                     n,
@@ -347,7 +348,7 @@ impl Battle {
                     sy = gy;
                 }
             }
-            let f = &mut self.formations[fi];
+            let f = self.form_mut(fi);
             let s = &mut f.slots[i];
             // the place's own motion since the last tick (fed forward to its man)
             if s.pt >= 0.0 && now_t > s.pt {
@@ -377,22 +378,22 @@ impl Battle {
     /// nearest where he stands.  The slot coords are Float32Array in the JS —
     /// mirrored here, the rounding matters.
     pub fn assign_slots_nearest(&mut self, fi: usize) {
-        let n = self.formations[fi].slot_count;
-        self.formations[fi].free_slots.clear();
-        if n == 0 || self.formations[fi].members.is_empty() {
+        let n = self.form(fi).slot_count;
+        self.form_mut(fi).free_slots.clear();
+        if n == 0 || self.form(fi).members.is_empty() {
             return;
         }
         let (files, ranks, sp, dep) = {
-            let f = &self.formations[fi];
+            let f = self.form(fi);
             (f.files, f.lattice_ranks, f.spacing, f.depth)
         };
         let (fx, fy) = {
-            let f = &self.formations[fi];
+            let f = self.form(fi);
             (v8_trig::cos(f.facing), v8_trig::sin(f.facing))
         };
         let (rx, ry) = (-fy, fx);
         let (ax, ay) = {
-            let f = &self.formations[fi];
+            let f = self.form(fi);
             (f.anchor_x, f.anchor_y)
         };
         let mut xs = vec![0f32; n];
@@ -408,7 +409,7 @@ impl Battle {
         let mut taken = vec![false; n];
         // members.slice().sort((a, b) => (a.slot - b.slot) || (a.id - b.id))
         let order: Vec<usize> = {
-            let mut o = self.formations[fi].members.clone();
+            let mut o = self.form(fi).members.clone();
             o.sort_by(|&a, &b| {
                 let (sa, sb) = (self.mem(a).slot, self.mem(b).slot);
                 sa.cmp(&sb)
@@ -466,7 +467,7 @@ impl Battle {
         }
         for (i, t) in taken.iter().enumerate() {
             if !t {
-                self.formations[fi].free_slots.push(i as i32);
+                self.form_mut(fi).free_slots.push(i as i32);
             }
         }
     }
@@ -476,7 +477,7 @@ impl Battle {
     /// 03_sim.js latticeFitsAt — every slot needs free ground and border room.
     pub fn lattice_fits_at(&self, fi: usize, x: f64, y: f64, facing: f64) -> bool {
         let (files, ranks, sp, dep, slot_count) = {
-            let f = &self.formations[fi];
+            let f = self.form(fi);
             (f.files, f.lattice_ranks, f.spacing, f.depth, f.slot_count)
         };
         let (fx, fy) = (v8_trig::cos(facing), v8_trig::sin(facing));
@@ -528,7 +529,7 @@ impl Battle {
     /// spot where the block can stand as it will face on arrival.
     pub fn order_move(&mut self, fi: usize, x: f64, y: f64) {
         let (ax, ay, bound_radius, files, spacing, lattice_ranks, depth, facing) = {
-            let f = &self.formations[fi];
+            let f = self.form(fi);
             (
                 f.anchor_x,
                 f.anchor_y,
@@ -573,7 +574,8 @@ impl Battle {
                 dy = p.1;
             }
         }
-        let f = &mut self.formations[fi];
+        let now = self.time;
+        let f = self.form_mut(fi);
         f.dest = Some((dx, dy));
         f.attack_target = None;
         f.dest_facing = None;
@@ -581,7 +583,7 @@ impl Battle {
         f.path = None;
         f._path_key = None;
         f._prev_goal = None;
-        f._order_t = Some(self.time);
+        f._order_t = Some(now);
         f._goal_wait_pt = None;
         f._goal_wait_t = 0.0;
     }
@@ -662,24 +664,24 @@ impl Battle {
     /// dealt so the walking in all is least: a norm, so no two men's paths
     /// cross.  Slots' world positions are Float32Array in the JS.
     pub fn assign_slots_least_walking(&mut self, fi: usize) {
-        let n = self.formations[fi].slot_count;
-        let member_ids: Vec<usize> = self.formations[fi].members.clone();
+        let n = self.form(fi).slot_count;
+        let member_ids: Vec<usize> = self.form(fi).members.clone();
         let nm = member_ids.len();
-        self.formations[fi].free_slots.clear();
+        self.form_mut(fi).free_slots.clear();
         if n == 0 || nm == 0 {
             return;
         }
-        let (files, ranks) = (self.formations[fi].files, self.formations[fi].lattice_ranks);
-        let (sp, dep) = (self.formations[fi].spacing, self.formations[fi].depth);
-        let facing = self.formations[fi].facing;
+        let (files, ranks) = (self.form(fi).files, self.form(fi).lattice_ranks);
+        let (sp, dep) = (self.form(fi).spacing, self.form(fi).depth);
+        let facing = self.form(fi).facing;
         let fx = v8_trig::cos(facing);
         let fy = v8_trig::sin(facing);
         let (rx, ry) = (-fy, fx);
-        let (ax, ay) = (self.formations[fi].anchor_x, self.formations[fi].anchor_y);
+        let (ax, ay) = (self.form(fi).anchor_x, self.form(fi).anchor_y);
         // the places, in the world (Float32Array in the JS — f32 stores)
         let mut xs = vec![0.0f64; n];
         let mut ys = vec![0.0f64; n];
-        let shift = self.formations[fi].lat_shift;
+        let shift = self.form(fi).lat_shift;
         for i in 0..n {
             let along = shift + ((i % files as usize) as f64 - (files as f64 - 1.0) / 2.0) * sp;
             let back = ((i / files as usize) as f64 - (ranks as f64 - 1.0) / 2.0) * dep;
@@ -723,7 +725,7 @@ impl Battle {
         }
         for (i, &h) in held.iter().enumerate() {
             if h == 0 {
-                self.formations[fi].free_slots.push(i as i32);
+                self.form_mut(fi).free_slots.push(i as i32);
             }
         }
     }
@@ -881,7 +883,7 @@ impl Battle {
         }
         for j in 1..=m0 {
             if p[j] != 0 {
-                let mi = self.formations[fi].members[im[p[j] as usize - 1]];
+                let mi = self.form(fi).members[im[p[j] as usize - 1]];
                 self.mem_mut(mi).slot = (is[j - 1]) as i32;
             }
         }
@@ -891,17 +893,17 @@ impl Battle {
     /// the men are dealt the places for the least walking in all, and the
     /// places themselves glide there (each as long as its own walk needed).
     pub fn redeal(&mut self, fi: usize, files: u32) {
-        let n = self.formations[fi].slot_count;
-        let (sp, dep) = (self.formations[fi].spacing, self.formations[fi].depth);
-        let files0 = self.formations[fi].files;
-        let ranks0 = self.formations[fi].lattice_ranks;
-        let member_ids = self.formations[fi].members.clone();
+        let n = self.form(fi).slot_count;
+        let (sp, dep) = (self.form(fi).spacing, self.form(fi).depth);
+        let files0 = self.form(fi).files;
+        let ranks0 = self.form(fi).lattice_ranks;
+        let member_ids = self.form(fi).members.clone();
         let nm = member_ids.len();
         // where every man stands in lattice terms right now (half-way through
         // an earlier glide included) — Float32Array in the JS
         let mut a0 = vec![0.0f64; nm];
         let mut b0 = vec![0.0f64; nm];
-        let m_t = self.formations[fi]._m_t;
+        let m_t = self.form(fi)._m_t;
         for (kk, &mi) in member_ids.iter().enumerate() {
             let j = self.mem(mi).slot;
             if j < 0 {
@@ -911,69 +913,77 @@ impl Battle {
             let mut a = ((ju % files0 as usize) as f64 - (files0 as f64 - 1.0) / 2.0) * sp;
             let mut b = ((ju / files0 as usize) as f64 - (ranks0 as f64 - 1.0) / 2.0) * dep;
             if m_t < 1.0 && ju < n {
-                let mut t = m_t * self.formations[fi]._m_k[ju];
+                let mut t = m_t * self.form(fi)._m_k[ju];
                 if t > 1.0 {
                     t = 1.0;
                 }
                 let tt = t * t * (3.0 - 2.0 * t);
-                a += (self.formations[fi]._m_a[ju] - a) * (1.0 - tt);
-                b += (self.formations[fi]._m_b[ju] - b) * (1.0 - tt);
+                a += (self.form(fi)._m_a[ju] - a) * (1.0 - tt);
+                b += (self.form(fi)._m_b[ju] - b) * (1.0 - tt);
             }
             a0[kk] = a as f32 as f64;
             b0[kk] = b as f32 as f64;
         }
-        self.formations[fi].files = files.clamp(1, (n as u32).max(1));
+        self.form_mut(fi).files = files.clamp(1, (n as u32).max(1));
         self.recompute_stats(fi);
         self.assign_slots_least_walking(fi);
         // a place nobody holds is where the lattice puts it from the start
         // (f32 stores in the JS)
-        let files_new = self.formations[fi].files;
-        let ranks_new = self.formations[fi].lattice_ranks;
-        self.formations[fi]._m_a.resize(n, 0.0);
-        self.formations[fi]._m_b.resize(n, 0.0);
-        self.formations[fi]._m_k.resize(n, 0.0);
-        for i in 0..n {
-            self.formations[fi]._m_a[i] = (((i % files_new as usize) as f64
-                - (files_new as f64 - 1.0) / 2.0)
-                * sp) as f32 as f64;
-            self.formations[fi]._m_b[i] = (((i / files_new as usize) as f64
-                - (ranks_new as f64 - 1.0) / 2.0)
-                * dep) as f32 as f64;
-            self.formations[fi]._m_k[i] = 1e9; // exact in f32
+        let files_new = self.form(fi).files;
+        let ranks_new = self.form(fi).lattice_ranks;
+        {
+            let f = self.form_mut(fi);
+            f._m_a.resize(n, 0.0);
+            f._m_b.resize(n, 0.0);
+            f._m_k.resize(n, 0.0);
+            for i in 0..n {
+                f._m_a[i] = (((i % files_new as usize) as f64 - (files_new as f64 - 1.0) / 2.0)
+                    * sp) as f32 as f64;
+                f._m_b[i] = (((i / files_new as usize) as f64 - (ranks_new as f64 - 1.0) / 2.0)
+                    * dep) as f32 as f64;
+                f._m_k[i] = 1e9; // exact in f32
+            }
         }
         // each held place starts where the man who now owns it stood a moment
         // ago, and takes as long to travel as that walk needs beside the body
+        // (phase 1: the slot reads; phase 2: the glide writes — no interleaving)
+        let slots: Vec<i32> = member_ids.iter().map(|&mi| self.mem(mi).slot).collect();
         let mut dur = cfg::GLIDE_MIN;
-        for (kk, &mi) in member_ids.iter().enumerate() {
-            let i = self.mem(mi).slot;
-            if i < 0 || (i as usize) >= n {
-                continue;
-            }
-            let iu = i as usize;
-            if self.formations[fi]._m_k[iu] != 1e9 {
-                continue;
-            }
-            let col = (iu % files_new as usize) as f64 - (files_new as f64 - 1.0) / 2.0;
-            let row = (iu / files_new as usize) as f64 - (ranks_new as f64 - 1.0) / 2.0;
-            self.formations[fi]._m_a[iu] = a0[kk];
-            self.formations[fi]._m_b[iu] = b0[kk];
-            let speed = self.formations[fi].speed;
-            let dglide = glide_time(speed, b0[kk] - row * dep, col * sp - a0[kk]);
-            self.formations[fi]._m_k[iu] = (-dglide) as f32 as f64; // f32 store in the JS
-            if dglide > dur {
-                dur = dglide;
+        {
+            let f = self.form_mut(fi);
+            let speed = f.speed;
+            for (kk, &i) in slots.iter().enumerate() {
+                if i < 0 || (i as usize) >= n {
+                    continue;
+                }
+                let iu = i as usize;
+                if f._m_k[iu] != 1e9 {
+                    continue;
+                }
+                let col = (iu % files_new as usize) as f64 - (files_new as f64 - 1.0) / 2.0;
+                let row = (iu / files_new as usize) as f64 - (ranks_new as f64 - 1.0) / 2.0;
+                f._m_a[iu] = a0[kk];
+                f._m_b[iu] = b0[kk];
+                let dglide = glide_time(speed, b0[kk] - row * dep, col * sp - a0[kk]);
+                f._m_k[iu] = (-dglide) as f32 as f64; // f32 store in the JS
+                if dglide > dur {
+                    dur = dglide;
+                }
             }
         }
         // against the longest: how far into its own glide each place is when that one is done
-        for i in 0..n {
-            if self.formations[fi]._m_k[i] < 0.0 {
-                // the ratio stores back into the Float32Array (f32 rounding)
-                self.formations[fi]._m_k[i] = (dur / -self.formations[fi]._m_k[i]) as f32 as f64;
+        {
+            let f = self.form_mut(fi);
+            for i in 0..n {
+                if f._m_k[i] < 0.0 {
+                    // the ratio stores back into the Float32Array (f32 rounding)
+                    f._m_k[i] = (dur / -f._m_k[i]) as f32 as f64;
+                }
             }
         }
-        self.formations[fi]._m_t = 0.0;
-        self.formations[fi]._m_dur = dur;
+        self.form_mut(fi)._m_t = 0.0;
+        self.form_mut(fi)._m_dur = dur;
         self.compute_slots(fi);
-        self.formations[fi].dirty = true;
+        self.form_mut(fi).dirty = true;
     }
 }

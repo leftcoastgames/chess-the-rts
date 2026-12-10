@@ -197,7 +197,10 @@ pub struct PassState {
 
 /// A formation — a rigid body: an anchor pose and a fixed slot lattice hanging
 /// off it (03_sim.js Formation ctor + every field the movement systems touch).
+/// One bevy Entity per cohort (D10.1): the formation is the command-level
+/// entity the player interfaces with; its men are simulation-internal.
 #[allow(dead_code)] // fields the later slices consume; the lint returns per slice
+#[derive(Component)]
 pub struct Formation {
     pub id: u32,
     pub army: usize,
@@ -512,7 +515,13 @@ pub struct ScenarioSpec {
 pub struct Battle {
     pub field: Field,
     pub armies: [Army; 2],
-    pub formations: Vec<Formation>,
+    pub formations: Vec<Entity>,
+    /// the cached formation+member pair fetch state — one optional-component
+    /// query matches BOTH archetypes, so `get_many_mut([fe, me])` yields
+    /// `[(Some(f), None), (None, Some(m))]` (bevy validates disjointness).
+    /// Serves formation+member and formation+formation mixed sites.  Built
+    /// post-muster, permanent under §6.5.  The 'static is the FETCH type.
+    pub form2_q: QueryState<(Option<&'static mut Formation>, Option<&'static mut Member>)>,
     /// every live member — one Entity per man (D10.1), in battle order (the
     /// JS `this.members` index space; the fixtures and Formation.members
     /// index into THIS list)
@@ -591,15 +600,17 @@ impl Battle {
             border,
             band,
         };
-        // placeholder on the empty world — replaced by the post-muster state
-        // below (get_many_mut needs an up-to-date archetype match, and the
-        // member archetype only exists after spawn)
+        // placeholders on the empty world — replaced by the post-muster states
+        // below (get_many_mut needs an up-to-date archetype match, and both
+        // archetypes only exist after spawn)
         let mut world = World::new();
         let pair_q = world.query::<&mut Member>();
+        let form2_q = world.query::<(Option<&mut Formation>, Option<&mut Member>)>();
         let mut b = Self {
             field,
             world,
             pair_q,
+            form2_q,
             armies: [
                 Army {
                     id: 0,
@@ -633,9 +644,12 @@ impl Battle {
             member_seq: 0,
         };
         b.spawn(&red_blocks, &blue_blocks);
-        // the fetch state is built AFTER the muster: the member archetype now
-        // exists and cannot go stale (no component add/remove mid-battle, §6.5)
+        // the fetch states are built AFTER the muster: both archetypes now
+        // exist and cannot go stale (no component add/remove mid-battle, §6.5)
         b.pair_q = b.world.query::<&mut Member>();
+        b.form2_q = b
+            .world
+            .query::<(Option<&mut Formation>, Option<&mut Member>)>();
         b
     }
 }
@@ -684,6 +698,19 @@ impl Battle {
                 (m.x, m.y)
             })
             .collect()
+    }
+    #[inline]
+    pub fn form(&self, fi: usize) -> &Formation {
+        self.world
+            .get::<Formation>(self.formations[fi])
+            .expect("formation entity alive")
+    }
+    #[inline]
+    pub fn form_mut(&mut self, fi: usize) -> &mut Formation {
+        self.world
+            .get_mut::<Formation>(self.formations[fi])
+            .expect("formation entity alive")
+            .into_inner()
     }
 }
 
@@ -750,17 +777,18 @@ impl Battle {
         }
         f.members = members.clone();
         f.slot_count = members.len();
-        self.formations.push(f);
+        let fe = self.world.spawn(f).id();
+        self.formations.push(fe);
         self.adopt_members(fi, &members);
         {
-            let f = &mut self.formations[fi];
+            let f = self.form_mut(fi);
             f.morale = f.morale_base;
             f.initial_count = men;
         }
         // the muster frontage is the cohort's own: keep it through moves
         if files > 0 {
             {
-                let f = &mut self.formations[fi];
+                let f = self.form_mut(fi);
                 f.files = files.min(men);
                 f.files_ordered = true;
             }
@@ -772,7 +800,7 @@ impl Battle {
         let places: Vec<(f64, f64)> = members
             .iter()
             .map(|&mi| {
-                let f = &self.formations[fi];
+                let f = self.form(fi);
                 let s = &f.slots[self.mem(mi).slot as usize];
                 (s.x, s.y)
             })
@@ -856,7 +884,8 @@ impl Battle {
                 }
             }
         }
-        for f in &self.formations {
+        for (fi, _f) in self.formations.iter().enumerate() {
+            let f = self.form(fi);
             for v in [f.anchor_x, f.anchor_y] {
                 for byte in v.to_le_bytes() {
                     h = (h ^ byte as u64).wrapping_mul(PRIME);
@@ -895,7 +924,7 @@ impl Battle {
             };
             // ---- the detour target (03b 580-608), read-only pass ----
             let (detour, esc_gate) = {
-                let f = &self.formations[fi];
+                let f = self.form(fi);
                 let m = self.mem(mi);
                 let slot = if m.slot >= 0 && (m.slot as usize) < f.slots.len() {
                     Some(m.slot as usize)
@@ -979,18 +1008,18 @@ impl Battle {
             };
             if detour == Detour::Shared {
                 let stale = {
-                    let f = &self.formations[fi];
+                    let f = self.form(fi);
                     f.straggler_path_t.is_none() || time - f.straggler_path_t.unwrap() > 0.5
                 };
                 if stale {
                     let (mx, my, ax, ay) = {
-                        let f = &self.formations[fi];
+                        let f = self.form(fi);
                         let m = self.mem(mi);
                         (m.x, m.y, f.anchor_x, f.anchor_y)
                     };
                     let path = self.build_path(mx, my, ax, ay, 0.0);
                     {
-                        let f = &mut self.formations[fi];
+                        let f = self.form_mut(fi);
                         f.straggler_path = path;
                         f.straggler_path_t = Some(time);
                     }
@@ -1003,7 +1032,7 @@ impl Battle {
                 };
                 if !moved2 {
                     let cache_ok = {
-                        let f = &self.formations[fi];
+                        let f = self.form(fi);
                         f.esc_path.is_some() && time < f.esc_path_t.unwrap_or(0.0) + 1.0
                     };
                     if !cache_ok {
@@ -1019,7 +1048,7 @@ impl Battle {
                         };
                         let path = self.build_path(mx, my, tgt.0, tgt.1, 0.0);
                         {
-                            let f = &mut self.formations[fi];
+                            let f = self.form_mut(fi);
                             f.esc_path = path;
                             f.esc_path_t = Some(time);
                         }
@@ -1056,7 +1085,7 @@ impl Battle {
 
         // 1. formation anchors, slots — LIVE (plan 01c)
         for fi in 0..self.formations.len() {
-            if !self.formations[fi].removed {
+            if !self.form(fi).removed {
                 self.update_anchor(fi, dt);
             }
         }
@@ -1069,8 +1098,8 @@ impl Battle {
         for (i, (x, y)) in self.member_poses().into_iter().enumerate() {
             self.grid.insert(i as u32, x, y);
         }
-        for f in &mut self.formations {
-            f.charging_count = 0;
+        for fi in 0..self.formations.len() {
+            self.form_mut(fi).charging_count = 0;
         }
         if bench {
             ph[3] = std::time::Instant::now();
@@ -1085,15 +1114,16 @@ impl Battle {
             }
             // tryStartCharge — enemy-gated (plan 03); courses have no enemies
             let fi = self.mem(i).formation;
-            let f = &self.formations[fi];
-            // disjoint-field fetch: f borrows `formations`, m borrows `world`
-            let m = self
-                .world
-                .get_mut::<Member>(self.members[i])
-                .expect("member entity alive")
-                .into_inner();
+            // disjoint fetch: the formation read + the member write through
+            // one optional-component pair query (both live in `world` now)
+            let [(f, _), (_, mut m)] = self
+                .form2_q
+                .get_many_mut(&mut self.world, [self.formations[fi], self.members[i]])
+                .expect("disjoint formation+member entities");
+            let f = f.as_ref().expect("formation present");
+            let m = m.as_mut().expect("member present");
             crate::movement::move_member(m, f, &self.field, self.time, dt);
-            let routing = self.formations[fi].state == MoraleState::Routing;
+            let routing = self.form(fi).state == MoraleState::Routing;
             crate::movement::stamina_step(
                 self.world
                     .get_mut::<Member>(self.members[i])
@@ -1128,7 +1158,7 @@ impl Battle {
         // 7. formation-level systems (staggered every 2nd tick per formation)
         for fi in 0..self.formations.len() {
             let (stagger, empty, removed, dirty, stats_t) = {
-                let f = &self.formations[fi];
+                let f = self.form(fi);
                 (
                     (self.tick + f.id as u64).is_multiple_of(2),
                     f.members.is_empty(),
@@ -1147,10 +1177,11 @@ impl Battle {
             // JS: this.time - (f.statsT || -9) > 0.5 — statsT 0.0 is falsy → -9
             let st = if stats_t != 0.0 { stats_t } else { -9.0 };
             if dirty && self.time - st > 0.5 {
+                let now = self.time;
                 self.recompute_stats(fi);
-                let f = &mut self.formations[fi];
+                let f = self.form_mut(fi);
                 f.dirty = false;
-                f.stats_t = self.time;
+                f.stats_t = now;
             }
         }
 
@@ -1174,23 +1205,24 @@ impl Battle {
     /// 03_sim.js updateCohesion — mean deviation against a tolerance that
     /// widens in melee, in squeezes and while the ranks are held open.
     pub fn update_cohesion(&mut self, fi: usize, dt: f64) {
-        let n = self.formations[fi].members.len();
+        let n = self.form(fi).members.len();
         if n == 0 {
             return;
         }
-        let sum: f64 = self.formations[fi]
+        let sum: f64 = self
+            .form(fi)
             .members
             .iter()
             .map(|&mi| self.mem(mi).dev)
             .sum();
         let mean = sum / n as f64;
-        let f = &mut self.formations[fi];
+        let now = self.time;
+        let f = self.form_mut(fi);
         f.mean_dev = mean;
         // the window opens with the parting and stays open until the wings are home
         let opening = ((f.lane_half > 0.0 || f.lane_t > 0.0)
             && f.lane_t0.is_some()
-            && self.time - f.lane_t0.unwrap()
-                < 1.2 + (f.lane_half * 2.0) / (f.speed * 0.5).max(12.0))
+            && now - f.lane_t0.unwrap() < 1.2 + (f.lane_half * 2.0) / (f.speed * 0.5).max(12.0))
             || f._m_t < 1.0;
         let tol = f.spacing
             * (if f.in_contact_t > 0.0 {

@@ -75,7 +75,8 @@ fn fnv_state(b: &Battle) -> String {
         h = eat(h, m.vx);
         h = eat(h, m.vy);
     }
-    for f in &b.formations {
+    for (fi, _) in b.formations.iter().enumerate() {
+        let f = b.form(fi);
         h = eat(h, f.anchor_x);
         h = eat(h, f.anchor_y);
     }
@@ -296,7 +297,7 @@ fn trace_watch_report_matches() {
 /// 09_courses.js tickWatch, verbatim (harness-side measurement, like the JS).
 fn tick_watch(w: &Battle, watches: &mut [courses::Watch], t: f64) {
     for wch in watches.iter_mut() {
-        let f = &w.formations[wch.formation];
+        let f = w.form(wch.formation);
         if wch.px0.is_none() {
             wch.px0 = Some(f.anchor_x);
             wch.lx = f.anchor_x;
@@ -396,7 +397,8 @@ fn field_trace_matches_reference() {
                 "FIELD L{level}: full-state hash at tick {}",
                 i + 1
             );
-            for (fi, f) in b.formations.iter().enumerate() {
+            for (fi, _) in b.formations.iter().enumerate() {
+                let f = b.form(fi);
                 if f.cohesion < coh_min[fi] {
                     coh_min[fi] = f.cohesion;
                 }
@@ -416,10 +418,8 @@ fn field_trace_matches_reference() {
         if let Some(rep) = report {
             for wj in rep["watches"].as_array().unwrap() {
                 let name = wj["name"].as_str().unwrap();
-                let fi = b
-                    .formations
-                    .iter()
-                    .position(|f| f.name == name)
+                let fi = (0..b.formations.len())
+                    .find(|&k| b.form(k).name == name)
                     .unwrap_or_else(|| panic!("FIELD L{level}: watch {name} has no formation"));
                 assert_eq!(
                     to_fixed(coh_min[fi], 1),
