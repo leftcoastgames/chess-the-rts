@@ -80,37 +80,42 @@ impl Battle {
             again = false;
             for i in 0..self.members.len() {
                 let (mx, my, m_r) = {
-                    let m = &self.members[i];
+                    let m = self.mem(i);
                     (m.x, m.y, m.r)
                 };
-                self.grid
-                    .query_ordered(mx, my, m_r + reach, &self.members, &mut out);
+                self.grid.query_ordered(
+                    mx,
+                    my,
+                    m_r + reach,
+                    &mut |id| {
+                        let m = self.world.get::<Member>(self.members[id as usize])?;
+                        if m.dead {
+                            return None;
+                        }
+                        Some((m.x, m.y))
+                    },
+                    &mut out,
+                );
                 let mut seen = 0usize;
                 for &oi in &out {
-                    if oi == i || self.members[oi].dead {
+                    if oi == i || self.mem(oi).dead {
                         continue;
                     }
                     seen += 1;
                     if seen > 48 {
                         break; // the JS callback returns true past 48 candidates
                     }
-                    let m_army = self.formations[self.members[i].formation].army;
-                    let o_army = self.formations[self.members[oi].formation].army;
+                    let m_army = self.formations[self.mem(i).formation].army;
+                    let o_army = self.formations[self.mem(oi).formation].army;
                     let m_routing =
-                        self.formations[self.members[i].formation].state == MoraleState::Routing;
+                        self.formations[self.mem(i).formation].state == MoraleState::Routing;
                     let o_routing =
-                        self.formations[self.members[oi].formation].state == MoraleState::Routing;
-                    let same_f = self.members[i].formation == self.members[oi].formation;
-                    let m_lane_t = self.formations[self.members[i].formation].lane_t;
+                        self.formations[self.mem(oi).formation].state == MoraleState::Routing;
+                    let same_f = self.mem(i).formation == self.mem(oi).formation;
+                    let m_lane_t = self.formations[self.mem(i).formation].lane_t;
                     let friend = m_army == o_army;
-                    // disjoint mutable borrows of the pair, whichever order
-                    let (lo, hi) = if i < oi { (i, oi) } else { (oi, i) };
-                    let (first, second) = self.members.split_at_mut(hi);
-                    let (m, o): (&mut Member, &mut Member) = if i == lo {
-                        (&mut first[i], &mut second[oi - hi])
-                    } else {
-                        (&mut second[i - hi], &mut first[oi])
-                    };
+                    // disjoint mutable borrows of the pair (two live entities)
+                    let (m, o) = Battle::mems_pair_mut(&mut self.world, &self.members, i, oi);
                     // __PAIR__
                     let dx = o.x - m.x;
                     let dy = o.y - m.y;
