@@ -8,20 +8,29 @@ bars gate passes with every threshold cited to its JS reference. FIELD runs
 as a standing-muster determinism smoke under RUN_FIELD=1 (morale/charges
 neutralized — plan 03 owns them).
 
+Plan 02a is UNDER WAY: the ECS migration under the D14 constitution
+(byte-parity = diagnostic, behavior = the law). **Step A landed: every man is
+his own bevy Entity** (Member as a fixed component spawned at muster;
+`members: Vec<Entity>` + mem/mem_mut/mems_pair_mut accessors; the walk order
+still the muster list per §6.6) — and every fixture stayed byte-green through
+it (traces 316 s, replays, statics, astar/trig/hypot, bars).
+
 ## Just finished
-- 01g-finish: the three port bugs (`|| 1` clamps, the held gate, the
-  goal-wait wipe), the straggler/escape shared paths + the prebuild pass,
-  the h2 per-tick hash, the widened replay schema, the bars gate.
+- 02a-0: D10–D14 locked (constitution + every-man-an-entity revision), the
+  bench (`RUN_BENCH=1`), SimHost rehomed onto the real engine.
+- 02a-1 step A: the entity cut, all gates green. D13 delta recorded honestly:
+  L3 pure tick 4.1 → 24.3 ms (world.get dispatch cost) — the 02a-1b fix is
+  batched per-formation access, then the hot/cold split.
 
 ## Next (in priority order)
-1. **Plan 03 — combat, morale, charges** (docs/plans/03): retires the
-   updateMorale/tryStartCharge/updateTrample neutralizations and unlocks the
-   full FIELD gate. The harness instrument kit (PAIR_DEBUG/DEVLOG_TICK/
-   RVDEBUG/PRDEBUG/DTDEBUG/TVTICK/LWDEBUG/LCPATCH/WKDEBUG/STALL_DEBUG) is
-   ready for it.
-2. **Plan 02 — the Godot viewer** (docs/plans/02): SimHost already exposes
-   step/tick/positions; the battle scene exists.
-3. Plan 04/05 per docs/plans/.
+1. **02a-1b** — batch the per-formation member access (one dispatch per
+   member per pass), re-bench; then the hot/cold split (PosVel/Steer/
+   MemberCold) with the fixtures refereeing.
+2. **02a-1c** — formations as entities (the D10.1 second half).
+3. 02a-2/3 — the Schedule, then the parallel moveMember pass.
+4. 02b — the 3D watch scene; 02c/02d — input + HUD.
+5. Plan 03 (combat) per docs/plans/03 when 02a closes (or interleaved —
+   the neutralized systems are independent).
 
 ## Standing rituals
 - `./tools/check.sh` before every commit; push, then verify BOTH remotes with

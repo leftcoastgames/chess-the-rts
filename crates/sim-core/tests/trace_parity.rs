@@ -68,7 +68,8 @@ fn eat(mut h: u64, v: f64) -> u64 {
 
 fn fnv_state(b: &Battle) -> String {
     let mut h = FNV_OFFSET;
-    for m in &b.members {
+    for (i, _) in b.members.iter().enumerate() {
+        let m = b.mem(i);
         h = eat(h, m.x);
         h = eat(h, m.y);
         h = eat(h, m.vx);
@@ -197,7 +198,7 @@ fn trace_hashes_match_reference() {
                 && sti == i
             {
                 for (k, mj) in sj["m"].as_array().unwrap().iter().enumerate() {
-                    let m = &w.members[k];
+                    let m = w.mem(k);
                     let exp = [
                         mj[0].as_f64().unwrap(),
                         mj[1].as_f64().unwrap(),
@@ -313,7 +314,7 @@ fn tick_watch(w: &Battle, watches: &mut [courses::Watch], t: f64) {
         }
         let sp = if f.spacing == 0.0 { 1.0 } else { f.spacing };
         for &mi in &f.members {
-            let m = &w.members[mi];
+            let m = w.mem(mi);
             if m.stuck_t > wch.stuck_max {
                 wch.stuck_max = m.stuck_t;
             }
@@ -400,7 +401,7 @@ fn field_trace_matches_reference() {
                     coh_min[fi] = f.cohesion;
                 }
                 for mi in &f.members {
-                    let m = &b.members[*mi];
+                    let m = b.mem(*mi);
                     if m.stuck_t > stuck_max[fi] {
                         stuck_max[fi] = m.stuck_t;
                     }

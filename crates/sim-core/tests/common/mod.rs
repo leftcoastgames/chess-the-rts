@@ -141,10 +141,9 @@ pub fn battle_state_value(b: &Battle) -> Value {
 }
 
 fn state_rest(b: &Battle, formations: Vec<Value>) -> Value {
-    let members: Vec<Value> = b
-        .members
-        .iter()
-        .map(|m| {
+    let members: Vec<Value> = (0..b.members.len())
+        .map(|i| {
+            let m = b.mem(i);
             json!({
                 "id": m.id,
                 "type": m.type_key,

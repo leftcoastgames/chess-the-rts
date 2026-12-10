@@ -82,16 +82,8 @@ fn compare_layout(b: &Battle, order: &[usize], j: &serde_json::Value, label: &st
         for (i, m) in members.iter().enumerate() {
             let arr = m.as_array().unwrap();
             let mi = f.members[i];
-            assert_eq!(
-                b.members[mi].x,
-                arr[0].as_f64().unwrap(),
-                "{who} member {i} x"
-            );
-            assert_eq!(
-                b.members[mi].y,
-                arr[1].as_f64().unwrap(),
-                "{who} member {i} y"
-            );
+            assert_eq!(b.mem(mi).x, arr[0].as_f64().unwrap(), "{who} member {i} x");
+            assert_eq!(b.mem(mi).y, arr[1].as_f64().unwrap(), "{who} member {i} y");
         }
     }
 }
