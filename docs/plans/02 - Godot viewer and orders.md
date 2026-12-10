@@ -1,10 +1,13 @@
 # Plan 02 — the ECS core, the 3D view, selection and orders
 
-**Decisions locked:** D10 (the sim core migrates to bevy_ecs now — SoA
-components, the Schedule, Battle stays the orchestrator), D11 (the view is
-real 3D: MultiMesh3D billboards over a terrain mesh; the sim stays 2D, mapped
-(x, y) → (x, h(x, y), y)), D12 (input scope), D13 (the perf budget tracked
-via RUN_BENCH).  See decision-log + CONVENTIONS §6.5-6.8.
+**Decisions locked:** D10 (the sim core migrates to bevy_ecs now),
+**D10.1 (revised: every man — and formation — is its own entity)**, D11 (the
+view is real 3D: MultiMesh3D billboards over a terrain mesh; the sim stays 2D,
+mapped (x, y) → (x, h(x, y), y)), D12 (input scope), D13 (the perf budget
+tracked via RUN_BENCH), **D14 (the parity constitution: byte-identical is a
+diagnostic, closely-matched behavior is the law; JS assumptions are
+retireable debt — see techContext's debt list)**.  See decision-log +
+CONVENTIONS §6.5-6.8.
 
 **Goal:** the slice becomes playable in Godot 3D — load a course, watch the
 real movement engine march, select a cohort, drag an order — with the sim
@@ -18,14 +21,20 @@ one.
 the opt-in `BENCH_PHASES=1` per-phase timers in update(); numbers →
 techContext.
 
-**02a-1 — the component cut:** SimHost::reset rehomed onto a real course
-FIRST (the Godot smoke watches a true sim throughout); then the components
-(PosVel / Steer / MemberCold / Formation / MemberOf), Battle holding the
-World + the muster-order entity lists, the ~400 member-field sites renamed,
-the skeleton (world.rs's SimWorld, systems.rs, formation.rs, member.rs)
-deleted, and the test-side serializer/loader reworked component-wise with
-the h2 JSON shape frozen.  *Gate: every fixture green + check.sh + the
-Godot smoke.*
+**02a-1 — the component cut:** components PosVel (~40 B: x/y/vx/vy/r/dead/
+formation) + Steer (~200 B: the movement working set) + MemberCold (~150 B:
+hp/kills/target/charge — plan 03's home) + MemberId(u32), all spawned as ONE
+fixed archetype at muster; Formation as a component on its own entity (one
+per formation entity); Battle holds the World + the muster-order entity lists
+(`members: Vec<Entity>`, `formations: Vec<Entity>`) + field/grid/rng/clocks;
+accessors `m(i)`/`f(fi)` so the ~500 sites and the test side adopt the final
+access shape once.  The test-side serializer/loader reworked through the
+accessors with the h2 JSON shape frozen *for the fixtures*.  *Gate (D14):
+REQUIRED — bars 18/18, watch reports closely matched, determinism, the
+pure-function oracles, check.sh, the Godot smoke, the bench delta recorded.
+PREFERRED diagnostic — all 27 replays + 18 traces byte-green; a red fixture
+is diagnosed, then fixed (regression) or deliberately re-baselined/retired
+(recorded idiomatic divergence).*
 
 **02a-2 — the schedule:** the phase pipeline as a bevy Schedule (systems in
 the JS order, explicit edges, SingleThreadedExecutor).  *Gate: fixtures.*
@@ -61,7 +70,10 @@ the coh bands), course/phase banner, the keys line, live watch readouts.
 
 ## Gates
 
-1. Every fixture stays green through every step (the oracle).
+1. (D14) **Required:** bars 18/18 · watch reports closely matched ·
+   determinism · the pure-function oracles · check.sh · the bench delta
+   recorded.  **Preferred diagnostic:** the byte fixtures green through every
+   step — a refactor should change nothing.
 2. The headless smoke asserts the position hash through the view path.
 3. The order round-trip: the same order at the same tick through SimHost
    lands the same hash as the harness expectation.

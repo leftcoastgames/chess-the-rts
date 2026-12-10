@@ -286,3 +286,25 @@ profiling of the clearance lookups, contacts pair-count (algorithmic).  Godot
 view levers (D11): MultiMesh3D for units (never per-unit nodes), sim-side
 picking, GDScript orchestrates only, the worker-thread snapshot path for
 plan 04.
+
+## The JS-assumption debt list (D14.3 — retireable, not law)
+
+Every item exists solely to keep the plan-01 byte fixtures green with the Node
+engine. Under D14 each is retireable **when it impedes development**, via a
+recorded decision, verified against the behavioral gates (bars, watch
+reports, determinism):
+
+| Debt | Why it exists | Retirement note |
+|---|---|---|
+| `v8_trig.rs` (the ieee754.cc port: atan/atan2/sin/cos + kernels + rem_pio2) | Node's vendored llvm-libc differs from glibc by 1 ulp on ~19% of atan2 inputs | #1 candidate once fixtures freeze; std libm diverges by ulps, which D14 permits |
+| astar's hand-rolled binary heap (exact sift order) | the JS heap's tie-break order is part of the byte traces | a cleaner priority queue may replace it; the *route choice* must stay deterministic |
+| f32 mirrors of JS Float32Array stores (redeal mK, astar gs/fs, friendFees _fc) | the JS stores f64 math into f32 arrays | idiomatic Rust would stay f64 |
+| `|0` / `>>>0` coercion mirrors (terrain gen, BOULDERS LCG) | JS integer coercions | plain u32/i32 arithmetic |
+| contacts' muster-order Gauss–Seidel sweep | the *sequence* is a mechanic; the specific order is the JS array order | opens deterministic parallel contacts later |
+| frozen h2 JSON shape + index-keyed fixture loading | test-compat with the frozen fixtures | retires with the fixture suite |
+| `MemberId` = the JS member index | the fixtures load/compar by index | a stable id is the design need; the value is test-compat |
+| Mulberry32 bit-exact port | JS rng parity | **keep** — determinism pillar D7, and its vectors are cheap |
+
+Note: plan 03 (combat) will diverge the movement traces *by design* — combat
+changes movement outcomes; the neutralized-combat movement suite stays useful
+as long as its neutralizations stay maintainable.
