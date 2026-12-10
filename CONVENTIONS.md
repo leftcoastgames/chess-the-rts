@@ -63,8 +63,9 @@
 
 ## 6. Bugs-if-broken (verify on every edit)
 
-1. **Schedule order:** bodies before members (`systems.rs`) — the pose data
-   must exist before members read it (write-before-read, the ECS cousin of
+1. **System order = the JS phase pipeline** — the update() phases run in the
+   prototype's exact order with explicit scheduling edges; a reordered system
+   is a behavior change, not a refactor (write-before-read, the ECS cousin of
    CD50's write-before-emit).
 2. **Same seed, same battle** — any change to spawn order, iteration order, or
    float operation order is a determinism break; the parity tests must stay
@@ -73,3 +74,16 @@
    fine and rots the core; `check.sh` catches it.  Never skip the gate.
 4. **Fixed tick only** — no system reads wall-clock time; the view's
    accumulator is the only dt source.
+5. **Fixed archetypes (D10)** — never add/remove components on a live
+   battle's entities: archetype changes reorder iteration and kill parity.
+   `dead`/`charging`/`routing` are bool *fields*, never marker components.
+6. **Explicit muster-order iteration (D10)** — the `members`/`formations`
+   entity lists are THE walk order wherever the JS array order matters
+   (contacts pair order, dumps, the harness's index mapping); raw query
+   iteration is only safe for order-insensitive pure per-entity passes.
+7. **The h2 JSON shape is frozen** — the state serializer emits the same key
+   set key-for-key (the h2 hashes are over it); touching the serializer means
+   re-dumping every fixture.
+8. **The view reads, the sim writes** — Godot touches the simulation only
+   through SimHost's methods; the view's only write is `step()` and explicit
+   orders.

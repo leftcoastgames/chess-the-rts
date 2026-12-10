@@ -928,8 +928,16 @@ impl Battle {
     }
 
     pub fn update(&mut self, dt: f64) {
+        // D13: the opt-in per-phase timers (BENCH_PHASES=1) — one env lookup
+        // per update, Instant::now() only at phase boundaries when enabled;
+        // deltas emitted at the end of update().
+        let bench = std::env::var("BENCH_PHASES").is_ok();
+        let mut ph = [std::time::Instant::now(); 7];
         self.time += dt;
         self.tick += 1;
+        if bench {
+            ph[0] = std::time::Instant::now();
+        }
 
         // AI (blue) every 2 s — none in the courses
         if self.tick.is_multiple_of(60) {
@@ -940,12 +948,18 @@ impl Battle {
         if self.tick.is_multiple_of(5) {
             self.update_traffic();
         }
+        if bench {
+            ph[1] = std::time::Instant::now();
+        }
 
         // 1. formation anchors, slots — LIVE (plan 01c)
         for fi in 0..self.formations.len() {
             if !self.formations[fi].removed {
                 self.update_anchor(fi, dt);
             }
+        }
+        if bench {
+            ph[2] = std::time::Instant::now();
         }
 
         // 2. rebuild spatial grid
@@ -955,6 +969,9 @@ impl Battle {
         }
         for f in &mut self.formations {
             f.charging_count = 0;
+        }
+        if bench {
+            ph[3] = std::time::Instant::now();
         }
 
         // 3. charging decisions + movement (each man steers toward where he
@@ -974,6 +991,9 @@ impl Battle {
                 self.members[i].flash_t -= dt;
             }
         }
+        if bench {
+            ph[4] = std::time::Instant::now();
+        }
 
         // 3b. hard collisions on the positions everyone has just moved to
         self.grid.clear();
@@ -981,6 +1001,9 @@ impl Battle {
             self.grid.insert(i as u32, m.x, m.y);
         }
         self.resolve_contacts();
+        if bench {
+            ph[5] = std::time::Instant::now();
+        }
 
         // 4. target acquisition + attacks — plan 03
         // 5. projectiles — plan 03
@@ -1017,6 +1040,20 @@ impl Battle {
         }
 
         // 8. prune empty formations + victory — stub (no deaths in the slice)
+
+        if bench {
+            ph[6] = std::time::Instant::now();
+            eprintln!(
+                "phases t={} traffic={:?} anchors={:?} grid={:?} movement={:?} contacts={:?} cohesion={:?}",
+                self.tick,
+                ph[1] - ph[0],
+                ph[2] - ph[1],
+                ph[3] - ph[2],
+                ph[4] - ph[3],
+                ph[5] - ph[4],
+                ph[6] - ph[5]
+            );
+        }
     }
 
     /// 03_sim.js updateCohesion — mean deviation against a tolerance that
