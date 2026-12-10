@@ -377,3 +377,32 @@ as long as its neutralizations stay maintainable.
   4.1 plain-struct baseline stays attributed: probe 2.2 + pair fetch 1.45 +
   physics (was always there).  Per D15 the next lever when needed is
   cohort-graduation of chosen mechanics, not micro-optimizing the dispatch.
+
+### 02a-2 lessons (CoreState + the (core, world) phases, 2026-12-09)
+
+- **CoreState extracted**: Battle = `{ core: CoreState, world }` — all 19
+  plain-state fields (field/armies/grid/rng/clocks/work/astar/fc/last_plan/
+  order lists/pair queries) in one struct.  The disjoint-field borrow pattern
+  (`&mut self.core` + `&mut self.world` as two FIELDS of self) is the phase
+  functions' foundation: every phase now takes `(core: &mut CoreState,
+  world: &mut World)` and calls cleanly through both.
+- **Stages 1–2 landed green** (extraction; traffic, routes, grid, movement,
+  cohesion, stats, formation-systems, update_passage, update_anchor,
+  resolve_contacts converted).  Stage B (the Schedule shell) is scoped:
+  CoreState → a Resource via remove/insert inside exclusive systems
+  (`fn(&mut World)` popping core, running the phase fn, re-inserting);
+  `FrameInput { dt }` + the `.chain()`ed JS order + SingleThreadedExecutor;
+  `update()` shrinks to resource-set + run.  The setup methods (muster/spawn/
+  order_move/adopt) keep `&mut self` with the same remove/insert idiom around
+  their core mutations.
+- **The helpers**: free fns `form/form_mut/mem/mem_mut/member_poses(core,
+  world, …)` in battle.rs are the phase vocabulary; associated fns
+  (`Battle::update_traffic(core, world)`, `Battle::move_member`-callers,
+  `Battle::resolve_contacts(core, world)`, `Battle::update_anchor(core,
+  world, …)`) replaced the `&mut self` methods.  The 1c pair machinery
+  (`form2_q`) survives unchanged inside them.
+- **Glob traps**: the rename sed `tests/*.rs` misses `tests/common/mod.rs`
+  (subdirectory) — the 02a-1 "common missed" lesson, again; fmt splits
+  `self.x` receiver chains across lines, so line-based seds leave stragglers —
+  compile-driven cleanup catches them; `drop(&mut_ref)` fires drop_non_drop.
+- Bench: perf-neutral (the phase fns are the same code re-homed).

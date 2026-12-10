@@ -13,22 +13,23 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 #![allow(unused_assignments)]
 
-use crate::battle::Battle;
+use crate::battle::{Battle, CoreState, form, form_mut, mem, mem_mut};
 use crate::math::v8_hypot;
 use crate::v8_trig;
+use bevy_ecs::world::World;
 use sim_data::config::cfg;
 use std::cmp::Ordering as StdOrdering;
 
 impl Battle {
     /// 03_sim.js dressNeeded (1397-1402).
-    pub fn dress_needed(&self, fi: usize) -> bool {
-        let f = self.form(fi);
+    pub fn dress_needed(core: &CoreState, world: &World, fi: usize) -> bool {
+        let f = form(core, world, fi);
         let lim = f.spacing * cfg::DRESS_DEV;
         let long = f._dress_t > cfg::DRESS_LONG;
         let mut max_jam_dev: Option<f64> = None;
         let mut max_jam_stuck: Option<f64> = None;
         for &mi in &f.members {
-            let m = self.mem(mi);
+            let m = mem(core, world, mi);
             if m.dev > lim {
                 max_jam_dev = Some(max_jam_dev.map_or(m.dev, |v: f64| v.max(m.dev)));
                 max_jam_stuck = Some(max_jam_stuck.map_or(m.stuck_t, |v: f64| v.max(m.stuck_t)));
@@ -43,31 +44,31 @@ impl Battle {
     /// 03_sim.js dressRanks (1404-1531) — re-seat the jammed men into the free
     /// places of the rank they stand in; returns the men re-seated (0 when
     /// nothing would be gained).
-    pub fn dress_ranks(&mut self, fi: usize) -> usize {
-        let members = self.form(fi).members.clone();
+    pub fn dress_ranks(core: &mut CoreState, world: &mut World, fi: usize) -> usize {
+        let members = form(core, world, fi).members.clone();
         let n = members.len();
-        let files = self.form(fi).files;
-        let ranks = self.form(fi).lattice_ranks;
-        let sp = self.form(fi).spacing;
-        let dep = self.form(fi).depth;
-        let n_s = self.form(fi).slot_count;
+        let files = form(core, world, fi).files;
+        let ranks = form(core, world, fi).lattice_ranks;
+        let sp = form(core, world, fi).spacing;
+        let dep = form(core, world, fi).depth;
+        let n_s = form(core, world, fi).slot_count;
         if n == 0 || files == 0 || n_s == 0 || ranks == 0 {
             return 0;
         }
-        let comp = if self.form(fi).compress_t > 0.0 {
+        let comp = if form(core, world, fi).compress_t > 0.0 {
             0.88
         } else {
             1.0
         };
-        let facing = self.form(fi).facing;
+        let facing = form(core, world, fi).facing;
         let fx = v8_trig::cos(facing);
         let fy = v8_trig::sin(facing);
         let rx = -fy;
         let ry = fx;
-        let ax = self.form(fi).anchor_x;
-        let ay = self.form(fi).anchor_y;
+        let ax = form(core, world, fi).anchor_x;
+        let ay = form(core, world, fi).anchor_y;
         let lim = sp * cfg::DRESS_DEV;
-        let long = self.form(fi)._dress_t > cfg::DRESS_LONG;
+        let long = form(core, world, fi)._dress_t > cfg::DRESS_LONG;
         let n_in_row =
             |r: usize| -> usize { (files as usize).min(n_s.saturating_sub(r * files as usize)) };
         let v_row = |r: usize| -> f64 { -(r as f64 - (ranks as f64 - 1.0) / 2.0) * dep * comp };
@@ -80,7 +81,7 @@ impl Battle {
         let mut taken = vec![0u8; n_s];
         let mut any = false;
         for i in 0..n {
-            let m = self.mem(members[i]);
+            let m = mem(core, world, members[i]);
             let dx = m.x - ax;
             let dy = m.y - ay;
             // Float32Array stores in the JS
@@ -110,7 +111,7 @@ impl Battle {
         // the places each rank may hand out: all of its own, less the late walkers'
         for i in 0..n {
             if pinned[i] != 0 {
-                let s = self.mem(members[i]).slot as usize;
+                let s = mem(core, world, members[i]).slot as usize;
                 taken[s] = 1;
             }
         }
@@ -127,7 +128,7 @@ impl Battle {
         let mut holder = vec![-1i32; n_s];
         for i in 0..n {
             if mover[i] == 0 {
-                let s = self.mem(members[i]).slot;
+                let s = mem(core, world, members[i]).slot;
                 if s >= 0 && (s as usize) < n_s {
                     holder[s as usize] = i as i32;
                 }
@@ -191,7 +192,7 @@ impl Battle {
                             break;
                         }
                         path.push((rru, s_best as usize, (cur as usize) / files as usize));
-                        cur = self.mem(members[s_best as usize]).slot;
+                        cur = mem(core, world, members[s_best as usize]).slot;
                         if rru == r {
                             chained = true;
                             break;
@@ -266,7 +267,7 @@ impl Battle {
         }
         for i in 0..n {
             if new_slot[i] < 0 {
-                new_slot[i] = self.mem(members[i]).slot;
+                new_slot[i] = mem(core, world, members[i]).slot;
             }
         }
         // worth it only if the jammed men end up markedly nearer than they stand now
@@ -285,7 +286,7 @@ impl Battle {
             if mover[i] == 0 {
                 continue;
             }
-            let m = self.mem(members[i]);
+            let m = mem(core, world, members[i]);
             let p = place(new_slot[i], ax, ay);
             before += m.dev;
             after += v8_hypot(p.0 - m.x, p.1 - m.y);
@@ -293,7 +294,7 @@ impl Battle {
         if std::env::var("DRESS_DEBUG").is_ok() {
             eprintln!(
                 "dress t={:.3} before={:.15} after={:.15}",
-                self.core.time, before, after
+                core.time, before, after
             );
         }
         if std::env::var("DRESS_DEBUG").is_ok() {
@@ -305,25 +306,25 @@ impl Battle {
         let mut changed = 0usize;
         for i in 0..n {
             let mi = members[i];
-            if new_slot[i] != self.mem(mi).slot {
-                self.mem_mut(mi).slot = new_slot[i];
+            if new_slot[i] != mem(core, world, mi).slot {
+                mem_mut(core, world, mi).slot = new_slot[i];
                 changed += 1;
             }
         }
-        self.form_mut(fi).free_slots.clear();
+        form_mut(core, world, fi).free_slots.clear();
         let mut occupied = vec![0u8; n_s];
-        for m in self.form(fi).members.iter() {
-            let s = self.mem(*m).slot;
+        for m in form(core, world, fi).members.iter() {
+            let s = mem(core, world, *m).slot;
             if s >= 0 && (s as usize) < n_s {
                 occupied[s as usize] = 1;
             }
         }
         for (i, o) in occupied.iter().enumerate() {
             if *o == 0 {
-                self.form_mut(fi).free_slots.push(i as i32);
+                form_mut(core, world, fi).free_slots.push(i as i32);
             }
         }
-        self.form_mut(fi).dirty = true;
+        form_mut(core, world, fi).dirty = true;
         changed
     }
 }

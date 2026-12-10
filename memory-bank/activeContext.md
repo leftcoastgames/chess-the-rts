@@ -19,6 +19,12 @@ command-level entity the player interfaces with) — perf-neutral
 (~10.7–11.2 ms), all fixtures byte-green. **D15 locked:** individual units are
 the contract; cohort-graduation of chosen mechanics is the first perf lever;
 no contract-breaking pre-optimization.
+**02a-2 stages 1–2 landed: CoreState extracted; every phase is a
+`(CoreState, World)` function** — traffic, routes, grid, movement, cohesion,
+stats, formation-systems, update_passage, update_anchor, resolve_contacts.
+Stage B (the Schedule shell) is scoped in techContext: exclusive systems over
+remove/insert CoreState, FrameInput, the .chain()ed JS order,
+SingleThreadedExecutor; update() shrinks to resource-set + run.
 
 ## Just finished
 - 02a-0: D10–D14 locked (constitution + every-man-an-entity revision), the

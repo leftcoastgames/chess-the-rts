@@ -69,7 +69,9 @@ impl SimHost {
     /// Live member count.
     #[func]
     pub fn member_count(&self) -> i32 {
-        self.battle.as_ref().map_or(0, |b| b.core.members.len() as i32)
+        self.battle
+            .as_ref()
+            .map_or(0, |b| b.core.members.len() as i32)
     }
 
     /// Formation count.
@@ -122,7 +124,9 @@ impl SimHost {
         if b.core.formations.is_empty() {
             return 0.0;
         }
-        let sum: f64 = (0..b.core.formations.len()).map(|fi| b.form(fi).mean_dev).sum();
+        let sum: f64 = (0..b.core.formations.len())
+            .map(|fi| b.form(fi).mean_dev)
+            .sum();
         sum / b.core.formations.len() as f64
     }
 
