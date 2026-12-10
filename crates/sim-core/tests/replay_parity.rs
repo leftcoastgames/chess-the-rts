@@ -45,6 +45,9 @@ const FIXTURES: &[(&str, usize, u64)] = &[
     ("GAP-WIDE", 2, 700),
     ("BOULDERS", 1, 551),
     ("BOULDERS", 1, 600),
+    // 01g debug: the OPEN-RANKS L1 trace diverged at tick 104 — the K104
+    // replay names the first differing field
+    ("OPEN-RANKS", 1, 104),
 ];
 
 fn intern_key(s: &str) -> &'static str {
@@ -84,6 +87,7 @@ fn hex_to_f32s(s: &str) -> Vec<f32> {
 fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) {
     b.time = st["time"].as_f64().unwrap();
     b.tick = st["tick"].as_u64().unwrap();
+    b._traffic_t = st["_traffic_t"].as_f64();
     b.work = st["work"].as_f64().unwrap();
     b.plan_work = st["plan_work"].as_f64().unwrap();
     b.plan_tick = st["plan_tick"].as_i64().unwrap();
@@ -236,6 +240,9 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
         f._queue_wait = fj["_queue_wait"].as_bool().unwrap();
         f._yield_wait = fj["_yield_wait"].as_f64().unwrap();
         f._lane_ready = fj["_lane_ready"].as_bool().unwrap();
+        // no leader: JS Infinity (JSON null) — restored faithfully
+        f._lead_gap = fj["_lead_gap"].as_f64().unwrap_or(f64::INFINITY);
+        f._lead_v = fj["_lead_v"].as_f64().unwrap_or(0.0);
         f._path_key = fj["_path_key"].as_str().map(|s| s.to_string());
         f._prev_goal = fj["_prev_goal"]
             .as_array()
@@ -374,6 +381,11 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
         st["work"].as_f64().unwrap(),
         &format!("{label} work"),
     );
+    assert_eq!(
+        b._traffic_t,
+        st["_traffic_t"].as_f64(),
+        "{label} _traffic_t"
+    );
     cmp_f64(
         b.plan_work,
         st["plan_work"].as_f64().unwrap(),
@@ -491,6 +503,49 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
             fj["lane_t"].as_f64().unwrap(),
             &format!("{who} lane_t"),
         );
+        {
+            // name -> formation index resolution for the JS object references
+            let name_index = |nm: &str| -> Option<usize> {
+                jf.iter().position(|ff| ff["name"].as_str() == Some(nm))
+            };
+            let jhb = &fj["_holdback"];
+            match (&f._holdback, jhb.is_array()) {
+                (Some(hb), true) => {
+                    let v = jhb.as_array().unwrap();
+                    cmp_f64(hb.x, v[0].as_f64().unwrap(), &format!("{who} _holdback.x"));
+                    cmp_f64(hb.y, v[1].as_f64().unwrap(), &format!("{who} _holdback.y"));
+                    cmp_f64(hb.d, v[2].as_f64().unwrap(), &format!("{who} _holdback.d"));
+                    let want_fi = name_index(v[3].as_str().unwrap());
+                    assert_eq!(Some(hb.for_fi), want_fi, "{who} _holdback._for");
+                }
+                (None, false) => {}
+                _ => panic!("{who} _holdback presence mismatch"),
+            }
+            let jl = &fj["_leader"];
+            match (f._leader, jl.as_str()) {
+                (Some(li), Some(nm)) => {
+                    assert_eq!(name_index(nm), Some(li), "{who} _leader");
+                }
+                (None, None) => {}
+                _ => panic!("{who} _leader presence mismatch"),
+            }
+            // no leader: JS Infinity (JSON null) — ours f64::INFINITY
+            let jlg = fj["_lead_gap"].as_f64();
+            let lead_gap_ok = match (f._lead_gap.is_infinite(), jlg) {
+                (true, None) => true,
+                _ => f._lead_gap.to_bits() == jlg.unwrap_or(f64::NAN).to_bits(),
+            };
+            assert!(
+                lead_gap_ok,
+                "{who} _lead_gap: rust {:+e} vs js {:?}",
+                f._lead_gap, jlg
+            );
+            cmp_f64(
+                f._lead_v,
+                fj["_lead_v"].as_f64().unwrap_or(0.0),
+                &format!("{who} _lead_v"),
+            );
+        }
         cmp_f64(
             f.lane_half,
             fj["lane_half"].as_f64().unwrap(),

@@ -160,6 +160,17 @@ impl Member {
 }
 
 // __FORMATION__
+/// 03b `_holdback` — where a block stands to let another by, and for whom
+/// (the holding point is a place to wait, not an order).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Holdback {
+    pub x: f64,
+    pub y: f64,
+    /// how far off the holding point is (0: stand right here)
+    pub d: f64,
+    /// the friend this block is held for (formation index)
+    pub for_fi: usize,
+}
 /// 03_sim `_pass` — one probe's verdict on the way ahead (03_sim.js:790), kept
 /// until the formation's next probe tick.
 #[derive(Clone, Copy, Debug)]
@@ -295,7 +306,7 @@ pub struct Formation {
     pub _m_a: Vec<f64>,
     pub _m_b: Vec<f64>,
     pub _m_k: Vec<f64>,
-    pub _holdback: Option<(f64, f64)>,
+    pub _holdback: Option<Holdback>,
     pub _rp: (f64, f64, f64, f64),
     /// JS `routX`/`routY` — the rout bearing (plan 03; `|| 1` / `|| 0`)
     pub rout_x: f64,
@@ -325,6 +336,12 @@ pub struct Formation {
 }
 // __IMPL__
 impl Formation {
+    /// a synthetic shape for the separating-axis tests (the traffic pass's
+    /// ghost presser): the ctor defaults, with the caller overriding metrics.
+    pub fn ghost() -> Self {
+        Self::new(0, 0.0, 0.0, 0.0, String::new(), 0)
+    }
+
     /// 03_sim.js Formation ctor defaults.
     #[allow(clippy::too_many_arguments)]
     pub fn new(army: usize, x: f64, y: f64, facing: f64, name: String, id: u32) -> Self {
@@ -402,7 +419,7 @@ impl Formation {
             _goal_wait_pt: None,
             _goal_wait_t: 0.0,
             _leader: None,
-            _lead_gap: 0.0,
+            _lead_gap: 0.0, // 03_sim:142 ctor — traffic rewrites it (Infinity when leaderless)
             _lead_v: 0.0,
             _queue_wait: false,
             _yield_wait: 0.0,
@@ -500,6 +517,8 @@ pub struct Battle {
     pub rng: Mulberry32,
     pub time: f64,
     pub tick: u64,
+    /// JS `_trafficT` — when updateTraffic last ran (Option: never so far)
+    pub _traffic_t: Option<f64>,
     /// route-search work, this tick and in all (03b `_work`/`_planWork`)
     pub work: f64,
     pub plan_work: f64,
@@ -579,6 +598,7 @@ impl Battle {
             rng,
             time: 0.0,
             tick: 0,
+            _traffic_t: None,
             work: 0.0,
             plan_work: 0.0,
             plan_tick: -1,
@@ -756,7 +776,7 @@ impl Battle {
 
         // 0. traffic between friendly blocks: lanes held open, right of way
         if self.tick.is_multiple_of(5) {
-            // update_traffic(dt) — plan 01e
+            self.update_traffic();
         }
 
         // 1. formation anchors, slots — LIVE (plan 01c)

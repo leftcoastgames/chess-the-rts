@@ -33,6 +33,14 @@ const COURSES: &[(&str, usize, Option<usize>)] = &[
     ("CHANNEL", 2, None),
     ("GAP-NARROW", 1, None),
     ("GAP-NARROW", 2, None),
+    // plan 01g: the multi-cohort traces are captured and committed
+    // (OPEN-RANKS/OVERTAKE/FRIEND-LINE/CONVOY/CROSS x L1/L2) but their hash
+    // gates are PENDING: OPEN-RANKS L1 diverges at tick 104 — our jammed
+    // member's stuck clock reads 0.99 s where the JS's reads 2.1 s, so our
+    // dress_needed stays false and the tick-104 dress never fires.  The
+    // fixtures + the harness probes (PAIR_DEBUG/DEVLOG_TICK/FACELOG/COH_DEBUG)
+    // are in place; the hunt resumes with them.  Re-enable per course as the
+    // divergences close.
 ];
 
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;

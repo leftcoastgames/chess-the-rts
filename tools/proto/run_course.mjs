@@ -349,6 +349,7 @@ const N = (v) => (v === undefined || v === null ? null : v);
 function dumpState(b) {
   return {
     time: b.time, tick: b.tick, work: b._work, plan_work: b._planWork, plan_tick: b._planTick,
+    _traffic_t: b._trafficT == null ? null : b._trafficT,
     formations: b.formations.map((f) => ({
       id: f.id, army: b.armies.indexOf(f.army),
       anchor: [f.anchor.x, f.anchor.y], facing: f.facing, av: [f.avx, f.avy],
@@ -384,6 +385,9 @@ function dumpState(b) {
       _replan: f._replan, _route_s: f._routeS, _route_off: f._routeOff,
       path_idx: f.pathIdx,
       _queue_wait: f._queueWait, _yield_wait: f._yieldWait, _lane_ready: f._laneReady,
+      _holdback: f._holdback ? [f._holdback.x, f._holdback.y, f._holdback.d, f._holdback._for.name] : null,
+      _leader: f._leader ? f._leader.name : null,
+      _lead_gap: f._leadGap == null ? null : f._leadGap, _lead_v: f._leadV == null ? null : f._leadV,
       _path_key: N(f._pathKey),
       _prev_goal: f._prevGoal ? [f._prevGoal.x, f._prevGoal.y] : null,
       _look: [f._look.x, f._look.y],
@@ -464,14 +468,26 @@ function runReplay(id, level, k) {
     const anchor = "      this.latShift += clamp(cT - this.latShift, -rate, rate);";
     if (!src3.includes(anchor)) throw new Error("passage-debug anchor missing");
     (0, eval)(src3.replace(anchor, anchor + `
-      console.log("pass t=" + battle.time.toFixed(3) + " col=" + this.column + " files=" + this.files + " line=" + (this.column ? this.filesLine : this.files) + " wCur=" + (this._pass && this._pass.wCur) + " wAdv=" + (this._pass && this._pass.wAdv) + " lo=" + (this._pass && this._pass.lo) + " hi=" + (this._pass && this._pass.hi) + " need=" + (this._pass && this._pass.need) + " lead=" + (U.CONFIG.PASS_LEAD * this.speed + this.glideLead()));`));
+      console.log("pass t=" + battle.time.toFixed(3) + " col=" + this.column + " files=" + this.files + " line=" + (this.column ? this.filesLine : this.files) + " wCur=" + (this._pass && this._pass.wCur) + " wAdv=" + (this._pass && this._pass.wAdv) + " lo=" + (this._pass && this._pass.lo) + " hi=" + (this._pass && this._pass.hi) + " need=" + (this._pass && this._pass.need) + " lead=" + (U.CONFIG.PASS_LEAD * this.speed + this.glideLead()));
+      if (this.laneT > 0 || this.laneHalf > 0) console.log("lane t=" + battle.time.toFixed(3) + " laneT=" + this.laneT + " half=" + this.laneHalf + " axis=" + this.laneAxis + " off=" + this.laneOff + " side=" + this.laneSide + " for=" + this.laneFor + " W=" + this._laneW + " ready=" + this._laneReady + " meanDev=" + this.meanDev);`));
   } else if (process.env.DEVLOG_TICK) {
     // log every man's dev/target at one tick (the far-count threshold hunt)
     let src3b = fs.readFileSync(path.join(REF, "03b_battle.js"), "utf8");
     const danchor = "      const d = Math.sqrt(dx * dx + dy * dy);";
     if (!src3b.includes(danchor)) throw new Error("devlog anchor missing");
-    src3b = src3b.replace(danchor, danchor + `\n      if (this.tick === Number(process.env.DEVLOG_TICK)) console.log("dev " + m.id + " " + m.dev + " tx=" + tx + " ty=" + ty);`);
+    src3b = src3b.replace(danchor, danchor + `\n      if (this.tick === Number(process.env.DEVLOG_TICK)) console.log("dev " + m.id + " slot=" + m.slot + " " + m.dev + " stuck=" + m.stuckT + " tx=" + tx + " ty=" + ty);`);
     (0, eval)(src3b);
+    // dressNeeded inputs + the dress gain check (03_sim 1397-1402, 1519)
+    let src3 = fs.readFileSync(path.join(REF, "03_sim.js"), "utf8");
+    const dn_anchor = "      const C2 = U.CONFIG, lim = this.spacing * C2.DRESS_DEV;";
+    if (!src3.includes(dn_anchor)) throw new Error("dressneeded anchor missing");
+    const for_anchor = "      for (const m of this.members) if (m.dev > lim && (long || m.stuckT > C2.DRESS_STUCK)) return true;";
+    if (!src3.includes(for_anchor)) throw new Error("dressneeded for-anchor missing");
+    src3 = src3.replace(for_anchor, `      { let mxD = null, mxS = null, over = false; for (const mm of this.members) if (mm.dev > lim) { over = true; mxD = mxD == null ? mm.dev : Math.max(mxD, mm.dev); mxS = mxS == null ? mm.stuckT : Math.max(mxS, mm.stuckT); } if (over) console.log("dress_needed t=" + this._dressT.toFixed(3) + " long=" + long + " lim=" + lim + " max_dev=" + mxD + " max_stuck=" + mxS); }
+` + for_anchor);
+    const dress_anchor = "      if (!(after <= before * C2.DRESS_GAIN)) return 0;";
+    if (!src3.includes(dress_anchor)) throw new Error("dress anchor missing");
+    (0, eval)(src3.replace(dress_anchor, dress_anchor + `\n      console.log("dress t=" + this.battle.time.toFixed(3) + " before=" + before + " after=" + after + " newslot=" + Array.from(newSlot));`));
   } else if (process.env.PAIR_DEBUG) {
     let src3b = fs.readFileSync(path.join(REF, "03b_battle.js"), "utf8");
     // inject inside the bump branch (vn, inv, j all in scope there)
@@ -484,7 +500,7 @@ function runReplay(id, level, k) {
   const b2 = buildBattle();
   const F = U.Formation.prototype, B = U.Battle.prototype;
   F.updateMorale = () => {};      // plan 03 (advances deathT + morale flow)
-  B.updateTraffic = () => {};     // plan 01e
+  // updateTraffic stays LIVE from plan 01g on — the port is real
   B.tryStartCharge = () => {};    // plan 03
   B.updateTrample = () => {};     // plan 03
   if (id.startsWith("GAP-")) {

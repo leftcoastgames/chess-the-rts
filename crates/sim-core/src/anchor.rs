@@ -104,7 +104,23 @@ impl Battle {
         pad: f64,
         as_line: bool,
     ) -> bool {
-        let a = &self.formations[fi_a];
+        self.blocks_overlap_shape(&self.formations[fi_a], ax, ay, fi_b, bx, by, pad, as_line)
+    }
+
+    /// the separating-axis test against a (possibly synthetic) shape — the
+    /// traffic pass builds a ghost presser shape (facing + lattice metrics).
+    #[allow(clippy::too_many_arguments)] // the JS signature, mirrored
+    pub fn blocks_overlap_shape(
+        &self,
+        a: &crate::battle::Formation,
+        ax: f64,
+        ay: f64,
+        fi_b: usize,
+        bx: f64,
+        by: f64,
+        pad: f64,
+        as_line: bool,
+    ) -> bool {
         let b = &self.formations[fi_b];
         let (ca, sa) = (v8_trig::cos(a.facing), v8_trig::sin(a.facing));
         let (cb, sb) = (v8_trig::cos(b.facing), v8_trig::sin(b.facing));
@@ -327,9 +343,9 @@ impl Battle {
             let f = &self.formations[fi];
             if let (Some(hb), Some(_)) = (f._holdback, goal) {
                 yielding = true;
-                let d = ((f.anchor_x - hb.0).powi(2) + (f.anchor_y - hb.1).powi(2)).sqrt();
+                let d = ((f.anchor_x - hb.x).powi(2) + (f.anchor_y - hb.y).powi(2)).sqrt();
                 if d > 6.0 {
-                    goal = Some(hb);
+                    goal = Some((hb.x, hb.y));
                     held = true;
                 } else {
                     goal = None;
@@ -922,9 +938,49 @@ impl Battle {
         // ---- compacting gaps after casualties: gated on deathT > 1.2 s —
         // deathT advances in updateMorale (plan 03), so this never fires in the
         // movement slice; compactRanks ports with the casualty slice ----
-        // ---- dressing ranks after a march: gated on _dressT > DRESS_WAIT
-        // (2.5 s of standing) — the GAP-WIDE trace window (50 s, arrival ~49 s)
-        // ends before the 2.5 s settle completes; dressRanks ports in 01f ----
+        // ---- dressing ranks after a march: men a wheel or a squeeze left on
+        // the wrong side of comrades in place cannot push through them (bodies
+        // are hard); once the body has stood still a moment they take the
+        // nearest free places (03_sim 1323-1335) ----
+        {
+            let f = &self.formations[fi];
+            let av_mag_here = (f.avx * f.avx + f.avy * f.avy).sqrt();
+            let n_m = f.members.len();
+            let halted = goal.is_none()
+                && av_mag_here < 0.5
+                && f.dest_facing.is_none()
+                && n_m > 0
+                && !f.wheeling
+                && f.state != MoraleState::Routing
+                && f.in_contact_t <= 0.0;
+            if halted {
+                let (now, tick) = (self.time, self.tick);
+                let needs = self.dress_needed(fi);
+                let fire = {
+                    let f = &mut self.formations[fi];
+                    f._dress_t += dt;
+                    let gate15 = tick
+                        .checked_add(f.id as u64)
+                        .is_some_and(|t| t.is_multiple_of(15));
+                    let fire = !f._dress_done
+                        && f._dress_t > cfg::DRESS_WAIT
+                        && now - f.dress_t2 > cfg::DRESS_INT
+                        && gate15
+                        && needs;
+                    if fire {
+                        f.dress_t2 = now;
+                    }
+                    fire
+                };
+                if fire && self.dress_ranks(fi) == 0 {
+                    self.formations[fi]._dress_done = true;
+                }
+            } else {
+                let f = &mut self.formations[fi];
+                f._dress_t = 0.0;
+                f._dress_done = false;
+            }
+        }
         // ---- enemyGap — plan 03 (nearestEnemyFormation is None in courses) ----
         // ---- updatePassage — the way ahead narrows: close up, squeeze, glide sideways ----
         self.update_passage(fi, dt);

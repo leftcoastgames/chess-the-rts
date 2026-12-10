@@ -10,6 +10,7 @@ pub mod anchor;
 pub mod battle;
 pub mod contacts;
 pub mod courses;
+pub mod dress;
 pub mod field;
 pub mod formation;
 pub mod grid;
@@ -22,6 +23,7 @@ pub mod rng;
 pub mod routes;
 pub mod systems;
 pub mod terrain;
+pub mod traffic;
 pub mod v8_trig;
 pub mod world;
 
