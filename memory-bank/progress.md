@@ -126,3 +126,15 @@
   all byte-exact with updatePassage LIVE on both sides.
 - 01g remains: traffic/lanes (03b 757-1055) — nothing waits on it; the sixteen-course
   bars gate needs the multi-cohort courses it unlocks.
+
+## Plan 01g — traffic + dress (partially gated)
+- traffic.rs: updateTraffic (bookkeeping/lanes/follow-yield/queue) + laneRoom +
+  yieldPoint; lane branch of computeSlots; Holdback struct; _traffic_t.
+- dress.rs: dressNeeded + dressRanks (chain-and-fill, Float32Array u/v,
+  stable sorts); the 03_sim 1323-1335 gate wired into update_anchor.
+- friendFees' lane branch wired (the stander-parting fee; the 01e unimplemented
+  panic gone).
+- 24 replay fixtures byte-exact (traffic + dress live); 10 multi-cohort trace
+  fixtures captured + committed; their hash gates PENDING on the OPEN-RANKS
+  stuck-clock divergence (see techContext 01g lessons). Standing gates green:
+  statics, 01b-f replays, GAP traces, astar/trig/hypot, check.sh GATE GREEN.

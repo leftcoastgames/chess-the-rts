@@ -2,21 +2,21 @@
 
 ## Current task
 
-**Plan 01 — the movement & traffic port** (in progress):
+**Plan 01 — the movement & traffic port** (01g landed, one divergence open):
 
-- ✅ **01a** — reference harness + oracle traces + byte-exact
-  field/terrain/layout/lattice ports (`tests/ref_parity.rs` green)
-- ✅ **01b** — men move: `moveMember`/`integrate`/`resolveContacts`/stamina/
-  `updateCohesion` ported; **state-replay parity green** — 9 fixtures
-  (GAP-WIDE/NARROW × L1/L2 × mid-march K points), every member & formation
-  field byte-exact after one live tick (`tests/replay_parity.rs`)
-- 🔨 **01c** — the body moves: `updateAnchor` (03_sim 960–1352): wheel/walk/
-  hold/stall laws, route pursue; then full-tick trace parity on the GAP
-  courses (`--trace` mode, FNV hashes)
-- ⬜ 01d — routes: astar + fees + work budget (03b 1314–1693)
-- ⬜ 01e — traffic: lanes/yield/follow/goal-wait (03b 757–1055)
-- ⬜ 01f — passages: close-up/glide/redeal/assignment (03_sim 406–960)
-- ⬜ 01g — the course bars gate + FIELD honest report
+- ✅ **01a–01f** — harness/oracle, movement, anchors, routes, v8 trig, passages:
+  all byte-exact (18 static layouts, 24 replay fixtures, 8 course traces at
+  1500 ticks, watch reports)
+- 🔨 **01g** — traffic.rs (lanes/yield/follow/queues + laneRoom + yieldPoint),
+  the computeSlots lane branch, dress.rs (dressNeeded/dressRanks), friendFees'
+  lane branch: **24 replay fixtures byte-exact**; 10 multi-cohort trace
+  fixtures captured + committed, **hash gates parked** on one divergence:
+  OPEN-RANKS L1 tick 104 — our jam member's stuck clock reads 0.99 s where
+  the JS reads 2.1 s, so the tick-104 dress doesn't fire (hunt notes +
+  instruments: techContext 01g lessons; K104 fixture committed)
+- next: close the stuck clock (K104 + DEVLOG/FACELOG), re-enable the five
+  courses' trace gates, then the bars + FIELD report
+- then plan 02 (Godot viewer on the faithful engine) or plan 03 (combat)
 
 ## Open questions
 

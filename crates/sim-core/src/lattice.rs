@@ -11,6 +11,7 @@ use crate::battle::{Battle, Slot};
 use crate::v8_trig;
 use sim_data::config::cfg;
 use sim_data::tables;
+use std::cmp::Ordering;
 
 /// autoFiles — the default frontage for a strength (01_util.js port).
 fn auto_files(n: u32) -> u32 {
@@ -142,6 +143,116 @@ impl Battle {
             1.0
         };
         let mr = cfg::MEMBER_R;
+        // ---- the lane: ranks held open for a faster friend (03_sim 229-295) ----
+        // (the parting opens from closed at a pace the wings can walk, and
+        // closes again at one they can walk home: a place never outruns its man)
+        let mut lane = 0.0f64;
+        {
+            let f = &mut self.formations[fi];
+            if f.lane_half > 0.0 {
+                let t_now = self.time;
+                if !f._lane_w.is_normal() {
+                    f._lane_w = 0.0;
+                }
+                let ddt = match f._lane_wt {
+                    Some(wt) if t_now > wt => (t_now - wt).min(0.25),
+                    _ => 0.0,
+                };
+                f._lane_wt = Some(t_now);
+                if ddt > 0.0 {
+                    // a man shares his walk between the body's pace along the
+                    // lane and his walk across it: the lane widens at what is
+                    // left, short of the limit
+                    let along = (f.avx * v8_trig::cos(f.lane_axis)
+                        + f.avy * v8_trig::sin(f.lane_axis))
+                    .abs();
+                    let walk = f.speed * self.field.terrain_speed_at(f.anchor_x, f.anchor_y);
+                    let share = walk * cfg::LANE_WALK;
+                    let pace = (share * share - along * along).max(0.0).sqrt();
+                    let target = if f.lane_t > 0.0 { f.lane_half } else { 0.0 };
+                    f._lane_w += (target - f._lane_w).clamp(-pace * ddt, pace * ddt);
+                }
+                lane = f._lane_w;
+                // keep laneHalf as the record of how wide the parting was
+                if lane <= 0.5 && f.lane_t <= 0.0 && f._lane_done.is_none() {
+                    f._lane_done = Some(t_now);
+                }
+                if let Some(done) = f._lane_done
+                    && t_now - done > 5.0
+                {
+                    f.lane_half = 0.0;
+                    f._lane_done = None;
+                    f._lane_w = 0.0;
+                }
+            }
+        }
+        let lane_target: Option<Vec<f64>> = if lane != 0.0 {
+            let f = &self.formations[fi];
+            let lfx = v8_trig::cos(f.lane_axis);
+            let lfy = v8_trig::sin(f.lane_axis);
+            let par = (fx * lfx + fy * lfy).abs(); // 1: files run across the lane
+            let n_sl = if par >= 0.5 { files } else { ranks } as usize;
+            let k1 = rx * -lfy + ry * lfx;
+            let k2 = fx * -lfy + fy * lfx; // across = along*k1 - back*k2
+            let mut t_vec = vec![0.0f64; n_sl];
+            let mut pos: Vec<(usize, f64)> = Vec::new();
+            for g in 0..n_sl {
+                let a_sl = if par >= 0.5 {
+                    (g as f64 - (files as f64 - 1.0) / 2.0) * sp
+                } else {
+                    0.0
+                };
+                let b_sl = if par >= 0.5 {
+                    0.0
+                } else {
+                    (g as f64 - (ranks as f64 - 1.0) / 2.0) * dep
+                };
+                pos.push((g, a_sl * k1 - b_sl * k2));
+            }
+            let step = if par >= 0.5 { sp } else { dep };
+            for (g, across) in &pos {
+                t_vec[*g] = *across; // where it stands: it keeps it unless it lies in the lane
+            }
+            let off = f.lane_off;
+            let lo = off - lane;
+            let hi = off + lane;
+            let in_lane = |q: f64| q >= lo && q < hi;
+            let only = f.lane_side;
+            let mut wings: [Vec<(usize, f64)>; 2] = [
+                pos.iter().copied().filter(|(_, a)| *a < off).collect(),
+                pos.iter().copied().filter(|(_, a)| *a >= off).collect(),
+            ];
+            if only != 0.0 {
+                let from = if only > 0.0 { 0usize } else { 1usize };
+                let moving: Vec<(usize, f64)> = wings[from]
+                    .iter()
+                    .copied()
+                    .filter(|(_, a)| in_lane(*a))
+                    .collect();
+                wings[1 - from].extend(moving);
+                wings[from].retain(|(_, a)| !in_lane(*a));
+            }
+            wings[0].sort_by(|a2, b2| b2.1.partial_cmp(&a2.1).unwrap_or(Ordering::Equal));
+            wings[1].sort_by(|a2, b2| a2.1.partial_cmp(&b2.1).unwrap_or(Ordering::Equal));
+            for side in 0..2usize {
+                for (j, (g, _)) in wings[side].iter().enumerate() {
+                    t_vec[*g] = if side != 0 {
+                        hi + step * 0.5 + step * j as f64
+                    } else {
+                        lo - step * 0.5 - step * j as f64
+                    };
+                }
+            }
+            Some(t_vec)
+        } else {
+            None
+        };
+        let (lane_lfx, lane_lfy) = if lane != 0.0 {
+            let f = &self.formations[fi];
+            (v8_trig::cos(f.lane_axis), v8_trig::sin(f.lane_axis))
+        } else {
+            (0.0, 0.0)
+        };
         let now_t = self.time;
         let fu = files as usize;
         {
@@ -183,6 +294,19 @@ impl Battle {
             back *= comp;
             let mut sx = ax + rx * along - fx * back;
             let mut sy = ay + ry * along - fy * back;
+            if let Some(t_vec) = &lane_target {
+                // this slot's slice steps to its wing's packed place (order kept)
+                let across = along * (rx * -lane_lfy + ry * lane_lfx)
+                    - back * (fx * -lane_lfy + fy * lane_lfx);
+                let sel = if (fx * lane_lfx + fy * lane_lfy).abs() >= 0.5 {
+                    col
+                } else {
+                    row
+                };
+                let push = t_vec[sel as usize] - across;
+                sx += -lane_lfy * push;
+                sy += lane_lfx * push;
+            }
             if self.field.clearance_at(sx, sy) < mr {
                 if self.field.clearance_at(ax, ay) < mr {
                     // the anchor itself is wedged in: fall back to nearest clear ground

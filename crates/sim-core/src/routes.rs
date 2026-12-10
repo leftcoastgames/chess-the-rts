@@ -85,7 +85,7 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
         b.fc = vec![0f32; n];
     }
     let mut fc = std::mem::take(&mut b.fc);
-    let (m_hx, m_hy, mover_speed, mover_bound, press, margin) = {
+    let (m_hx, m_hy, mover_speed, mover_bound, press) = {
         let f = &b.formations[fi];
         (
             (f.files - 1) as f64 * f.spacing / 2.0,
@@ -93,7 +93,6 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
             f.speed,
             f.bound_radius,
             cfg::LANE_PRESS,
-            cfg::LANE_MARGIN,
         )
     };
     let (mv_ax, mv_ay) = (b.formations[fi].anchor_x, b.formations[fi].anchor_y);
@@ -134,10 +133,14 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
         // nor a stander with no order in hand, where its ranks have ground to
         // part into for a lane along the mover's line of approach
         if no_order && crate::math::v8_hypot(o_avx, o_avy) < 5.0 {
+            // a stander with ground to part into a lane along the mover's line
+            // of approach: not in the way (the traffic pass guarantees the part)
             let th = v8_trig::atan2(o_ay - mv_ay, o_ax - mv_ax);
-            // laneRoom — plan 01e (multi-cohort courses only)
-            let _ = (th, mover_bound + margin);
-            unimplemented!("laneRoom ports with plan 01e");
+            if b.lane_room(o, th, mover_bound + cfg::LANE_MARGIN, 0.0)
+                .is_some()
+            {
+                continue;
+            }
         }
         let th = v8_trig::atan2(o_ay - mv_ay, o_ax - mv_ax);
         let dd = th - o_facing;
