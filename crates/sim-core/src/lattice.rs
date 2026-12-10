@@ -157,8 +157,9 @@ impl Battle {
         let mut lane = 0.0f64;
         // hoisted reads: the lane block mutates the formation, so time and the
         // ground's pace are taken before the mutable fetch (both live in world)
-        let t_now = self.time;
+        let t_now = self.core.time;
         let terrain = self
+            .core
             .field
             .terrain_speed_at(self.form(fi).anchor_x, self.form(fi).anchor_y);
         {
@@ -266,7 +267,7 @@ impl Battle {
         } else {
             (0.0, 0.0)
         };
-        let now_t = self.time;
+        let now_t = self.core.time;
         let fu = files as usize;
         {
             let f = self.form_mut(fi);
@@ -320,10 +321,10 @@ impl Battle {
                 sx += -lane_lfy * push;
                 sy += lane_lfx * push;
             }
-            if self.field.clearance_at(sx, sy) < mr {
-                if self.field.clearance_at(ax, ay) < mr {
+            if self.core.field.clearance_at(sx, sy) < mr {
+                if self.core.field.clearance_at(ax, ay) < mr {
                     // the anchor itself is wedged in: fall back to nearest clear ground
-                    let p = self.field.nearest_clear_point(sx, sy, mr);
+                    let p = self.core.field.nearest_clear_point(sx, sy, mr);
                     sx = p.0;
                     sy = p.1;
                 } else {
@@ -338,7 +339,7 @@ impl Battle {
                         let t = s as f64 / steps as f64;
                         let px = ax + (sx - ax) * t;
                         let py = ay + (sy - ay) * t;
-                        if self.field.clearance_at(px, py) < mr {
+                        if self.core.field.clearance_at(px, py) < mr {
                             break;
                         }
                         gx = px;
@@ -482,7 +483,7 @@ impl Battle {
         };
         let (fx, fy) = (v8_trig::cos(facing), v8_trig::sin(facing));
         let (rx, ry) = (-fy, fx);
-        let (w, h, margin) = (self.field.w, self.field.h, cfg::MEMBER_R);
+        let (w, h, margin) = (self.core.field.w, self.core.field.h, cfg::MEMBER_R);
         for i in 0..slot_count {
             let along = ((i % files as usize) as f64 - (files as f64 - 1.0) / 2.0) * sp;
             let back = ((i / files as usize) as f64 - (ranks as f64 - 1.0) / 2.0) * dep;
@@ -491,7 +492,7 @@ impl Battle {
             if sx < margin || sy < margin || sx > w - margin || sy > h - margin {
                 return false; // over the border
             }
-            if !self.field.passable(sx, sy) {
+            if !self.core.field.passable(sx, sy) {
                 return false;
             }
         }
@@ -503,7 +504,7 @@ impl Battle {
     pub fn fit_lattice(&self, fi: usize, x: f64, y: f64, facing: f64) -> Option<(f64, f64)> {
         const STEP: f64 = 16.0;
         const RINGS: i64 = 16;
-        let (w, h) = (self.field.w, self.field.h);
+        let (w, h) = (self.core.field.w, self.core.field.h);
         for k in 0..=RINGS {
             for i in -k..=k {
                 for j in -k..=k {
@@ -555,14 +556,14 @@ impl Battle {
             let hd = lattice_ranks as f64 * depth / 2.0;
             let c = v8_trig::cos(fa).abs();
             let s = v8_trig::sin(fa).abs();
-            let mx = (c * hd + s * hw + 8.0).min(self.field.w / 2.0);
-            let my = (s * hd + c * hw + 8.0).min(self.field.h / 2.0);
-            dx = dx.clamp(mx, self.field.w - mx);
-            dy = dy.clamp(my, self.field.h - my);
+            let mx = (c * hd + s * hw + 8.0).min(self.core.field.w / 2.0);
+            let my = (s * hd + c * hw + 8.0).min(self.core.field.h / 2.0);
+            dx = dx.clamp(mx, self.core.field.w - mx);
+            dy = dy.clamp(my, self.core.field.h - my);
             // ground for the ranks: an order onto water, rock or a shore is
             // taken at the nearest spot where the whole block can stand
-            if !self.field.passable(dx, dy)
-                && let Some(p) = self.field.nearest_open_tile(dx, dy, None, None, None)
+            if !self.core.field.passable(dx, dy)
+                && let Some(p) = self.core.field.nearest_open_tile(dx, dy, None, None, None)
             {
                 dx = p.0;
                 dy = p.1;
@@ -574,7 +575,7 @@ impl Battle {
                 dy = p.1;
             }
         }
-        let now = self.time;
+        let now = self.core.time;
         let f = self.form_mut(fi);
         f.dest = Some((dx, dy));
         f.attack_target = None;

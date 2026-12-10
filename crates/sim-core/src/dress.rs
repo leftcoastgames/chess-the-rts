@@ -293,7 +293,7 @@ impl Battle {
         if std::env::var("DRESS_DEBUG").is_ok() {
             eprintln!(
                 "dress t={:.3} before={:.15} after={:.15}",
-                self.time, before, after
+                self.core.time, before, after
             );
         }
         if std::env::var("DRESS_DEBUG").is_ok() {
