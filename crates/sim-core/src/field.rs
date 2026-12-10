@@ -136,14 +136,15 @@ impl Field {
         (x, y)
     }
 
-    /// nearest open tile centre to (x, y) — 03b_battle.js nearestOpenTile
-    /// (the `blocked` filter arrives with the traffic slice, plan 01e).
+    /// nearest open tile centre to (x, y) — 03b_battle.js nearestOpenTile;
+    /// `blocked` is the goal-wait's friendly-block predicate (03_sim 1062).
     pub fn nearest_open_tile(
         &self,
         x: f64,
         y: f64,
         fx: Option<f64>,
         fy: Option<f64>,
+        blocked: Option<&dyn Fn(f64, f64) -> bool>,
     ) -> Option<(f64, f64)> {
         let ts = cfg::TILE as f64;
         let c0 = ((x / ts) as i64).clamp(0, self.cols as i64 - 1);
@@ -170,6 +171,11 @@ impl Field {
                     }
                     let px = (c as f64 + 0.5) * ts;
                     let py = (r as f64 + 0.5) * ts;
+                    if let Some(blocked) = blocked
+                        && blocked(px, py)
+                    {
+                        continue;
+                    }
                     let dd = match (fx, fy) {
                         (Some(fx), Some(fy)) => (fx - px) * (fx - px) + (fy - py) * (fy - py),
                         _ => (x - px) * (x - px) + (y - py) * (y - py),

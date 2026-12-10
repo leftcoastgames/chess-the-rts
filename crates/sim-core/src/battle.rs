@@ -75,7 +75,8 @@ pub struct Member {
     pub avoid_side: f64,
     pub avoid_t: f64,
     pub wall_t: f64,
-    pub fled: bool,
+    /// JS `fled` — undefined until a routing man exits the field
+    pub fled: Option<bool>,
     // ---- contact-pass bookkeeping (resolveContacts) ----
     /// JS `_partWith` — the pusher this member agreed to part for
     pub part_with: Option<u32>,
@@ -92,7 +93,8 @@ pub struct Member {
     /// JS `_hT` — next checkpoint time
     pub h_t: Option<f64>,
     /// JS `_hFlip` — which checkpoint pair is current
-    pub h_flip: bool,
+    /// JS `_hFlip` — undefined until the first checkpoint (Option: null in dumps)
+    pub h_flip: Option<bool>,
     pub hx: Option<f64>,
     pub hy: Option<f64>,
     pub hx2: Option<f64>,
@@ -140,7 +142,7 @@ impl Member {
             avoid_side: 0.0,
             avoid_t: 0.0,
             wall_t: 0.0,
-            fled: false,
+            fled: None,
             part_with: None,
             part_s: None,
             charge_spd: None,
@@ -150,7 +152,7 @@ impl Member {
             bleed_tick: None,
             knock_at: None,
             h_t: None,
-            h_flip: false,
+            h_flip: None,
             hx: None,
             hy: None,
             hx2: None,
@@ -765,6 +767,166 @@ impl Battle {
     /// 03b_battle.js update(dt) — the tick pipeline, in the prototype's exact
     /// order.  Movement slice: the anchors (plan 01c), traffic (01e), combat
     /// and morale (03) are ordered stubs, each commented with its slice.
+    /// The JS builds each formation's two shared paths — the straggler detour
+    /// (03b 599-608) and the pocket-escape route (03b 723-736) — lazily inside
+    /// moveMember, time-gated (0.5 s / 1.0 s).  Their gates read only
+    /// phase-start state (slot targets, member positions, clearance), so
+    /// detecting the needs and building here spends the same work for the
+    /// same paths one step earlier.  (Found live on CONVOY L2 at tick 603.)
+    fn prebuild_member_paths(&mut self, dt: f64) {
+        let time = self.time;
+        #[derive(PartialEq)]
+        enum Detour {
+            None,
+            Anchor,
+            Waypoint,
+            Shared,
+        }
+        for mi in 0..self.members.len() {
+            if self.members[mi].dead {
+                continue;
+            }
+            let fi = self.members[mi].formation;
+            let t = {
+                let m = &self.members[mi];
+                sim_data::tables::unit(m.type_key)
+            };
+            // ---- the detour target (03b 580-608), read-only pass ----
+            let (detour, esc_gate) = {
+                let f = &self.formations[fi];
+                let m = &self.members[mi];
+                let slot = if m.slot >= 0 && (m.slot as usize) < f.slots.len() {
+                    Some(m.slot as usize)
+                } else {
+                    None
+                };
+                let (tx, ty) = match slot {
+                    Some(si) => (f.slots[si].x, f.slots[si].y),
+                    None => (f.anchor_x, f.anchor_y),
+                };
+                let dev = ((tx - m.x).powi(2) + (ty - m.y).powi(2)).sqrt();
+                let detour = if slot.is_some()
+                    && dev > t.spacing * 3.0
+                    && !crate::movement::line_walkable(&self.field, m.x, m.y, tx, ty, 0.0)
+                {
+                    if crate::movement::line_walkable(
+                        &self.field,
+                        m.x,
+                        m.y,
+                        f.anchor_x,
+                        f.anchor_y,
+                        0.0,
+                    ) {
+                        Detour::Anchor
+                    } else {
+                        let wp_ok = f
+                            .path
+                            .as_ref()
+                            .filter(|p| f.path_idx < p.len())
+                            .and_then(|p| p.get(f.path_idx))
+                            .map(|wp| {
+                                crate::movement::line_walkable(
+                                    &self.field,
+                                    m.x,
+                                    m.y,
+                                    wp.0,
+                                    wp.1,
+                                    0.0,
+                                )
+                            })
+                            .unwrap_or(false);
+                        if wp_ok {
+                            Detour::Waypoint
+                        } else {
+                            Detour::Shared
+                        }
+                    }
+                } else {
+                    Detour::None
+                };
+                // the escape gate reads the POST-detour target (03b 693)
+                let (dtx, dty) = match detour {
+                    Detour::None => (tx, ty),
+                    Detour::Anchor => (f.anchor_x, f.anchor_y),
+                    Detour::Waypoint => {
+                        let wp = f
+                            .path
+                            .as_ref()
+                            .and_then(|p| p.get(f.path_idx))
+                            .expect("waypoint detour implies a path");
+                        (wp.0, wp.1)
+                    }
+                    Detour::Shared => match &f.straggler_path {
+                        Some(p) if !p.is_empty() => {
+                            // first waypoint ahead of us (skip passed ones)
+                            let mut k = 0;
+                            while k < p.len() - 1
+                                && crate::math::v8_hypot(p[k].0 - m.x, p[k].1 - m.y) < 24.0
+                            {
+                                k += 1;
+                            }
+                            (p[k].0, p[k].1)
+                        }
+                        _ => (tx, ty),
+                    },
+                };
+                let esc_gate = m.stuck_t > 0.4
+                    && (m.wall_t > 0.0
+                        || !crate::movement::line_walkable(&self.field, m.x, m.y, dtx, dty, 0.0));
+                (detour, esc_gate)
+            };
+            if detour == Detour::Shared {
+                let stale = {
+                    let f = &self.formations[fi];
+                    f.straggler_path_t.is_none() || time - f.straggler_path_t.unwrap() > 0.5
+                };
+                if stale {
+                    let (mx, my, ax, ay) = {
+                        let f = &self.formations[fi];
+                        let m = &self.members[mi];
+                        (m.x, m.y, f.anchor_x, f.anchor_y)
+                    };
+                    let path = self.build_path(mx, my, ax, ay, 0.0);
+                    {
+                        let f = &mut self.formations[fi];
+                        f.straggler_path = path;
+                        f.straggler_path_t = Some(time);
+                    }
+                }
+            }
+            if esc_gate {
+                let moved2 = {
+                    let m = &self.members[mi];
+                    crate::movement::pocket_escape_trial(m, &self.field, dt).is_some()
+                };
+                if !moved2 {
+                    let cache_ok = {
+                        let f = &self.formations[fi];
+                        f.esc_path.is_some() && time < f.esc_path_t.unwrap_or(0.0) + 1.0
+                    };
+                    if !cache_ok {
+                        let (mx, my, tgt) = {
+                            let m = &self.members[mi];
+                            let here = self.field.clearance_at(m.x, m.y);
+                            let (px, py) = self.field.nearest_clear_point(
+                                m.x,
+                                m.y,
+                                (here + 16.0).min(cfg::CLEAR_MAX),
+                            );
+                            (m.x, m.y, (px, py))
+                        };
+                        let path = self.build_path(mx, my, tgt.0, tgt.1, 0.0);
+                        {
+                            let f = &mut self.formations[fi];
+                            f.esc_path = path;
+                            f.esc_path_t = Some(time);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     pub fn update(&mut self, dt: f64) {
         self.time += dt;
         self.tick += 1;
@@ -797,6 +959,7 @@ impl Battle {
 
         // 3. charging decisions + movement (each man steers toward where he
         // should be) + stamina (a man pays for the ground he covers at a hurry)
+        self.prebuild_member_paths(dt);
         for i in 0..self.members.len() {
             if self.members[i].dead {
                 continue;

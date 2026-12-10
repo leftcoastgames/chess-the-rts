@@ -367,38 +367,56 @@ impl Battle {
             let due = (self.tick + f_id as u64).is_multiple_of(5);
             let gwp_exists = self.formations[fi]._goal_wait_pt.is_some();
             if has_goal && !held {
-                let avoid = if !gwp_exists || due {
+                // the probe runs only when due (JS `!this._goalWaitPt ||
+                // (battle.tick + this.id) % 5 === 0`); when it is skipped the
+                // stored point is left untouched.  Found at OVERTAKE L2 tick
+                // 631: we wiped the wait point set the tick before, dropped
+                // the hold, and marched on while the JS stood.
+                let probe_ran = !gwp_exists || due;
+                let avoid = if probe_ran {
                     self.unit_blocker(fi)
                 } else {
                     None
                 };
                 let p: Option<(f64, f64)> = None;
                 let mut cut = attacking;
+                let mut p = p;
                 if let Some(ub) = &avoid
                     && let Some(g) = goal
                 {
                     if ub.blocked(self, fi, g.0, g.1) {
-                        // nearestOpenTile with the blocked predicate — plan 01e
-                        // (multi-cohort); a single-cohort course never reaches it
-                        unimplemented!("nearestOpenTile with blockers — plan 01e");
+                        // the nearest tile the parked friend does not cover,
+                        // measured from the anchor (03_sim 1062)
+                        let self_ref: &Battle = &*self;
+                        let ub_owned = ub;
+                        let fi_us = fi;
+                        p = self_ref.field.nearest_open_tile(
+                            g.0,
+                            g.1,
+                            Some(self_ref.formations[fi].anchor_x),
+                            Some(self_ref.formations[fi].anchor_y),
+                            Some(&|x: f64, y: f64| ub_owned.blocked(self_ref, fi_us, x, y)),
+                        );
                     }
                     let gwt = self.formations[fi]._goal_wait_t;
                     cut = cut
                         || ub.parked_at(self, fi, g.0, g.1)
                         || (gwt > cfg::GOAL_WAIT_MAX && ub.resting_at(self, fi, g.0, g.1));
                 }
-                if let Some(pp) = p {
-                    if cut {
-                        self.formations[fi]._goal_wait_pt = None;
-                        goal = Some(pp);
-                        if !attacking {
-                            self.formations[fi].dest = Some(pp);
+                if probe_ran {
+                    if let Some(pp) = p {
+                        if cut {
+                            self.formations[fi]._goal_wait_pt = None;
+                            goal = Some(pp);
+                            if !attacking {
+                                self.formations[fi].dest = Some(pp);
+                            }
+                        } else {
+                            self.formations[fi]._goal_wait_pt = Some(pp);
                         }
                     } else {
-                        self.formations[fi]._goal_wait_pt = Some(pp);
+                        self.formations[fi]._goal_wait_pt = None;
                     }
-                } else {
-                    self.formations[fi]._goal_wait_pt = None;
                 }
             } else {
                 self.formations[fi]._goal_wait_pt = None;
@@ -445,7 +463,11 @@ impl Battle {
                 let f = &self.formations[fi];
                 (f.dest.is_none(), f.attack_target.is_none())
             };
-            if has_goal {
+            // JS gates the key/review/planRoute block on `goal && !held`
+            // (03_sim.js:1089): a block holding at a friend's edge keeps the
+            // route of its order — no fresh key, no review, no replan while
+            // held.  Found at OVERTAKE L2 tick 630: we replanned mid-hold.
+            if has_goal && !held {
                 let goal_now = goal.unwrap();
                 let key = format!(
                     "m{},{}",
@@ -693,7 +715,10 @@ impl Battle {
                 };
                 let dx = tx - ax;
                 let dy = ty - ay;
-                let d = (dx * dx + dy * dy).sqrt().max(1.0);
+                // JS `Math.sqrt(...) || 1` — a zero-guard, not a clamp: a norm
+                // in (0, 1) is used as-is (03_sim.js:1196)
+                let d_raw = (dx * dx + dy * dy).sqrt();
+                let d = if d_raw == 0.0 { 1.0 } else { d_raw };
                 let (side_anchor, anchor_decel) = (cfg::SIDE_ANCHOR, cfg::ANCHOR_DECEL);
                 let (f_speed, pending) = {
                     let f = &self.formations[fi];
@@ -717,7 +742,10 @@ impl Battle {
                     let f = &self.formations[fi];
                     (f.anchor_x, f.anchor_y)
                 };
-                let d_t = ((tx - ax).powi(2) + (ty - ay).powi(2)).sqrt().max(1.0);
+                // JS `dist(ax, ay, tx, ty) || 1` — zero-guard (03_sim.js:1205;
+                // dist is plain sqrt: `Math.sqrt(dx*dx + dy*dy)`)
+                let d_t_raw = ((tx - ax).powi(2) + (ty - ay).powi(2)).sqrt();
+                let d_t = if d_t_raw == 0.0 { 1.0 } else { d_t_raw };
                 let ux = (tx - ax) / d_t;
                 let uy = (ty - ay) / d_t;
                 let want_face = v8_trig::atan2(uy, ux);
@@ -810,7 +838,11 @@ impl Battle {
                     let k = (1.0 - d_rem / (2.0 * bound_radius + 1.0)).clamp(0.0, 1.0);
                     dirx += (ux - dirx) * k;
                     diry += (uy - diry) * k;
-                    let dl = (dirx * dirx + diry * diry).sqrt().max(1.0);
+                    // JS `|| 1` — zero-guard: after the blend the norm can sit
+                    // just under 1.0 and must divide as-is (03_sim.js:1247;
+                    // found at OVERTAKE tick 1012 — the march-steering ulp)
+                    let dl_raw = (dirx * dirx + diry * diry).sqrt();
+                    let dl = if dl_raw == 0.0 { 1.0 } else { dl_raw };
                     dirx /= dl;
                     diry /= dl;
                 }
@@ -825,7 +857,10 @@ impl Battle {
             let dvx = tvx - f.avx;
             let dvy = tvy - f.avy;
             let dv_t = (dvx * dvx + dvy * dvy).sqrt();
-            let v_walk = f.speed * cfg::WALK_ANCHOR;
+            // JS: `vWalk` declared at the top of updateAnchor carries `terr`
+            // (03_sim.js:1195) — the accel cap must too, or the anchor creeps
+            // an ulp off on slowed terrain (found at OVERTAKE tick 1012).
+            let v_walk = f.speed * cfg::WALK_ANCHOR * terr;
             let cap = (if tvx * tvx + tvy * tvy > f.avx * f.avx + f.avy * f.avy {
                 v_walk / cfg::ANCHOR_ACCEL
             } else {
@@ -931,7 +966,10 @@ impl Battle {
                 }
             } else {
                 f._stall_x = None;
-                f._stall_y = None;
+                // JS clears ONLY _stallX in the reset (03_sim 1313:
+                // `} else { this._stallX = undefined; this.stallT = 0; }`) —
+                // _stallY keeps its stale value until the next checkpoint
+                // overwrites it.  Mirrored exactly (the h2 net caught this).
                 f.stall_t = 0.0;
             }
         }

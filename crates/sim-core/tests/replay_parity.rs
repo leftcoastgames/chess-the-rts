@@ -48,6 +48,19 @@ const FIXTURES: &[(&str, usize, u64)] = &[
     // 01g debug: the OPEN-RANKS L1 trace diverged at tick 104 — the K104
     // replay names the first differing field
     ("OPEN-RANKS", 1, 104),
+    // 01g finish: the h2 net pinned GAP-WIDE's first full-state divergence at
+    // the arrival tick (1471) — positions still match; this replay names the
+    // state field
+    ("GAP-WIDE", 1, 1470),
+    // the OPEN-RANKS divergence tick itself: h2 proved the after-103 states
+    // identical, so this fixture tests the 104th tick from a matching input
+    ("OPEN-RANKS", 1, 103),
+    // the h2 net pinned OVERTAKE L1's first full-state divergence at tick 1012
+    ("OVERTAKE", 1, 1011),
+    // the h2 net pinned OVERTAKE L2 at tick 630 (the || 1 fix landed L1)
+    ("OVERTAKE", 2, 629),
+    // the h2 net pinned CONVOY L2 at tick 603
+    ("CONVOY", 2, 602),
 ];
 
 fn intern_key(s: &str) -> &'static str {
@@ -85,6 +98,12 @@ fn hex_to_f32s(s: &str) -> Vec<f32> {
 // __LOAD__
 /// Rebuild the Battle from a `before` state dump.
 fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) {
+    // name -> formation index for the JS object references (_leader, _holdback._for)
+    let name_to_fi: Vec<Option<&str>> = st["formations"]
+        .as_array()
+        .map(|a| a.iter().map(|ff| ff["name"].as_str()).collect())
+        .unwrap_or_default();
+    let name_fi = |nm: &str| -> Option<usize> { name_to_fi.iter().position(|n| *n == Some(nm)) };
     b.time = st["time"].as_f64().unwrap();
     b.tick = st["tick"].as_u64().unwrap();
     b._traffic_t = st["_traffic_t"].as_f64();
@@ -243,6 +262,39 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
         // no leader: JS Infinity (JSON null) — restored faithfully
         f._lead_gap = fj["_lead_gap"].as_f64().unwrap_or(f64::INFINITY);
         f._lead_v = fj["_lead_v"].as_f64().unwrap_or(0.0);
+        // JS object references restored as indices; the goal-wait point is
+        // behavioral state (it gates the probe cadence and the hold) and must
+        // survive the load exactly as the JS had it
+        f._leader = fj["_leader"].as_str().and_then(name_fi);
+        f._holdback = fj["_holdback"]
+            .as_array()
+            .map(|a| sim_core::battle::Holdback {
+                x: a[0].as_f64().unwrap(),
+                y: a[1].as_f64().unwrap(),
+                d: a[2].as_f64().unwrap(),
+                for_fi: name_fi(a[3].as_str().unwrap()).unwrap(),
+            });
+        f._goal_wait_pt = fj["_goal_wait_pt"]
+            .as_array()
+            .map(|a| (a[0].as_f64().unwrap(), a[1].as_f64().unwrap()));
+        f.straggler_path = fj["_straggler_path"].as_array().map(|a| {
+            a.iter()
+                .map(|p| {
+                    let q = p.as_array().unwrap();
+                    (q[0].as_f64().unwrap(), q[1].as_f64().unwrap())
+                })
+                .collect()
+        });
+        f.straggler_path_t = opt_num(&fj["_straggler_path_t"]);
+        f.esc_path = fj["_esc_path"].as_array().map(|a| {
+            a.iter()
+                .map(|p| {
+                    let q = p.as_array().unwrap();
+                    (q[0].as_f64().unwrap(), q[1].as_f64().unwrap())
+                })
+                .collect()
+        });
+        f.esc_path_t = opt_num(&fj["_esc_path_t"]);
         f._path_key = fj["_path_key"].as_str().map(|s| s.to_string());
         f._prev_goal = fj["_prev_goal"]
             .as_array()
@@ -324,14 +376,14 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
         m.part_with = mj["part_with"].as_u64().map(|v| v as u32);
         m.part_s = opt_num(&mj["part_s"]);
         m.h_t = opt_num(&mj["h_t"]);
-        m.h_flip = mj["h_flip"].as_bool().unwrap_or(false);
+        m.h_flip = mj["h_flip"].as_bool();
         m.hx = opt_num(&mj["h"][0]);
         m.hy = opt_num(&mj["h"][1]);
         m.hx2 = opt_num(&mj["h2"][0]);
         m.hy2 = opt_num(&mj["h2"][1]);
         m.bleed_tick = mj["bleed_tick"].as_u64();
         m.knock_at = opt_num(&mj["knock_at"]);
-        m.fled = mj["fled"].as_bool().unwrap_or(false);
+        m.fled = mj["fled"].as_bool();
         b.members.push(m);
     }
     // the courses muster everything into army 0; armies are untouched by movement
@@ -530,6 +582,67 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
                 _ => panic!("{who} _leader presence mismatch"),
             }
             // no leader: JS Infinity (JSON null) — ours f64::INFINITY
+            let jgwp = &fj["_goal_wait_pt"];
+            match (&f._goal_wait_pt, jgwp.is_array()) {
+                (Some((gx, gy)), true) => {
+                    cmp_f64(
+                        *gx,
+                        jgwp[0].as_f64().unwrap(),
+                        &format!("{who} _goal_wait_pt.x"),
+                    );
+                    cmp_f64(
+                        *gy,
+                        jgwp[1].as_f64().unwrap(),
+                        &format!("{who} _goal_wait_pt.y"),
+                    );
+                }
+                (None, false) => {}
+                _ => panic!("{who} _goal_wait_pt presence mismatch"),
+            }
+            let jsp = &fj["_straggler_path"];
+            match (&f.straggler_path, jsp.is_array()) {
+                (Some(a), true) => {
+                    let v: Vec<(f64, f64)> = jsp
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|p| {
+                            let q = p.as_array().unwrap();
+                            (q[0].as_f64().unwrap(), q[1].as_f64().unwrap())
+                        })
+                        .collect();
+                    assert_eq!(a, &v, "{who} _straggler_path");
+                }
+                (None, false) => {}
+                _ => panic!("{who} _straggler_path presence mismatch"),
+            }
+            assert_eq!(
+                f.straggler_path_t,
+                opt_num(&fj["_straggler_path_t"]),
+                "{who} _straggler_path_t"
+            );
+            let jep = &fj["_esc_path"];
+            match (&f.esc_path, jep.is_array()) {
+                (Some(a), true) => {
+                    let v: Vec<(f64, f64)> = jep
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|p| {
+                            let q = p.as_array().unwrap();
+                            (q[0].as_f64().unwrap(), q[1].as_f64().unwrap())
+                        })
+                        .collect();
+                    assert_eq!(a, &v, "{who} _esc_path");
+                }
+                (None, false) => {}
+                _ => panic!("{who} _esc_path presence mismatch"),
+            }
+            assert_eq!(
+                f.esc_path_t,
+                opt_num(&fj["_esc_path_t"]),
+                "{who} _esc_path_t"
+            );
             let jlg = fj["_lead_gap"].as_f64();
             let lead_gap_ok = match (f._lead_gap.is_infinite(), jlg) {
                 (true, None) => true,
@@ -1044,9 +1157,7 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
         cmp_opt_f64(pw, &mj["part_with"], &format!("{who} part_with"));
         cmp_opt_f64(m.part_s, &mj["part_s"], &format!("{who} part_s"));
         cmp_opt_f64(m.h_t, &mj["h_t"], &format!("{who} h_t"));
-        if let Some(v) = mj["h_flip"].as_bool() {
-            assert_eq!(m.h_flip, v, "{who} h_flip");
-        }
+        assert_eq!(m.h_flip, mj["h_flip"].as_bool(), "{who} h_flip");
         cmp_opt_f64(m.hx, &mj["h"][0], &format!("{who} hx"));
         cmp_opt_f64(m.hy, &mj["h"][1], &format!("{who} hy"));
         cmp_opt_f64(m.hx2, &mj["h2"][0], &format!("{who} hx2"));
@@ -1055,7 +1166,7 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
             assert_eq!(m.bleed_tick, Some(v), "{who} bleed_tick");
         }
         cmp_opt_f64(m.knock_at, &mj["knock_at"], &format!("{who} knock_at"));
-        assert_eq!(m.fled, mj["fled"].as_bool().unwrap_or(false), "{who} fled");
+        assert_eq!(m.fled, mj["fled"].as_bool(), "{who} fled");
     }
 }
 // __TEST__

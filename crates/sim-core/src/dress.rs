@@ -87,7 +87,9 @@ impl Battle {
             u_of[i] = (dx * rx + dy * ry) as f32 as f64;
             v_of[i] = (dx * fx + dy * fy) as f32 as f64;
             let has_place = m.slot >= 0 && (m.slot as usize) < n_s;
-            let row = ((-v_of[i] / (dep * comp) + (ranks as f64 - 1.0) / 2.0)
+            // JS Math.round (03_sim 1426) — floor(x + 0.5), not Rust's
+            // half-away-from-zero round
+            let row = ((-v_of[i] / (dep * comp) + (ranks as f64 - 1.0) / 2.0 + 0.5)
                 .floor()
                 .clamp(0.0, ranks as f64 - 1.0)) as usize;
             let jammed = m.dev > lim && (long || m.stuck_t > cfg::DRESS_STUCK);

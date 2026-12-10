@@ -549,7 +549,7 @@ impl Battle {
             // ground for the ranks: an order onto water, rock or a shore is
             // taken at the nearest spot where the whole block can stand
             if !self.field.passable(dx, dy)
-                && let Some(p) = self.field.nearest_open_tile(dx, dy, None, None)
+                && let Some(p) = self.field.nearest_open_tile(dx, dy, None, None, None)
             {
                 dx = p.0;
                 dy = p.1;
