@@ -76,6 +76,35 @@ impl Battle {
         let mut out: Vec<usize> = Vec::new();
         let mut again = true;
         let mut sweep = 0usize;
+        // per-call slow-field cache: these CANNOT change during
+        // resolveContacts (this pass writes only poses, velocities, part_*,
+        // push_t, pressure_t), so the per-pair reads batch into flat arrays —
+        // one pass here instead of ~8 world gets per pair.  x/y/dead-adjacent
+        // LIVE reads stay live: earlier pairs' corrections must shift later
+        // pairs' distance filters (the JS reads live objects too).
+        let n = self.members.len();
+        let mut dead_of = vec![false; n];
+        let mut f_of = vec![0usize; n];
+        for i in 0..n {
+            let m = self.mem(i);
+            dead_of[i] = m.dead;
+            f_of[i] = m.formation;
+        }
+        let nf = self.formations.len();
+        let mut army_of = vec![0usize; nf];
+        let mut routing_of = vec![false; nf];
+        let mut lane_t_of = vec![0.0f64; nf];
+        for (fi, f) in self.formations.iter().enumerate() {
+            army_of[fi] = f.army;
+            routing_of[fi] = f.state == MoraleState::Routing;
+            lane_t_of[fi] = f.lane_t;
+        }
+        // CONTACT_PHASES sub-timers (D13; zero cost when unset)
+        let timed = std::env::var("CONTACT_PHASES").is_ok();
+        let mut t_probe = std::time::Duration::ZERO;
+        let mut t_fetch = std::time::Duration::ZERO;
+        let mut t_rest = std::time::Duration::ZERO;
+        let mut pairs = 0usize;
         while sweep < 2 && again {
             again = false;
             for i in 0..self.members.len() {
@@ -83,40 +112,55 @@ impl Battle {
                     let m = self.mem(i);
                     (m.x, m.y, m.r)
                 };
+                let tg = timed.then(std::time::Instant::now);
                 self.grid.query_ordered(
                     mx,
                     my,
                     m_r + reach,
                     &mut |id| {
-                        let m = self.world.get::<Member>(self.members[id as usize])?;
-                        if m.dead {
+                        if dead_of[id as usize] {
                             return None;
                         }
+                        let m = self.world.get::<Member>(self.members[id as usize])?;
                         Some((m.x, m.y))
                     },
                     &mut out,
                 );
+                if let Some(tg) = tg {
+                    t_probe += tg.elapsed();
+                }
                 let mut seen = 0usize;
                 for &oi in &out {
-                    if oi == i || self.mem(oi).dead {
+                    if oi == i || dead_of[oi] {
                         continue;
                     }
                     seen += 1;
                     if seen > 48 {
                         break; // the JS callback returns true past 48 candidates
                     }
-                    let m_army = self.formations[self.mem(i).formation].army;
-                    let o_army = self.formations[self.mem(oi).formation].army;
-                    let m_routing =
-                        self.formations[self.mem(i).formation].state == MoraleState::Routing;
-                    let o_routing =
-                        self.formations[self.mem(oi).formation].state == MoraleState::Routing;
-                    let same_f = self.mem(i).formation == self.mem(oi).formation;
-                    let m_lane_t = self.formations[self.mem(i).formation].lane_t;
+                    let tf = timed.then(std::time::Instant::now);
+                    let mfi = f_of[i];
+                    let ofi = f_of[oi];
+                    let m_army = army_of[mfi];
+                    let o_army = army_of[ofi];
+                    let m_routing = routing_of[mfi];
+                    let o_routing = routing_of[ofi];
+                    let same_f = mfi == ofi;
+                    let m_lane_t = lane_t_of[mfi];
                     let friend = m_army == o_army;
                     // disjoint mutable borrows of the pair (two live entities)
-                    let (m, o) = Battle::mems_pair_mut(&mut self.world, &self.members, i, oi);
-                    // __PAIR__
+                    let (m, o) = Battle::mems_pair_mut(
+                        &mut self.pair_q,
+                        &mut self.world,
+                        &self.members,
+                        i,
+                        oi,
+                    );
+                    if let Some(tf) = tf {
+                        t_fetch += tf.elapsed();
+                    }
+                    pairs += 1;
+                    let tr = timed.then(std::time::Instant::now);
                     let dx = o.x - m.x;
                     let dy = o.y - m.y;
                     let rr = m.r + o.r;
@@ -312,9 +356,17 @@ impl Battle {
                             );
                         }
                     }
+                    if let Some(tr) = tr {
+                        t_rest += tr.elapsed();
+                    }
                 }
             }
             sweep += 1;
+        }
+        if timed {
+            eprintln!(
+                "contact phases: probe={t_probe:?} fetch={t_fetch:?} rest={t_rest:?} pairs={pairs}"
+            );
         }
     }
 }
