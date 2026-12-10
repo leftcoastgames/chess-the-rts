@@ -764,6 +764,30 @@ pub fn make_name(rng: &mut Mulberry32) -> String {
 }
 
 impl Battle {
+    /// The h1 determinism witness: FNV-1a 64 over every member's (x, y, vx, vy)
+    /// then every anchor's (x, y), f64 little-endian — byte-identical to the
+    /// harness's per-tick trace hash and the Godot smoke's assertion.
+    pub fn trace_hash(&self) -> String {
+        const OFFSET: u64 = 0xcbf29ce484222325;
+        const PRIME: u64 = 0x100000001b3;
+        let mut h = OFFSET;
+        for m in &self.members {
+            for v in [m.x, m.y, m.vx, m.vy] {
+                for byte in v.to_le_bytes() {
+                    h = (h ^ byte as u64).wrapping_mul(PRIME);
+                }
+            }
+        }
+        for f in &self.formations {
+            for v in [f.anchor_x, f.anchor_y] {
+                for byte in v.to_le_bytes() {
+                    h = (h ^ byte as u64).wrapping_mul(PRIME);
+                }
+            }
+        }
+        format!("{h:016x}")
+    }
+
     /// 03b_battle.js update(dt) — the tick pipeline, in the prototype's exact
     /// order.  Movement slice: the anchors (plan 01c), traffic (01e), combat
     /// and morale (03) are ordered stubs, each commented with its slice.

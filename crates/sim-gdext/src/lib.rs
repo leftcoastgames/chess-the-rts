@@ -5,7 +5,8 @@
 //! Consumes: godot (gdext 0.5, API 4.5), sim-core.
 
 use godot::prelude::*;
-use sim_core::SimWorld;
+use sim_core::battle::Battle;
+use sim_core::courses;
 
 struct ChessSimExtension;
 
@@ -13,66 +14,133 @@ struct ChessSimExtension;
 unsafe impl ExtensionLibrary for ChessSimExtension {}
 
 /// Godot's handle on the simulation.  The view reads snapshots and pushes
-/// orders; it never touches the ECS directly.
+/// orders; it never touches the engine's internals directly.
 #[derive(GodotClass)]
 #[class(base = Node)]
 pub struct SimHost {
-    sim: Option<SimWorld>,
+    battle: Option<Battle>,
     base: Base<Node>,
 }
 
 #[godot_api]
 impl INode for SimHost {
     fn init(base: Base<Node>) -> Self {
-        Self { sim: None, base }
+        Self { battle: None, base }
     }
 }
 
 #[godot_api]
 impl SimHost {
-    /// Muster the founding demo (two pawn cohorts crossing) under `seed`.
+    /// Load the founding course posed and ordered (GAP-WIDE L1).  The seed
+    /// argument is vestigial — course fields are painted, not generated.
     #[func]
     pub fn reset(&mut self, seed: u32) {
-        self.sim = Some(SimWorld::demo(seed));
+        let _ = seed;
+        self.load_course("GAP-WIDE".to_string(), 1);
+    }
+
+    /// Load a scripted course posed and ordered — the `?course=` equivalent.
+    #[func]
+    pub fn load_course(&mut self, course: String, level: i32) {
+        let (mut b, watches) = courses::build_course(&course, level.max(1) as usize);
+        for wch in &watches {
+            if let Some((ox, oy)) = wch.order {
+                b.order_move(wch.formation, ox, oy);
+            }
+        }
+        self.battle = Some(b);
     }
 
     /// Advance the simulation one fixed tick (1/30 s).  The view calls this on
     /// its own fixed-step accumulator — never once per frame.
     #[func]
     pub fn step(&mut self) {
-        if let Some(sim) = self.sim.as_mut() {
-            sim.step();
+        if let Some(b) = self.battle.as_mut() {
+            b.update(1.0 / 30.0);
         }
     }
 
     /// Ticks simulated so far.
     #[func]
     pub fn tick(&self) -> i64 {
-        self.sim.as_ref().map_or(0, |s| s.tick() as i64)
+        self.battle.as_ref().map_or(0, |b| b.tick as i64)
     }
 
     /// Live member count.
     #[func]
     pub fn member_count(&self) -> i32 {
-        self.sim.as_ref().map_or(0, |s| s.member_count() as i32)
+        self.battle.as_ref().map_or(0, |b| b.members.len() as i32)
+    }
+
+    /// Formation count.
+    #[func]
+    pub fn formation_count(&self) -> i32 {
+        self.battle
+            .as_ref()
+            .map_or(0, |b| b.formations.len() as i32)
     }
 
     /// Every live member's position as Vector2s (f64 → f32 at the boundary).
     #[func]
     pub fn member_positions(&self) -> PackedVector2Array {
         let mut arr = PackedVector2Array::new();
-        let Some(sim) = self.sim.as_ref() else {
-            return arr;
-        };
-        for (x, y) in sim.member_positions() {
-            arr.push(Vector2::new(x as f32, y as f32));
+        if let Some(b) = self.battle.as_ref() {
+            for m in &b.members {
+                if m.dead {
+                    continue;
+                }
+                arr.push(Vector2::new(m.x as f32, m.y as f32));
+            }
         }
         arr
     }
 
-    /// Mean slot deviation in px — the slice's health read, for on-screen debug.
+    /// The per-member cohort index, parallel to member_positions.
+    #[func]
+    pub fn member_formations(&self) -> PackedInt32Array {
+        let mut arr = PackedInt32Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            for m in &b.members {
+                if m.dead {
+                    continue;
+                }
+                arr.push(m.formation as i32);
+            }
+        }
+        arr
+    }
+
+    /// Mean formation mean_dev in px — the slice's health read, for on-screen
+    /// debug.
     #[func]
     pub fn mean_slot_dev(&self) -> f64 {
-        self.sim.as_ref().map_or(0.0, |s| s.mean_slot_dev())
+        let Some(b) = self.battle.as_ref() else {
+            return 0.0;
+        };
+        if b.formations.is_empty() {
+            return 0.0;
+        }
+        let sum: f64 = b.formations.iter().map(|f| f.mean_dev).sum();
+        sum / b.formations.len() as f64
+    }
+
+    /// The h1 determinism witness (FNV-1a 64 over every member's x/y/vx/vy and
+    /// every anchor) — the smoke asserts it against the harness fixtures.
+    #[func]
+    pub fn position_hash(&self) -> String {
+        self.battle
+            .as_ref()
+            .map_or("0000000000000000".to_string(), |b| b.trace_hash())
+    }
+
+    /// Issue a move order — the view's only write besides step().
+    #[func]
+    pub fn order_move(&mut self, formation: i32, x: f64, y: f64) {
+        if let Some(b) = self.battle.as_mut() {
+            let fi = formation.max(0) as usize;
+            if fi < b.formations.len() {
+                b.order_move(fi, x, y);
+            }
+        }
     }
 }

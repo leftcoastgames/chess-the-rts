@@ -153,3 +153,13 @@
 - L3 (~15,000 men): 600 ticks byte-exact, 826.5 ms/tick — the plan-04 perf
   budget's baseline.  (All with morale/charges/AI/inspiration neutralized —
   plan 03/04 own them; the AI orders pieces at tick 60 otherwise.)
+
+## 02a-1 step 1 — the bridge rehome (the skeleton retires)
+- SimHost now drives the REAL Battle: reset() loads GAP-WIDE L1 posed+ordered
+  (the seed arg is vestigial — course fields are painted); the Godot smoke
+  runs the true movement engine headless.
+- The foundation skeleton is deleted (world.rs's SimWorld, systems.rs,
+  formation.rs, member.rs, tests/slice.rs) — superseded by the FIELD smoke's
+  same-seed-same-battle proof.  MoraleState re-exports from battle.
+- Interim state: Battle is still plain structs; bevy_ecs is an (unused-for-
+  now) dependency — 02a-1's component cut wires it in next.
