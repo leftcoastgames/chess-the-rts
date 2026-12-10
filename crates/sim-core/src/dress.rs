@@ -22,7 +22,7 @@ use std::cmp::Ordering as StdOrdering;
 impl Battle {
     /// 03_sim.js dressNeeded (1397-1402).
     pub fn dress_needed(&self, fi: usize) -> bool {
-        let f = &self.formations[fi];
+        let f = self.form(fi);
         let lim = f.spacing * cfg::DRESS_DEV;
         let long = f._dress_t > cfg::DRESS_LONG;
         let mut max_jam_dev: Option<f64> = None;
@@ -44,30 +44,30 @@ impl Battle {
     /// places of the rank they stand in; returns the men re-seated (0 when
     /// nothing would be gained).
     pub fn dress_ranks(&mut self, fi: usize) -> usize {
-        let members = self.formations[fi].members.clone();
+        let members = self.form(fi).members.clone();
         let n = members.len();
-        let files = self.formations[fi].files;
-        let ranks = self.formations[fi].lattice_ranks;
-        let sp = self.formations[fi].spacing;
-        let dep = self.formations[fi].depth;
-        let n_s = self.formations[fi].slot_count;
+        let files = self.form(fi).files;
+        let ranks = self.form(fi).lattice_ranks;
+        let sp = self.form(fi).spacing;
+        let dep = self.form(fi).depth;
+        let n_s = self.form(fi).slot_count;
         if n == 0 || files == 0 || n_s == 0 || ranks == 0 {
             return 0;
         }
-        let comp = if self.formations[fi].compress_t > 0.0 {
+        let comp = if self.form(fi).compress_t > 0.0 {
             0.88
         } else {
             1.0
         };
-        let facing = self.formations[fi].facing;
+        let facing = self.form(fi).facing;
         let fx = v8_trig::cos(facing);
         let fy = v8_trig::sin(facing);
         let rx = -fy;
         let ry = fx;
-        let ax = self.formations[fi].anchor_x;
-        let ay = self.formations[fi].anchor_y;
+        let ax = self.form(fi).anchor_x;
+        let ay = self.form(fi).anchor_y;
         let lim = sp * cfg::DRESS_DEV;
-        let long = self.formations[fi]._dress_t > cfg::DRESS_LONG;
+        let long = self.form(fi)._dress_t > cfg::DRESS_LONG;
         let n_in_row =
             |r: usize| -> usize { (files as usize).min(n_s.saturating_sub(r * files as usize)) };
         let v_row = |r: usize| -> f64 { -(r as f64 - (ranks as f64 - 1.0) / 2.0) * dep * comp };
@@ -310,9 +310,9 @@ impl Battle {
                 changed += 1;
             }
         }
-        self.formations[fi].free_slots.clear();
+        self.form_mut(fi).free_slots.clear();
         let mut occupied = vec![0u8; n_s];
-        for m in &self.formations[fi].members {
+        for m in self.form(fi).members.iter() {
             let s = self.mem(*m).slot;
             if s >= 0 && (s as usize) < n_s {
                 occupied[s as usize] = 1;
@@ -320,10 +320,10 @@ impl Battle {
         }
         for (i, o) in occupied.iter().enumerate() {
             if *o == 0 {
-                self.formations[fi].free_slots.push(i as i32);
+                self.form_mut(fi).free_slots.push(i as i32);
             }
         }
-        self.formations[fi].dirty = true;
+        self.form_mut(fi).dirty = true;
         changed
     }
 }

@@ -14,6 +14,11 @@ his own bevy Entity** — and every fixture stayed byte-green through it.
 **Step B landed: the dispatch batching** — the pair fetch state built once
 post-muster (`pair_q`) + per-call slow-field arrays in contacts; L3 pure tick
 24.6 → **10.7 ms** (3.1× under the 33 ms budget), traces/replays byte-green.
+**Step C landed: formations as entities** (D10.1 complete — the cohort is the
+command-level entity the player interfaces with) — perf-neutral
+(~10.7–11.2 ms), all fixtures byte-green. **D15 locked:** individual units are
+the contract; cohort-graduation of chosen mechanics is the first perf lever;
+no contract-breaking pre-optimization.
 
 ## Just finished
 - 02a-0: D10–D14 locked (constitution + every-man-an-entity revision), the
@@ -22,11 +27,16 @@ post-muster (`pair_q`) + per-call slow-field arrays in contacts; L3 pure tick
 - 02a-1 step B: `CONTACT_PHASES` sub-timers, the cached pair QueryState
   (bevy 0.20 has no `World::get_many_mut`; per-pair QueryState construction
   was the dominator), the contacts slow-field batch (live x/y stays live).
+- 02a-1 step C: the formation entity cut — the `form2_q` optional-component
+  pair query (one query, both archetypes), the three borrow patterns
+  (accessor / fetch-late two-phase / pair-per-iteration), loader + serializer
+  through accessors.
 
 ## Next (in priority order)
-1. **02a-1c** — formations as entities (the D10.1 second half); the measured
-   hot/cold split (PosVel/Steer/MemberCold) after it if the bench asks.
-2. 02a-2/3 — the Schedule, then the parallel moveMember pass.
+1. **02a-2** — the phase pipeline as a bevy Schedule (SingleThreaded law).
+   The measured hot/cold split only if the bench later asks — per D15 the
+   first perf lever is cohort-graduation, not micro-optimizing dispatch.
+2. 02a-3 — the parallel moveMember pass.
 3. 02b — the 3D watch scene; 02c/02d — input + HUD.
 4. Plan 03 (combat) per docs/plans/03 when 02a closes (or interleaved —
    the neutralized systems are independent).

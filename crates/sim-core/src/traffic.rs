@@ -34,43 +34,41 @@ impl Battle {
         };
         // ---- bookkeeping: lane clocks run down; holds and leaders clear ----
         for fi in 0..forms {
-            let gone = self.formations[fi].removed || self.formations[fi].members.is_empty();
+            let gone = self.form(fi).removed || self.form(fi).members.is_empty();
             if gone {
-                let f = &mut self.formations[fi];
+                let f = self.form_mut(fi);
                 f.lane_t = 0.0;
                 f._holdback = None;
                 f._leader = None;
                 continue;
             }
-            self.formations[fi]._leader = None;
-            if self.formations[fi].lane_t > 0.0 {
-                self.formations[fi].lane_t = (self.formations[fi].lane_t - elapsed).max(0.0);
-                if self.formations[fi].lane_t <= 0.0 {
+            self.form_mut(fi)._leader = None;
+            if self.form(fi).lane_t > 0.0 {
+                self.form_mut(fi).lane_t = (self.form(fi).lane_t - elapsed).max(0.0);
+                if self.form(fi).lane_t <= 0.0 {
                     // let go: the wings walk home from now
-                    self.formations[fi].lane_t0 = Some(now);
-                    self.formations[fi]._lane_ready = false;
+                    self.form_mut(fi).lane_t0 = Some(now);
+                    self.form_mut(fi)._lane_ready = false;
                 }
             }
-            if !ordered(&self.formations[fi]) {
-                self.formations[fi]._holdback = None;
+            if !ordered(self.form(fi)) {
+                self.form_mut(fi)._holdback = None;
             }
         }
         // ---- lanes: the slower block parts for a meaningfully faster presser ----
         for pi in 0..forms {
-            if self.formations[pi].removed
-                || self.formations[pi].members.is_empty()
-                || !ordered(&self.formations[pi])
+            if self.form(pi).removed || self.form(pi).members.is_empty() || !ordered(self.form(pi))
             {
                 continue;
             }
-            let (p_ax, p_ay) = (self.formations[pi].anchor_x, self.formations[pi].anchor_y);
-            let v_p = v8_hypot(self.formations[pi].avx, self.formations[pi].avy);
-            let pd = self.formations[pi].dest; // (the attack centroid is plan 03)
+            let (p_ax, p_ay) = (self.form(pi).anchor_x, self.form(pi).anchor_y);
+            let v_p = v8_hypot(self.form(pi).avx, self.form(pi).avy);
+            let pd = self.form(pi).dest; // (the attack centroid is plan 03)
             let near_goal = match pd {
                 Some(g) => {
                     let dx = g.0 - p_ax;
                     let dy = g.1 - p_ay;
-                    (dx * dx + dy * dy).sqrt() < self.formations[pi].bound_radius + 120.0
+                    (dx * dx + dy * dy).sqrt() < self.form(pi).bound_radius + 120.0
                 }
                 None => true,
             };
@@ -78,12 +76,11 @@ impl Battle {
                 continue;
             }
             for si in 0..forms {
-                if si == pi || self.formations[si].removed || self.formations[si].members.is_empty()
-                {
+                if si == pi || self.form(si).removed || self.form(si).members.is_empty() {
                     continue;
                 }
-                if self.formations[si].army != self.formations[pi].army
-                    || self.formations[si].state == MoraleState::Routing
+                if self.form(si).army != self.form(pi).army
+                    || self.form(si).state == MoraleState::Routing
                 {
                     continue;
                 }
@@ -92,14 +89,12 @@ impl Battle {
                 // the marcher it is held for.  Otherwise only a block
                 // meaningfully slower than the presser parts — cavalry through
                 // foot; foot that walks a little quicker follows instead
-                let stander = !ordered(&self.formations[si])
-                    && v8_hypot(self.formations[si].avx, self.formations[si].avy) < 5.0;
-                let held = self.formations[si]
-                    ._holdback
-                    .is_some_and(|h| h.for_fi == pi);
+                let stander =
+                    !ordered(self.form(si)) && v8_hypot(self.form(si).avx, self.form(si).avy) < 5.0;
+                let held = self.form(si)._holdback.is_some_and(|h| h.for_fi == pi);
                 let parts = stander || held;
-                let s_speed = self.formations[si].speed;
-                let p_speed = self.formations[pi].speed;
+                let s_speed = self.form(si).speed;
+                let p_speed = self.form(pi).speed;
                 if !(s_speed * cfg::LANE_PRESS <= p_speed || parts) {
                     continue;
                 }
@@ -108,21 +103,18 @@ impl Battle {
                 if v_p < 8.0 && !parts {
                     continue;
                 }
-                let gate =
-                    self.formations[si].bound_radius + self.formations[pi].bound_radius * 0.6;
+                let gate = self.form(si).bound_radius + self.form(pi).bound_radius * 0.6;
                 let reach = if parts {
                     gate + cfg::TRAFFIC_LOOK
                 } else {
                     gate + v_p * cfg::LANE_LEAD
                 };
                 // past the block, the lane is let go once the presser's last rank clears it
-                let cphi =
-                    v8_trig::cos(self.formations[si].facing - self.formations[pi].facing).abs();
-                let sphi =
-                    v8_trig::sin(self.formations[si].facing - self.formations[pi].facing).abs();
-                let passed = (self.formations[pi].lattice_ranks as f64 * self.formations[pi].depth
-                    + self.formations[si].lattice_ranks as f64 * self.formations[si].depth * cphi
-                    + self.formations[si].files as f64 * self.formations[si].spacing * sphi)
+                let cphi = v8_trig::cos(self.form(si).facing - self.form(pi).facing).abs();
+                let sphi = v8_trig::sin(self.form(si).facing - self.form(pi).facing).abs();
+                let passed = (self.form(pi).lattice_ranks as f64 * self.form(pi).depth
+                    + self.form(si).lattice_ranks as f64 * self.form(si).depth * cphi
+                    + self.form(si).files as f64 * self.form(si).spacing * sphi)
                     / 2.0
                     + 12.0;
                 self.lane_seek(pi, si, reach, passed, now, held);
@@ -130,7 +122,7 @@ impl Battle {
         }
         if std::env::var("LANE_DEBUG").is_ok() {
             for fi in 0..forms {
-                let f = &self.formations[fi];
+                let f = self.form(fi);
                 if f.lane_t > 0.0 || f.lane_half > 0.0 {
                     eprintln!(
                         "lane t={:.3} laneT={} half={} axis={} off={} side={} for={} W={} ready={} meanDev={}",
@@ -157,19 +149,19 @@ impl Battle {
     /// the middle of the lanes pass (03b 812-872): where the presser's way
     /// comes nearest the block, whether its body touches, and the lane setup.
     fn lane_seek(&mut self, pi: usize, si: usize, reach: f64, passed: f64, now: f64, held: bool) {
-        let (s_ax, s_ay) = (self.formations[si].anchor_x, self.formations[si].anchor_y);
+        let (s_ax, s_ay) = (self.form(si).anchor_x, self.form(si).anchor_y);
         let mut near_d = f64::INFINITY;
         let mut near_x = 0.0;
         let mut near_y = 0.0;
-        let mut dir_x = v8_trig::cos(self.formations[pi].facing);
-        let mut dir_y = v8_trig::sin(self.formations[pi].facing);
-        let p_route = self.formations[pi]._route.clone();
-        let p_route_len = self.formations[pi]._route_len.clone();
+        let mut dir_x = v8_trig::cos(self.form(pi).facing);
+        let mut dir_y = v8_trig::sin(self.form(pi).facing);
+        let p_route = self.form(pi)._route.clone();
+        let p_route_len = self.form(pi)._route_len.clone();
         if let (Some(route), Some(rlen)) = (p_route, p_route_len) {
             // only the part of the route still ahead of the presser: a block it
             // has already passed does not need parting
-            let p_path_idx = self.formations[pi].path_idx;
-            let p_route_s = self.formations[pi]._route_s;
+            let p_path_idx = self.form(pi).path_idx;
+            let p_route_s = self.form(pi)._route_s;
             for k in p_path_idx..route.len().saturating_sub(1) {
                 let a = route[k];
                 let bq = route[k + 1];
@@ -198,7 +190,7 @@ impl Battle {
                 }
             }
         } else {
-            let (p_ax, p_ay) = (self.formations[pi].anchor_x, self.formations[pi].anchor_y);
+            let (p_ax, p_ay) = (self.form(pi).anchor_x, self.form(pi).anchor_y);
             let dx = s_ax - p_ax;
             let dy = s_ay - p_ay;
             if dx * dir_x + dy * dir_y >= -passed && v8_hypot(dx, dy) <= reach {
@@ -208,7 +200,7 @@ impl Battle {
                 near_y = p_ay + dir_y * along;
             }
         }
-        if near_d > self.formations[si].bound_radius + self.formations[pi].bound_radius * 0.6 {
+        if near_d > self.form(si).bound_radius + self.form(pi).bound_radius * 0.6 {
             return;
         }
         // the presser's own body, on that line, must run into the block: a line
@@ -216,10 +208,10 @@ impl Battle {
         let lane_axis = v8_trig::atan2(dir_y, dir_x);
         let ghost = crate::battle::Formation {
             facing: lane_axis,
-            files: self.formations[pi].files,
-            spacing: self.formations[pi].spacing,
-            lattice_ranks: self.formations[pi].lattice_ranks,
-            depth: self.formations[pi].depth,
+            files: self.form(pi).files,
+            spacing: self.form(pi).spacing,
+            lattice_ranks: self.form(pi).lattice_ranks,
+            depth: self.form(pi).depth,
             ..crate::battle::Formation::ghost()
         };
         if !self.blocks_overlap_shape(
@@ -234,7 +226,7 @@ impl Battle {
         ) {
             return;
         }
-        let lane_half = self.formations[pi].bound_radius + cfg::LANE_MARGIN;
+        let lane_half = self.form(pi).bound_radius + cfg::LANE_MARGIN;
         let lfx = v8_trig::cos(lane_axis);
         let lfy = v8_trig::sin(lane_axis);
         let lane_off = (near_x - s_ax) * -lfy + (near_y - s_ay) * lfx;
@@ -245,33 +237,33 @@ impl Battle {
         // the parting opens from closed; while a presser keeps coming the lane
         // simply stays open, and the places are home again a moment after the
         // last presser is through
-        if self.formations[si].lane_t <= 0.0 {
-            self.formations[si].lane_t0 = Some(now);
-            self.formations[si]._lane_done = None;
+        if self.form(si).lane_t <= 0.0 {
+            self.form_mut(si).lane_t0 = Some(now);
+            self.form_mut(si)._lane_done = None;
         }
-        self.formations[si].lane_t = cfg::LANE_HOLD;
-        self.formations[si].lane_for = self.formations[pi].id;
-        self.formations[si].lane_half = lane_half;
-        self.formations[si].lane_axis = lane_axis;
-        self.formations[si].lane_off = lane_off;
-        self.formations[si].lane_side = room;
+        self.form_mut(si).lane_t = cfg::LANE_HOLD;
+        self.form_mut(si).lane_for = self.form(pi).id;
+        self.form_mut(si).lane_half = lane_half;
+        self.form_mut(si).lane_axis = lane_axis;
+        self.form_mut(si).lane_off = lane_off;
+        self.form_mut(si).lane_side = room;
         // a block on the march that parts is not held for anybody; one held at
         // a yielding point keeps its hold
         if !held {
-            self.formations[si]._holdback = None;
+            self.form_mut(si)._holdback = None;
         }
         // the wings are home outboard of the lane — or they have had all the
         // time they can be given: a presser may ride through now
-        let s_lane_w = self.formations[si]._lane_w;
-        let s_mean_dev = self.formations[si].mean_dev;
-        let s_spacing = self.formations[si].spacing;
-        let s_lane_t0 = self.formations[si].lane_t0;
-        if !self.formations[si]._lane_ready
+        let s_lane_w = self.form(si)._lane_w;
+        let s_mean_dev = self.form(si).mean_dev;
+        let s_spacing = self.form(si).spacing;
+        let s_lane_t0 = self.form(si).lane_t0;
+        if !self.form(si)._lane_ready
             && (s_lane_w >= lane_half - 1.0 && s_mean_dev <= s_spacing * 1.25
                 || now - s_lane_t0.unwrap_or(now)
-                    >= 1.2 + (lane_half * 2.0) / (self.formations[si].speed * 0.5).max(12.0))
+                    >= 1.2 + (lane_half * 2.0) / (self.form(si).speed * 0.5).max(12.0))
         {
-            self.formations[si]._lane_ready = true;
+            self.form_mut(si)._lane_ready = true;
         }
     }
 }
@@ -287,47 +279,45 @@ impl Battle {
             f.dest.is_some() || f.attack_target.is_some()
         };
         for fi in 0..forms {
-            if self.formations[fi].removed
-                || self.formations[fi].members.is_empty()
-                || !ordered(&self.formations[fi])
+            if self.form(fi).removed || self.form(fi).members.is_empty() || !ordered(self.form(fi))
             {
                 continue;
             }
-            if self.formations[fi].lane_t > 0.0 {
+            if self.form(fi).lane_t > 0.0 {
                 // letting somebody by.  A block held at a yielding point that
                 // parts for the very block it is held for stays held — standing
                 // right where it is, ranks open — until that block is through
-                let hb = self.formations[fi]._holdback;
-                let lane_for = self.formations[fi].lane_for;
+                let hb = self.form(fi)._holdback;
+                let lane_for = self.form(fi).lane_for;
                 match hb {
-                    Some(h) if lane_for == self.formations[h.for_fi].id => {
-                        let (ax, ay) = (self.formations[fi].anchor_x, self.formations[fi].anchor_y);
-                        self.formations[fi]._holdback = Some(Holdback {
+                    Some(h) if lane_for == self.form(h.for_fi).id => {
+                        let (ax, ay) = (self.form(fi).anchor_x, self.form(fi).anchor_y);
+                        self.form_mut(fi)._holdback = Some(Holdback {
                             x: ax,
                             y: ay,
                             d: 0.0,
                             for_fi: h.for_fi,
                         });
                     }
-                    _ => self.formations[fi]._holdback = None,
+                    _ => self.form_mut(fi)._holdback = None,
                 }
                 continue;
             }
-            let fx = v8_trig::cos(self.formations[fi].facing);
-            let fy = v8_trig::sin(self.formations[fi].facing);
-            let (f_ax, f_ay) = (self.formations[fi].anchor_x, self.formations[fi].anchor_y);
-            let (f_avx, f_avy) = (self.formations[fi].avx, self.formations[fi].avy);
+            let fx = v8_trig::cos(self.form(fi).facing);
+            let fy = v8_trig::sin(self.form(fi).facing);
+            let (f_ax, f_ay) = (self.form(fi).anchor_x, self.form(fi).anchor_y);
+            let (f_avx, f_avy) = (self.form(fi).avx, self.form(fi).avy);
             let av_f = v8_hypot(f_avx, f_avy);
             // how f goes on if it goes on: as it does when it marches; straight
             // ahead at half a walk while it stands at a holding point of its own
-            let walk = self.formations[fi].speed * cfg::WALK_ANCHOR * 0.5;
+            let walk = self.form(fi).speed * cfg::WALK_ANCHOR * 0.5;
             let (vfx, vfy) = if av_f > 4.0 {
                 (f_avx, f_avy)
             } else {
                 (fx * walk, fy * walk)
             };
-            let ft = self.formations[fi]._order_t.unwrap_or(-9.0);
-            let waived = match self.formations[fi]._yield_off {
+            let ft = self.form(fi)._order_t.unwrap_or(-9.0);
+            let waived = match self.form(fi)._yield_off {
                 Some((id, until)) if now < until => id,
                 _ => u32::MAX, // JS -1
             };
@@ -337,46 +327,42 @@ impl Battle {
             let mut hold: Option<Holdback> = None;
             for oi in 0..forms {
                 if oi == fi
-                    || self.formations[oi].removed
-                    || self.formations[oi].members.is_empty()
-                    || self.formations[oi].army != self.formations[fi].army
-                    || !ordered(&self.formations[oi])
+                    || self.form(oi).removed
+                    || self.form(oi).members.is_empty()
+                    || self.form(oi).army != self.form(fi).army
+                    || !ordered(self.form(oi))
                 {
                     continue;
                 }
-                if self.formations[oi].state == MoraleState::Routing {
+                if self.form(oi).state == MoraleState::Routing {
                     continue; // fleeing: not in the way
                 }
-                let (o_ax, o_ay) = (self.formations[oi].anchor_x, self.formations[oi].anchor_y);
+                let (o_ax, o_ay) = (self.form(oi).anchor_x, self.form(oi).anchor_y);
                 let dx = o_ax - f_ax;
                 let dy = o_ay - f_ay;
-                let reach = cfg::TRAFFIC_LOOK
-                    + self.formations[oi].bound_radius
-                    + self.formations[fi].bound_radius;
+                let reach =
+                    cfg::TRAFFIC_LOOK + self.form(oi).bound_radius + self.form(fi).bound_radius;
                 if dx * dx + dy * dy > reach * reach {
                     continue;
                 }
                 // signed: alike, or meeting head-on
-                let cphi = v8_trig::cos(self.formations[oi].facing - self.formations[fi].facing);
-                let ot = self.formations[oi]._order_t.unwrap_or(-9.0);
+                let cphi = v8_trig::cos(self.form(oi).facing - self.form(fi).facing);
+                let ot = self.form(oi)._order_t.unwrap_or(-9.0);
                 // who has the way: the earlier order, equal times the lower id
-                let gives_way = ft > ot
-                    || ((ot - ft).abs() < 1e-6 && self.formations[fi].id > self.formations[oi].id);
-                let o_av = v8_hypot(self.formations[oi].avx, self.formations[oi].avy);
-                let presses = self.formations[oi].speed * cfg::LANE_PRESS
-                    <= self.formations[fi].speed
-                    || (!ordered(&self.formations[oi]) && o_av < 5.0)
-                    || (self.formations[oi].lane_t > 0.0
-                        && self.formations[oi]
-                            ._holdback
-                            .is_some_and(|h| h.for_fi == fi));
+                let gives_way =
+                    ft > ot || ((ot - ft).abs() < 1e-6 && self.form(fi).id > self.form(oi).id);
+                let o_av = v8_hypot(self.form(oi).avx, self.form(oi).avy);
+                let presses = self.form(oi).speed * cfg::LANE_PRESS <= self.form(fi).speed
+                    || (!ordered(self.form(oi)) && o_av < 5.0)
+                    || (self.form(oi).lane_t > 0.0
+                        && self.form(oi)._holdback.is_some_and(|h| h.for_fi == fi));
                 // a parting block: a presser of its own rides through once the
                 // wings are home; everybody else finds it simply not in the way
-                let lane_in = self.formations[oi].lane_t > 0.0
+                let lane_in = self.form(oi).lane_t > 0.0
                     && presses
-                    && v8_trig::cos(self.formations[fi].facing - self.formations[oi].lane_axis)
+                    && v8_trig::cos(self.form(fi).facing - self.form(oi).lane_axis)
                         >= cfg::FOLLOW_ALIGN;
-                if self.formations[oi].lane_t > 0.0 && !lane_in {
+                if self.form(oi).lane_t > 0.0 && !lane_in {
                     continue;
                 }
                 // an alike-headed friend whose anchor is behind f's is no leader
@@ -408,7 +394,7 @@ impl Battle {
                         s_probe += 8.0;
                     }
                     if free_hit >= 0.0 {
-                        if lane_in && self.formations[oi]._lane_ready {
+                        if lane_in && self.form(oi)._lane_ready {
                             continue; // parted for this very block: ride through
                         }
                         // the block behind keeps that ground and takes its pace
@@ -416,7 +402,7 @@ impl Battle {
                         if free_hit < lead_gap {
                             lead_gap = free_hit;
                             lead = Some(oi);
-                            lead_v = self.formations[oi].avx * fx + self.formations[oi].avy * fy;
+                            lead_v = self.form(oi).avx * fx + self.form(oi).avy * fy;
                         }
                         continue;
                     }
@@ -424,17 +410,17 @@ impl Battle {
                         continue; // on its line, but not in f's way
                     }
                 }
-                if self.formations[oi].lane_t > 0.0 {
+                if self.form(oi).lane_t > 0.0 {
                     continue;
                 }
                 // crossing courses
                 if !gives_way {
                     continue; // f has the way
                 }
-                if self.formations[oi]._leader == Some(fi) {
+                if self.form(oi)._leader == Some(fi) {
                     continue; // o follows f: behind it, goes when f goes
                 }
-                if self.formations[oi].id == waived {
+                if self.form(oi).id == waived {
                     continue; // stood long enough for this one: not again just yet
                 }
                 let h = self.yield_point(fi, oi, vfx, vfy);
@@ -444,19 +430,19 @@ impl Battle {
                     }
                 }
             }
-            self.formations[fi]._leader = lead;
-            self.formations[fi]._lead_gap = lead_gap;
-            self.formations[fi]._lead_v = lead_v;
-            let yw = self.formations[fi]._yield_wait;
+            self.form_mut(fi)._leader = lead;
+            self.form_mut(fi)._lead_gap = lead_gap;
+            self.form_mut(fi)._lead_v = lead_v;
+            let yw = self.form(fi)._yield_wait;
             if hold.is_some() && yw > cfg::YIELD_MAX {
                 // stood long enough: go on anyhow, and do not stop for that
                 // friend again at once
-                let for_id = self.formations[hold.unwrap().for_fi].id;
-                self.formations[fi]._yield_off = Some((for_id, now + cfg::YIELD_RENEW));
-                self.formations[fi]._yield_wait = 0.0;
+                let for_id = self.form(hold.unwrap().for_fi).id;
+                self.form_mut(fi)._yield_off = Some((for_id, now + cfg::YIELD_RENEW));
+                self.form_mut(fi)._yield_wait = 0.0;
                 hold = None;
             }
-            self.formations[fi]._holdback = hold;
+            self.form_mut(fi)._holdback = hold;
         }
     }
 
@@ -468,7 +454,7 @@ impl Battle {
             let mut q = Some(fi);
             let mut k = 0usize;
             while let Some(qi) = q {
-                let f = &self.formations[qi];
+                let f = self.form(qi);
                 if f._holdback.is_some() || f._goal_wait_pt.is_some() || f._leader.is_none() {
                     break;
                 }
@@ -479,10 +465,10 @@ impl Battle {
                 q = f._leader;
             }
             let queued = q.is_some_and(|qi| {
-                let f = &self.formations[qi];
+                let f = self.form(qi);
                 f._holdback.is_some() || f._goal_wait_pt.is_some()
             });
-            self.formations[fi]._queue_wait = queued;
+            self.form_mut(fi)._queue_wait = queued;
         }
     }
 }
@@ -493,7 +479,7 @@ impl Battle {
     /// block's anchor along the lane's right-hand normal.  -> Some(0): both
     /// wings have ground; Some(±1): only that wing; None: neither.
     pub fn lane_room(&self, si: usize, axis: f64, lane_half: f64, off: f64) -> Option<f64> {
-        let s = &self.formations[si];
+        let s = self.form(si);
         let fx = v8_trig::cos(s.facing);
         let fy = v8_trig::sin(s.facing);
         let lfx = v8_trig::cos(axis);
@@ -566,8 +552,8 @@ impl Battle {
     /// to `o` can still go: the last point along its own facing, up to a
     /// look-ahead, on ground o does not cover within YIELD_SWEEP seconds.
     pub fn yield_point(&self, fi: usize, oi: usize, vfx: f64, vfy: f64) -> Option<Holdback> {
-        let f = &self.formations[fi];
-        let o = &self.formations[oi];
+        let f = self.form(fi);
+        let o = self.form(oi);
         // o as it is: standing still while it stands (held, waiting, jammed)
         let vo = if v8_hypot(o.avx, o.avy) > 4.0 {
             1.0

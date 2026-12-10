@@ -322,7 +322,8 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
         f._route_len = fj["_route_len"]
             .as_array()
             .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect());
-        b.formations.push(f);
+        let fe = b.world.spawn(f).id();
+        b.formations.push(fe);
     }
 
     // the courses' field state (fill(0) + painted wall) differs from
@@ -451,7 +452,8 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
     );
     let jf = st["formations"].as_array().unwrap();
     assert_eq!(jf.len(), b.formations.len(), "{label} formation count");
-    for (fi, (f, fj)) in b.formations.iter().zip(jf).enumerate() {
+    for (fi, fj) in jf.iter().enumerate() {
+        let f = b.form(fi);
         let who = format!("{label} f{fi} [{}]", f.name);
         cmp_f64(
             f.anchor_x,
