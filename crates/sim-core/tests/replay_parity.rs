@@ -104,16 +104,16 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
         .map(|a| a.iter().map(|ff| ff["name"].as_str()).collect())
         .unwrap_or_default();
     let name_fi = |nm: &str| -> Option<usize> { name_to_fi.iter().position(|n| *n == Some(nm)) };
-    b.time = st["time"].as_f64().unwrap();
-    b.tick = st["tick"].as_u64().unwrap();
-    b._traffic_t = st["_traffic_t"].as_f64();
-    b.work = st["work"].as_f64().unwrap();
-    b.plan_work = st["plan_work"].as_f64().unwrap();
-    b.plan_tick = st["plan_tick"].as_i64().unwrap();
-    b.formations.clear();
-    b.members.clear();
-    b.armies[0].formations.clear();
-    b.armies[1].formations.clear();
+    b.core.time = st["time"].as_f64().unwrap();
+    b.core.tick = st["tick"].as_u64().unwrap();
+    b.core._traffic_t = st["_traffic_t"].as_f64();
+    b.core.work = st["work"].as_f64().unwrap();
+    b.core.plan_work = st["plan_work"].as_f64().unwrap();
+    b.core.plan_tick = st["plan_tick"].as_i64().unwrap();
+    b.core.formations.clear();
+    b.core.members.clear();
+    b.core.armies[0].formations.clear();
+    b.core.armies[1].formations.clear();
     for fj in st["formations"].as_array().unwrap() {
         let mut f = Formation::new(
             fj["army"].as_u64().unwrap() as usize,
@@ -323,7 +323,7 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
             .as_array()
             .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect());
         let fe = b.world.spawn(f).id();
-        b.formations.push(fe);
+        b.core.formations.push(fe);
     }
 
     // the courses' field state (fill(0) + painted wall) differs from
@@ -334,9 +334,9 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
     );
     let sj: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&static_path).unwrap()).unwrap();
-    b.field.tiles = hex_to_bytes(sj["tiles"].as_str().unwrap());
-    b.field.clearance = hex_to_f32s(sj["clearance"].as_str().unwrap());
-    b.field.border = hex_to_f32s(sj["border"].as_str().unwrap());
+    b.core.field.tiles = hex_to_bytes(sj["tiles"].as_str().unwrap());
+    b.core.field.clearance = hex_to_f32s(sj["clearance"].as_str().unwrap());
+    b.core.field.border = hex_to_f32s(sj["border"].as_str().unwrap());
 
     for mj in st["members"].as_array().unwrap() {
         let mut m = Member::new(
@@ -386,10 +386,10 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
         m.knock_at = opt_num(&mj["knock_at"]);
         m.fled = mj["fled"].as_bool();
         let e = b.world.spawn(m).id();
-        b.members.push(e);
+        b.core.members.push(e);
     }
     // the courses muster everything into army 0; armies are untouched by movement
-    b.armies[0].formations = (0..b.formations.len()).collect();
+    b.core.armies[0].formations = (0..b.core.formations.len()).collect();
 }
 // __CMP__
 fn cmp_f64(a: f64, e: f64, what: &str) {
@@ -425,33 +425,33 @@ fn cmp_opt_f64(a: Option<f64>, e: &serde_json::Value, what: &str) {
 
 fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
     cmp_f64(
-        b.time,
+        b.core.time,
         st["time"].as_f64().unwrap(),
         &format!("{label} time"),
     );
-    assert_eq!(b.tick, st["tick"].as_u64().unwrap(), "{label} tick");
+    assert_eq!(b.core.tick, st["tick"].as_u64().unwrap(), "{label} tick");
     cmp_f64(
-        b.work,
+        b.core.work,
         st["work"].as_f64().unwrap(),
         &format!("{label} work"),
     );
     assert_eq!(
-        b._traffic_t,
+        b.core._traffic_t,
         st["_traffic_t"].as_f64(),
         "{label} _traffic_t"
     );
     cmp_f64(
-        b.plan_work,
+        b.core.plan_work,
         st["plan_work"].as_f64().unwrap(),
         &format!("{label} plan_work"),
     );
     assert_eq!(
-        b.plan_tick,
+        b.core.plan_tick,
         st["plan_tick"].as_i64().unwrap(),
         "{label} plan_tick"
     );
     let jf = st["formations"].as_array().unwrap();
-    assert_eq!(jf.len(), b.formations.len(), "{label} formation count");
+    assert_eq!(jf.len(), b.core.formations.len(), "{label} formation count");
     for (fi, fj) in jf.iter().enumerate() {
         let f = b.form(fi);
         let who = format!("{label} f{fi} [{}]", f.name);
@@ -1044,7 +1044,7 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
         }
     }
     let jm = st["members"].as_array().unwrap();
-    assert_eq!(jm.len(), b.members.len(), "{label} member count");
+    assert_eq!(jm.len(), b.core.members.len(), "{label} member count");
     for (mi, mj) in jm.iter().enumerate() {
         let m = b.mem(mi);
         let who = format!("{label} m{mi}");

@@ -33,27 +33,27 @@ fn hex_f32(v: &[f32]) -> String {
 /// reference cohort to the formation index it corresponds to (watch order).
 fn compare_layout(b: &Battle, order: &[usize], j: &serde_json::Value, label: &str) {
     assert_eq!(
-        b.field.cols,
+        b.core.field.cols,
         j["cols"].as_u64().unwrap() as usize,
         "{label} cols"
     );
     assert_eq!(
-        b.field.rows,
+        b.core.field.rows,
         j["rows"].as_u64().unwrap() as usize,
         "{label} rows"
     );
     assert_eq!(
-        hex(&b.field.tiles),
+        hex(&b.core.field.tiles),
         j["tiles"].as_str().unwrap(),
         "{label} tiles"
     );
     assert_eq!(
-        hex_f32(&b.field.clearance),
+        hex_f32(&b.core.field.clearance),
         j["clearance"].as_str().unwrap(),
         "{label} clearance"
     );
     assert_eq!(
-        hex_f32(&b.field.border),
+        hex_f32(&b.core.field.border),
         j["border"].as_str().unwrap(),
         "{label} border"
     );
@@ -116,7 +116,7 @@ fn field_musters_match_reference() {
             red: None,
             blue: None,
         });
-        let order: Vec<usize> = (0..b.formations.len()).collect();
+        let order: Vec<usize> = (0..b.core.formations.len()).collect();
         compare_layout(&b, &order, &j, &format!("FIELD L{level}"));
     }
 }

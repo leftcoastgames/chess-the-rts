@@ -72,7 +72,7 @@ impl Battle {
         let slop = cfg::COLL_SLOP;
         let mr = cfg::MEMBER_R;
         let reach = max_body_r() + 6.0;
-        let (w, h) = (self.field.w, self.field.h);
+        let (w, h) = (self.core.field.w, self.core.field.h);
         let mut out: Vec<usize> = Vec::new();
         let mut again = true;
         let mut sweep = 0usize;
@@ -82,7 +82,7 @@ impl Battle {
         // one pass here instead of ~8 world gets per pair.  x/y/dead-adjacent
         // LIVE reads stay live: earlier pairs' corrections must shift later
         // pairs' distance filters (the JS reads live objects too).
-        let n = self.members.len();
+        let n = self.core.members.len();
         let mut dead_of = vec![false; n];
         let mut f_of = vec![0usize; n];
         for i in 0..n {
@@ -90,7 +90,7 @@ impl Battle {
             dead_of[i] = m.dead;
             f_of[i] = m.formation;
         }
-        let nf = self.formations.len();
+        let nf = self.core.formations.len();
         let mut army_of = vec![0usize; nf];
         let mut routing_of = vec![false; nf];
         let mut lane_t_of = vec![0.0f64; nf];
@@ -108,13 +108,13 @@ impl Battle {
         let mut pairs = 0usize;
         while sweep < 2 && again {
             again = false;
-            for i in 0..self.members.len() {
+            for i in 0..self.core.members.len() {
                 let (mx, my, m_r) = {
                     let m = self.mem(i);
                     (m.x, m.y, m.r)
                 };
                 let tg = timed.then(std::time::Instant::now);
-                self.grid.query_ordered(
+                self.core.grid.query_ordered(
                     mx,
                     my,
                     m_r + reach,
@@ -122,7 +122,7 @@ impl Battle {
                         if dead_of[id as usize] {
                             return None;
                         }
-                        let m = self.world.get::<Member>(self.members[id as usize])?;
+                        let m = self.world.get::<Member>(self.core.members[id as usize])?;
                         Some((m.x, m.y))
                     },
                     &mut out,
@@ -151,9 +151,9 @@ impl Battle {
                     let friend = m_army == o_army;
                     // disjoint mutable borrows of the pair (two live entities)
                     let (m, o) = Battle::mems_pair_mut(
-                        &mut self.pair_q,
+                        &mut self.core.pair_q,
                         &mut self.world,
-                        &self.members,
+                        &self.core.members,
                         i,
                         oi,
                     );
@@ -272,18 +272,18 @@ impl Battle {
                         // share — but only onto free ground (the merged share is
                         // probed again; two wedged men keep their overlap this tick)
                         if s_m > 0.0
-                            && self.field.clearance_at(m.x - nx * s_m, m.y - ny * s_m) < mr * 0.8
+                            && self.core.field.clearance_at(m.x - nx * s_m, m.y - ny * s_m) < mr * 0.8
                         {
                             s_o += s_m;
                             s_m = 0.0;
                         }
                         if s_o > 0.0
-                            && self.field.clearance_at(o.x + nx * s_o, o.y + ny * s_o) < mr * 0.8
+                            && self.core.field.clearance_at(o.x + nx * s_o, o.y + ny * s_o) < mr * 0.8
                         {
                             s_m += s_o;
                             s_o = 0.0;
                             if s_m > 0.0
-                                && self.field.clearance_at(m.x - nx * s_m, m.y - ny * s_m)
+                                && self.core.field.clearance_at(m.x - nx * s_m, m.y - ny * s_m)
                                     < mr * 0.8
                             {
                                 s_m = 0.0;
