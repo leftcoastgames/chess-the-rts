@@ -120,3 +120,34 @@ Tracked via `RUN_BENCH=1 cargo test --release -p sim-core --test bench`
 update().  Numbers recorded in techContext per session; never blocking
 check.sh (it runs debug), never silently ignored — a regression is a
 dev-log entry with the cause.
+
+## D10.1 — 2026-12-09 — revised: every man (and formation) is an entity
+D10's first sketch deferred per-entity storage. **Overruled: every pawn, rook,
+bishop, knight is its own bevy Entity** carrying the full fixed archetype
+(PosVel / Steer / MemberCold / MemberId) spawned at muster; **formations are
+entities too** (a Formation component per formation entity). Member identity
+is a stable `MemberId(u32)` — the frozen plan-01 fixtures index members by it,
+but it is not permanently "the JS index". The fixed-archetype law (§6.5) and
+the explicit muster-order iteration law (§6.6) are load-bearing under this
+model: walk order comes from the stored entity lists, never raw query
+iteration, wherever order is certified.
+
+## D14 — 2026-12-09 — the parity constitution
+1. **Byte-identical is dropped as a requirement.** Plan 01 achieved
+   byte-exactness as its verification *method* — 18 traces, 27 replay
+   fixtures, the FIELD smoke — and stands complete as the port certificate.
+   That exactness is not a standing constraint on the codebase.
+2. **The standard going forward is closely-matched behavior**: the course
+   bars, the watch reports, and determinism (same seed → same hash, every
+   run, including through the bridge).
+3. **JS assumptions baked into the plan-01 build are retireable debt** —
+   replaced with idiomatic bevy_ecs whenever they get in the way of future
+   development, via a recorded decision, verified against the behavioral
+   gates. The inventory lives in techContext ("the JS-assumption debt list").
+4. **Iteration beyond the initial port will change the expectations of the
+   game's behavior.** The prototype is reference, not law — FIELD arrivals,
+   balance, feel: the numbers are ours now.
+During the 02a migration the byte fixtures remain the preferred *diagnostic*
+(a refactor should change nothing); a red fixture is information, not failure
+— diagnose, then either fix the regression or record a deliberate idiomatic
+divergence and re-baseline/retire the fixture.
