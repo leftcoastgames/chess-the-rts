@@ -281,6 +281,33 @@ function runAstarDump(id, level) {
 function runTrace(id, level, ticks) {
   const scen = SCENES[id];
   if (!scen) throw new Error("no course " + id);
+  // the movement-era contract: plan-03 systems run neutralized here, exactly
+  // as in the replay captures (F.updateMorale advances deathT + morale flow —
+  // the plan-03 stub freezes both).  updateMorale is NOT a no-op on the
+  // multi-cohort courses (the standing blocks go "wavering"), so this
+  // neutralization is what makes the trace an honest movement gate.  When
+  // plan 03 lands, this line comes out and the traces re-dump.
+  const F = U.Formation.prototype;
+  F.updateMorale = () => {};      // plan 03 (advances deathT + morale flow)
+  // the stall-gate probe (03_sim 1310) — re-eval the patched engine source
+  if (process.env.STALL_DEBUG) {
+    let src3 = fs.readFileSync(path.join(REF, "03_sim.js"), "utf8");
+    console.error("STALLPATCH APPLIED");
+    const stall_anchor = "      } else { this._stallX = undefined; this.stallT = 0; }";
+    if (!src3.includes(stall_anchor)) throw new Error("stall anchor missing");
+    (0, eval)(src3.replace(stall_anchor, stall_anchor + `\n      if (process.env.STALL_DEBUG && battle.tick >= Number(process.env.STALL_DEBUG)) console.log("stall tick=" + battle.tick + " goal=" + (goal ? "some" : "null") + " dest=" + (this.dest ? "some" : "null") + " avMag=" + (typeof avMag !== "undefined" ? avMag.toFixed(3) : "?") + " moving=" + this.moving + " wheeling=" + this.wheeling + " qwait=" + this._queueWait + " stallT=" + this.stallT.toFixed(4) + " sx=" + this._stallX + " sy=" + this._stallY);`));
+  }
+  if (process.env.TVTICK) {
+    let src3 = fs.readFileSync(path.join(REF, "03_sim.js"), "utf8");
+    const tvMarch = "          tvx = dirx * v; tvy = diry * v;";
+    const tvAcc = "        if (dvT <= cap || dvT === 0) { this.avx = tvx; this.avy = tvy; }";
+    if (!src3.includes(tvMarch)) throw new Error("tv march anchor missing");
+    if (!src3.includes(tvAcc)) throw new Error("tv acc anchor missing");
+    src3 = src3.replace(tvMarch, tvMarch + `\n      if (this.id === Number(process.env.TVID || 0) && battle.tick === Number(process.env.TVTICK)) console.log("JS tv tick=" + battle.tick + " ax=" + ax + " ay=" + ay + " tx=" + tx + " ty=" + ty + " terr=" + terr + " vWalk=" + vWalk + " bodyMul=" + bodyMul + " dRem=" + dRem + " dT=" + dT + " ux=" + ux + " uy=" + uy + " wantFace=" + wantFace + " facing=" + this.facing + " diff=" + diff + " align=" + align + " vFull=" + vFull + " vStop=" + vStop + " v=" + v + " dirx=" + dirx + " diry=" + diry + " tvx=" + tvx + " tvy=" + tvy + " bR=" + this.boundRadius + " path=" + (this.path ? 1 : 0) + " laneHalf=" + this.laneHalf + " laneW=" + this._laneW + " lead=" + (this._leader ? this._leader.id : -1) + " leadV=" + this._leadV + " leadGap=" + this._leadGap + " creep=" + this.creeping + " creepMul=" + this._creepMul + " pend=" + this._planPending + " keep=" + this.keepFacing);`);
+    src3 = src3.replace(tvAcc, `      if (this.id === Number(process.env.TVID || 0) && battle.tick === Number(process.env.TVTICK)) console.log("JS acc tick=" + battle.tick + " tvx=" + tvx + " tvy=" + tvy + " avx0=" + this.avx + " avy0=" + this.avy + " dvx=" + dvx + " dvy=" + dvy + " dvT=" + dvT + " cap=" + cap + " branch=" + (dvT <= cap ? "set" : "k"));\n` + tvAcc);
+    console.error("TVPATCH APPLIED");
+    (0, eval)(src3);
+  }
   const b = field();
   const watches = scen.build(level, b);
   paint(b, () => {});
@@ -299,6 +326,48 @@ function runTrace(id, level, ticks) {
     for (const m of b.members) { h = eat(h, m.x); h = eat(h, m.y); h = eat(h, m.vx); h = eat(h, m.vy); }
     for (const f of b.formations) { h = eat(h, f.anchor.x); h = eat(h, f.anchor.y); }
     return h.toString(16).padStart(16, "0");
+  };
+
+  // h2 — full-state parity: FNV-1a 64 over dumpState() walked structurally
+  // (sorted keys, every number as f64 bytes, strings as UTF-16 bytes, typed
+  // tags for null/bool/array/object).  The Rust side walks its serde_json
+  // mirror the same way, so h2 matches iff the whole state matches — the
+  // unhashed-state class (dev/stuck/checkpoints/lane/hold) is covered every
+  // tick, not just on the 90-tick snapshots.
+  const eatStr = (h, s) => {
+    for (let i = 0; i < s.length; i++) h = ((h ^ BigInt(s.charCodeAt(i))) * 0x100000001b3n) & 0xffffffffffffffffn;
+    return h;
+  };
+  const walkState = (h, v) => {
+    if (v === null) return eatStr(h, "\x00n");
+    if (typeof v === "boolean") return eatStr(h, v ? "\x00t" : "\x00f");
+    if (typeof v === "number") {
+      // JSON cannot hold Infinity/NaN (the replay dumps already store them as
+      // null) — normalize here so the live walk matches the Rust Value walk
+      if (!isFinite(v)) return eatStr(h, "\x00n");
+      return eat(h, v);
+    }
+    if (typeof v === "string") return eatStr(eatStr(h, "\x00s"), v);
+    if (Array.isArray(v)) {
+      h = eatStr(eatStr(h, "\x00a"), String(v.length));
+      for (const x of v) h = walkState(h, x);
+      return h;
+    }
+    const ks = Object.keys(v).sort();
+    h = eatStr(eatStr(h, "\x00o"), String(ks.length));
+    for (const k of ks) { h = eatStr(h, k); h = walkState(h, v[k]); }
+    return h;
+  };
+  const fnv2 = () => walkState(0xcbf29ce484222325n, dumpState(b)).toString(16).padStart(16, "0");
+  const fnv2round = () => walkState(0xcbf29ce484222325n, JSON.parse(JSON.stringify(dumpState(b)))).toString(16).padStart(16, "0");
+  const liveDiff = () => {
+    const live = dumpState(b), round = JSON.parse(JSON.stringify(live));
+    const ks = Object.keys(live).sort();
+    for (const k of ks) {
+      const h1 = walkState(0xcbf29ce484222325n, live[k]).toString(16);
+      const h2r = walkState(0xcbf29ce484222325n, round[k]).toString(16);
+      if (h1 !== h2r) console.error("LIVEDIFF key=" + k + " live=" + h1 + " round=" + h2r);
+    }
   };
 
   const line = (obj) => console.log(JSON.stringify(obj));
@@ -326,7 +395,9 @@ function runTrace(id, level, ticks) {
       w.walked += Math.hypot(w.f.anchor.x - w.lx, w.f.anchor.y - w.ly);
       w.lx = w.f.anchor.x; w.ly = w.f.anchor.y;
     }
-    line({ t: +t.toFixed(4), a: b.formations.map((f) => [+f.anchor.x.toFixed(6), +f.anchor.y.toFixed(6)]), h: fnv() });
+    if (process.env.LIVE_DIFF && i <= 2) liveDiff();
+    if (process.env.STATE_DUMP && i === 1) console.log(JSON.stringify({ tracedump: dumpState(b) }));
+    line({ t: +t.toFixed(4), a: b.formations.map((f) => [+f.anchor.x.toFixed(6), +f.anchor.y.toFixed(6)]), h: fnv(), h2: fnv2() });
     if (i % 90 === 0) snap();
   }
   snap();
@@ -351,6 +422,7 @@ function dumpState(b) {
     time: b.time, tick: b.tick, work: b._work, plan_work: b._planWork, plan_tick: b._planTick,
     _traffic_t: b._trafficT == null ? null : b._trafficT,
     formations: b.formations.map((f) => ({
+      name: f.name,
       id: f.id, army: b.armies.indexOf(f.army),
       anchor: [f.anchor.x, f.anchor.y], facing: f.facing, av: [f.avx, f.avy],
       dest: f.dest ? [f.dest.x, f.dest.y] : null,
@@ -381,7 +453,13 @@ function dumpState(b) {
       _m_a: Array.from(f._mA || []), _m_b: Array.from(f._mB || []), _m_k: Array.from(f._mK || []),
       _pass: f._pass ? [f._pass.wCur, f._pass.wAdv, f._pass.lo, f._pass.hi, f._pass.need] : null,
       _files_auto: !!f._filesAuto,
-      _order_t: N(f._orderT), _goal_wait_t: f._goalWaitT, _plan_pending: f._planPending,
+      _straggler_path: f._stragglerPath ? f._stragglerPath.map((p) => [p.x, p.y]) : null,
+      _straggler_path_t: N(f._stragglerPathT),
+      _esc_path: f._escPath ? f._escPath.map((p) => [p.x, p.y]) : null,
+      _esc_path_t: N(f._escPathT),
+      _order_t: N(f._orderT), _goal_wait_t: f._goalWaitT,
+      _goal_wait_pt: f._goalWaitPt ? [f._goalWaitPt.x, f._goalWaitPt.y] : null,
+      _plan_pending: f._planPending,
       _replan: f._replan, _route_s: f._routeS, _route_off: f._routeOff,
       path_idx: f.pathIdx,
       _queue_wait: f._queueWait, _yield_wait: f._yieldWait, _lane_ready: f._laneReady,
@@ -462,6 +540,102 @@ function runReplay(id, level, k) {
   // (id*11)%45, the cohesion stagger (tick+id)%2, the goal-wait (tick+id)%5)
   for (const f of ["01_util.js", "02_data.js", "03_sim.js", "03b_battle.js"])
     (0, eval)(fs.readFileSync(path.join(REF, f), "utf8"));
+  if (process.env.TVTICK) {
+    let src3 = fs.readFileSync(path.join(REF, "03_sim.js"), "utf8");
+    const tvMarch = "          tvx = dirx * v; tvy = diry * v;";
+    const tvAcc = "        if (dvT <= cap || dvT === 0) { this.avx = tvx; this.avy = tvy; }";
+    if (!src3.includes(tvMarch)) throw new Error("tv march anchor missing");
+    if (!src3.includes(tvAcc)) throw new Error("tv acc anchor missing");
+    const tvGate = 'this.id === Number(process.env.TVID || 0) && Math.abs(battle.tick - Number(process.env.TVTICK)) <= 1';
+    src3 = src3.replace(tvMarch, tvMarch + `\n      if (${tvGate}) console.log("JS tv tick=" + battle.tick + " ax=" + ax + " ay=" + ay + " tx=" + tx + " ty=" + ty + " terr=" + terr + " vWalk=" + vWalk + " bodyMul=" + bodyMul + " dRem=" + dRem + " dT=" + dT + " ux=" + ux + " uy=" + uy + " wantFace=" + wantFace + " facing=" + this.facing + " diff=" + diff + " align=" + align + " vFull=" + vFull + " vStop=" + vStop + " v=" + v + " dirx=" + dirx + " diry=" + diry + " tvx=" + tvx + " tvy=" + tvy + " bR=" + this.boundRadius + " path=" + (this.path ? 1 : 0) + " laneHalf=" + this.laneHalf + " laneW=" + this._laneW + " lead=" + (this._leader ? this._leader.id : -1) + " leadV=" + this._leadV + " leadGap=" + this._leadGap + " creep=" + this.creeping + " creepMul=" + this._creepMul + " pend=" + this._planPending + " keep=" + this.keepFacing);`);
+    src3 = src3.replace(tvAcc, `      if (${tvGate}) console.log("JS acc tick=" + battle.tick + " tvx=" + tvx + " tvy=" + tvy + " avx0=" + this.avx + " avy0=" + this.avy + " dvx=" + dvx + " dvy=" + dvy + " dvT=" + dvT + " cap=" + cap + " branch=" + (dvT <= cap ? "set" : "k"));\n` + tvAcc);
+    console.error("TVPATCH2 APPLIED");
+    (0, eval)(src3);
+  }
+  if (process.env.GWDEBUG) {
+    let src3 = fs.readFileSync(path.join(REF, "03_sim.js"), "utf8");
+    const gwAnchor = "          } else this._goalWaitPt = p;";
+    if (!src3.includes(gwAnchor)) throw new Error("gw anchor missing");
+    src3 = src3.replace(gwAnchor, gwAnchor + `\n      if (Math.abs(battle.tick - Number(process.env.GWDEBUG)) <= 1) console.log("JS gw t=" + battle.tick + " id=" + this.id + " goal=" + goal.x + "," + goal.y + " avoid=" + (avoid ? 1 : 0) + " blocked=" + (avoid ? avoid.blocked(goal.x, goal.y) : 2) + " p=" + (p ? p.x + "," + p.y : "null") + " cut=" + cut + " gwt=" + this._goalWaitT);`);
+    console.error("GWPATCH APPLIED");
+    (0, eval)(src3);
+  }
+  if (process.env.RVDEBUG || process.env.PRDEBUG) {
+    let src3 = fs.readFileSync(path.join(REF, "03_sim.js"), "utf8");
+    const rvAnchor = "        const review = battle.tick % C2.REPLAN_TICKS === (this.id * 11) % C2.REPLAN_TICKS;";
+    if (!src3.includes(rvAnchor)) throw new Error("rv anchor missing");
+    const prAnchor = "          const route = battle.planRoute(this, goal.x, goal.y);";
+    if (!src3.includes(prAnchor)) throw new Error("pr anchor missing");
+    const gateAnchor = "        if (fresh || this._replan || review || stray) {";
+    if (!src3.includes(gateAnchor)) throw new Error("rv gate anchor missing");
+    src3 = src3.replace(gateAnchor, `      if (process.env.RVDEBUG && Math.abs(battle.tick - Number(process.env.RVDEBUG)) <= 1) console.log("JS rv t=" + battle.tick + " id=" + this.id + " goal=" + (goal ? goal.x + "," + goal.y : "null") + " held=" + (held ? 1 : 0) + " waitPt=" + (waitPt ? waitPt.x + "," + waitPt.y : "null") + " gwp=" + (this._goalWaitPt ? this._goalWaitPt.x + "," + this._goalWaitPt.y : "null") + " key=" + key + " pk=" + this._pathKey + " fresh=" + fresh + " replan=" + this._replan + " review=" + review + " stray=" + stray + " off=" + this._routeOff + " dest=" + (this.dest ? this.dest.x + "," + this.dest.y : "null"));\n` + gateAnchor);
+    src3 = src3.replace(prAnchor, `      if (process.env.PRDEBUG && Math.abs(battle.tick - Number(process.env.PRDEBUG)) <= 1) console.log("JS pr t=" + battle.tick + " id=" + this.id + " fresh=" + fresh + " replan=" + this._replan + " review=" + review + " stray=" + stray + " off=" + this._routeOff + " held=" + (held ? 1 : 0) + " pWork=" + battle._planWork + " pTick=" + battle._planTick + " work=" + battle._work);\n` + prAnchor);
+    console.error("RVPATCH APPLIED");
+    (0, eval)(src3);
+  }
+  if (process.env.TRDEBUG) {
+    let src3b = fs.readFileSync(path.join(REF, "03b_battle.js"), "utf8");
+    const hitAnchor = "              if (freeHit < leadGap) { leadGap = freeHit; lead = o; leadV = o.avx * fx + o.avy * fy; }";
+    if (!src3b.includes(hitAnchor)) throw new Error("tr hit anchor missing");
+    src3b = src3b.replace(hitAnchor, `      if (process.env.TRDEBUG && Math.abs(battle.tick - Number(process.env.TRDEBUG)) <= 1) console.log("JS trhit t=" + battle.tick + " f=" + f.id + " o=" + o.id + " freeHit=" + freeHit + " laneIn=" + laneIn + " sidling=" + sidling + " cphi=" + cphi);\n` + hitAnchor);
+    const leadAnchor = "        f._leader = lead; f._leadGap = leadGap; f._leadV = leadV;";
+    if (!src3b.includes(leadAnchor)) throw new Error("tr lead anchor missing");
+    src3b = src3b.replace(leadAnchor, `      if (process.env.TRDEBUG && Math.abs(battle.tick - Number(process.env.TRDEBUG)) <= 1) console.log("JS trlead t=" + battle.tick + " f=" + f.id + " lead=" + (lead ? lead.id : "null") + " gap=" + leadGap + " hold=" + (hold ? hold.d : "null"));\n` + leadAnchor);
+    console.error("TRPATCH APPLIED");
+    (0, eval)(src3b);
+  }
+  if (process.env.DTDEBUG) {
+    let src3b = fs.readFileSync(path.join(REF, "03b_battle.js"), "utf8");
+    const dtAnchor = "        if (slot && dev > t.spacing * 3 && !this.lineWalkable(m.x, m.y, tx, ty, 0)) {";
+    if (!src3b.includes(dtAnchor)) throw new Error("dt anchor missing");
+    src3b = src3b.replace(dtAnchor, `      if (Math.abs(this.tick - Number(process.env.DTDEBUG)) <= 1 && slot && dev > t.spacing * 3) console.log("JS dt t=" + this.tick + " id=" + m.id + " dev=" + dev + " lim=" + (t.spacing * 3) + " lw=" + this.lineWalkable(m.x, m.y, tx, ty, 0) + " slot=" + m.slot + " work=" + this._work);\n` + dtAnchor);
+    const dtEnd = "          m.detouring = 0.5;";
+    if (!src3b.includes(dtEnd)) throw new Error("dt end anchor missing");
+    src3b = src3b.replace(dtEnd, `      if (Math.abs(this.tick - Number(process.env.DTDEBUG)) <= 1 && m.detouring === 0.5) console.log("JS dtend t=" + this.tick + " id=" + m.id + " tx=" + tx + " ty=" + ty + " work=" + this._work);\n` + dtEnd);
+    console.error("DTPATCH2 APPLIED");
+    (0, eval)(src3b);
+  }
+  if (process.env.WKDEBUG) {
+    const wrap = (proto, name, tag, tickExpr) => {
+      const orig = proto[name];
+      if (!orig) throw new Error("wk missing: " + name);
+      proto[name] = function (...a) {
+        const bt = this.battle || this;
+        const w0 = bt._work;
+        const r = orig.apply(this, a);
+        const tk = tickExpr ? eval(tickExpr) : this.tick;
+        if (tk !== undefined && Math.abs(tk - Number(process.env.WKDEBUG)) <= 1) console.log("JS wk t=" + tk + " " + tag + " dw=" + (bt._work - w0));
+        return r;
+      };
+    };
+    wrap(U.Battle.prototype, "update", "update");
+    wrap(U.Battle.prototype, "updateTraffic", "traffic");
+    wrap(U.Formation.prototype, "updateAnchor", "anchor", "this.battle && this.battle.tick");
+    wrap(U.Formation.prototype, "updatePassage", "passage", "this.battle && this.battle.tick");
+    wrap(U.Formation.prototype, "computeSlots", "slots", "this.battle && this.battle.tick");
+    wrap(U.Formation.prototype, "updateCohesion", "coh", "this.battle && this.battle.tick");
+    console.error("WKPATCH APPLIED");
+  }
+  if (process.env.LWDEBUG) {
+    const LW = U.Battle.prototype.lineWalkable;
+    U.Battle.prototype.lineWalkable = function (x0, y0, x1, y1, r, ub) {
+      const w0 = this._work;
+      const res = LW.call(this, x0, y0, x1, y1, r, ub);
+      if (Math.abs(this.tick - Number(process.env.LWDEBUG)) <= 1) console.log("JS lw t=" + this.tick + " (" + x0 + "," + y0 + ")>(" + x1 + "," + y1 + ") r=" + r + " res=" + res + " dw=" + (this._work - w0));
+      return res;
+    };
+    console.error("LWPATCH APPLIED");
+  }
+  if (process.env.LCPATCH) {
+    const LC = U.Battle.prototype.lineCost;
+    U.Battle.prototype.lineCost = function (x0, y0, x1, y1, want, kEff, fc) {
+      const w0 = this._work;
+      const res = LC.call(this, x0, y0, x1, y1, want, kEff, fc);
+      if (Math.abs(this.tick - Number(process.env.LCPATCH)) <= 1) console.log("JS lc t=" + this.tick + " (" + x0 + "," + y0 + ")>(" + x1 + "," + y1 + ") res=" + res + " dw=" + (this._work - w0));
+      return res;
+    };
+    console.error("LCPATCH APPLIED");
+  }
   if (process.env.PAIR_DEBUG === "pass") {
     // log the passage probe verdict every tick (updatePassage's tail)
     const src3 = fs.readFileSync(path.join(REF, "03_sim.js"), "utf8");
@@ -479,6 +653,12 @@ function runReplay(id, level, k) {
     (0, eval)(src3b);
     // dressNeeded inputs + the dress gain check (03_sim 1397-1402, 1519)
     let src3 = fs.readFileSync(path.join(REF, "03_sim.js"), "utf8");
+    // the stall gate at the arrival ticks (the h2 hunt, plan 01g finish)
+    if (process.env.STALL_DEBUG) {
+      const stall_anchor = "      } else { this._stallX = undefined; this.stallT = 0; }";
+      if (!src3.includes(stall_anchor)) throw new Error("stall anchor missing");
+      src3 = src3.replace(stall_anchor, stall_anchor + `\n      if (process.env.STALL_DEBUG && battle.tick >= Number(process.env.STALL_DEBUG)) console.log("stall tick=" + battle.tick + " goal=" + (goal ? "some" : "null") + " dest=" + (this.dest ? "some" : "null") + " avMag=" + (typeof avMag !== "undefined" ? avMag.toFixed(3) : "?") + " moving=" + this.moving + " wheeling=" + this.wheeling + " qwait=" + this._queueWait + " stallT=" + this.stallT.toFixed(4) + " sx=" + this._stallX + " sy=" + this._stallY);`);
+    }
     const dn_anchor = "      const C2 = U.CONFIG, lim = this.spacing * C2.DRESS_DEV;";
     if (!src3.includes(dn_anchor)) throw new Error("dressneeded anchor missing");
     const for_anchor = "      for (const m of this.members) if (m.dev > lim && (long || m.stuckT > C2.DRESS_STUCK)) return true;";
@@ -520,6 +700,88 @@ function runReplay(id, level, k) {
   }));
 }
 
+// ---- FIELD: the game itself (scenario battles, standing muster) -----------
+// FIELD has no scripted orders — the menu's levels are the course (09_courses
+// throws on id "FIELD"), and the original 132-check harness died with the
+// remote.  What IS honest here: byte-determinism of the full scenario battle
+// (the muster musters identically, every tick hashes identically) and the
+// standing-block watches (cohesion floor, stuck ceiling) at L1/L2/L3 — the
+// L3 run doubles as the perf measurement the plan-04 budget needs.  Arrival
+// bars do not apply: nobody has ordered the blocks anywhere.
+function runFieldTrace(level, ticks) {
+  const b = new U.Battle({ ...U.SCENARIOS[level - 1] });
+  // the movement-slice FIELD gate: morale/charges/inspiration are plan 03 —
+  // neutralized on both sides exactly like the courses' replay captures, so
+  // this verifies the MOVEMENT engine's determinism on the scenario battle.
+  // The chess muster has a general: clearing the type flag empties the
+  // inspiration aura (03b 395-410) instead of porting it.
+  U.Formation.prototype.updateMorale = () => {};
+  U.Battle.prototype.tryStartCharge = () => {};
+  U.Battle.prototype.updateTrample = () => {};
+  // the chess opening AI (updateAI) is plan 03/04 — without this it orders
+  // pieces at tick 60 and the battle stops being a standing muster
+  U.Battle.prototype.updateAI = () => {};
+  for (const k of Object.keys(U.TYPES)) U.TYPES[k].general = false;
+  const buf = Buffer.alloc(8);
+  const eat = (h, v) => {
+    buf.writeDoubleLE(v, 0);
+    for (const byte of buf) h = ((h ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
+    return h;
+  };
+  const eatStr = (h, s) => {
+    for (let i = 0; i < s.length; i++) h = ((h ^ BigInt(s.charCodeAt(i))) * 0x100000001b3n) & 0xffffffffffffffffn;
+    return h;
+  };
+  const walkState = (h, v) => {
+    if (v === null) return eatStr(h, "\x00n");
+    if (typeof v === "boolean") return eatStr(h, v ? "\x00t" : "\x00f");
+    if (typeof v === "number") {
+      if (!isFinite(v)) return eatStr(h, "\x00n");
+      return eat(h, v);
+    }
+    if (typeof v === "string") return eatStr(eatStr(h, "\x00s"), v);
+    if (Array.isArray(v)) {
+      h = eatStr(eatStr(h, "\x00a"), String(v.length));
+      for (const x of v) h = walkState(h, x);
+      return h;
+    }
+    const ks = Object.keys(v).sort();
+    h = eatStr(eatStr(h, "\x00o"), String(ks.length));
+    for (const k of ks) { h = eatStr(h, k); h = walkState(h, v[k]); }
+    return h;
+  };
+  const fnv = () => {
+    let h = 0xcbf29ce484222325n;
+    for (const m of b.members) { h = eat(h, m.x); h = eat(h, m.y); h = eat(h, m.vx); h = eat(h, m.vy); }
+    for (const f of b.formations) { h = eat(h, f.anchor.x); h = eat(h, f.anchor.y); }
+    return h.toString(16).padStart(16, "0");
+  };
+  const fnv2 = () => walkState(0xcbf29ce484222325n, dumpState(b)).toString(16).padStart(16, "0");
+  const forms = b.formations;
+  const w = forms.map((f) => ({ name: f.name, cohMin: 100, stuckMax: 0 }));
+  const line = (obj) => console.log(JSON.stringify(obj));
+  line({ kind: "trace", course: "FIELD", level, ticks, men: b.members.length,
+    formations: forms.map((f) => f.name) });
+  let t = 0;
+  const dt = 1 / C.SIM_HZ;
+  for (let i = 1; i <= ticks; i++) {
+    b.update(dt);
+    t += dt;
+    for (let fi = 0; fi < forms.length; fi++) {
+      const f = forms[fi];
+      if (f.cohesion < w[fi].cohMin) w[fi].cohMin = f.cohesion;
+      for (const m of f.members) if (m.stuckT > w[fi].stuckMax) w[fi].stuckMax = m.stuckT;
+    }
+    if (process.env.STATE_DUMP !== undefined && Number(process.env.STATE_DUMP) === i)
+      console.log(JSON.stringify({ tracedump: dumpState(b) }));
+    line({ t: +t.toFixed(4), a: forms.map((f) => [+f.anchor.x.toFixed(6), +f.anchor.y.toFixed(6)]), h: fnv(), h2: fnv2() });
+  }
+  line({ report: { course: "FIELD", level, t: +t.toFixed(1),
+    watches: w.map((x) => ({ name: x.name,
+      arriveT: null, cohMin: +x.cohMin.toFixed(1), stuckMax: +x.stuckMax.toFixed(2),
+      devMaxSp: null, walked: null })) } });
+}
+
 // ---- CLI -----------------------------------------------------------------
 const args = process.argv.slice(2);
 const mode = args[0];
@@ -529,6 +791,7 @@ else if (mode === "--field") dumpField(Number(args[1]));
 else if (mode === "--trace") runTrace(args[1], Number(args[2]), Number(args[3] ?? 3600));
 else if (mode === "--replay") runReplay(args[1], Number(args[2]), Number(args[3]));
 else if (mode === "--astar-dump") runAstarDump(args[1], Number(args[2]));
+else if (mode === "--field-trace") runFieldTrace(Number(args[1]), Number(args[2]));
 else {
   console.error("usage: run_course.mjs --static C L | --field L | --trace C L [TICKS] | --astar-dump C L | --list");
   process.exit(1);

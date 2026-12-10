@@ -53,3 +53,22 @@ that is plan 05's work, not a regression to hide).
   parity + watch reports; GAP-NARROW joined.  23 replay fixtures byte-exact.
 - Two real bugs the net caught: impulse masses (speed vs weight) and the missing
   bodyDrag reset.  01g (traffic) is the last movement slice.
+
+## Slices 01g + the finish (DONE 2026-12-09)
+- traffic/dress/lane machinery ported (01g); the five multi-cohort traces then
+  closed one root cause at a time, each caught by a different net:
+  1. `|| 1` sqrt-norm guards ported as clamps (3 sites) — the h2 full-state
+     hash named avx/avy; the tv-chain instrumentation found the site.
+  2. the `held` gate missing from the route-planning block (OVERTAKE L2 630).
+  3. the goal-wait probe's skip path wiping stored wait points (OVERTAKE L2 631).
+  4. the straggler + pocket-escape shared paths — "probed dead" branches that
+     CONVOY L2 603 woke (the work counter's +16 = the escape buildPath) —
+     ported with a phase-invariant prebuild pass in update().
+- The h2 full-state per-tick hash now gates every trace tick (the h1 position
+  hash alone missed the unhashed-state class twice).
+- 18/18 course-level pairs at 1500-tick parity, 27 replay fixtures byte-exact,
+  the bars gate green with every reference cited (course_bars.rs), and the
+  FIELD standing-muster smoke under RUN_FIELD=1 (L1/L2 1500, L3 600 — the
+  perf measurement; morale/charges neutralized, plan 03 owns them).
+
+**PLAN 01 COMPLETE.** The movement engine IS the prototype, bit for bit.

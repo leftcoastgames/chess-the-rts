@@ -34,6 +34,45 @@ pub fn line_walkable(field: &Field, x0: f64, y0: f64, x1: f64, y1: f64, radius: 
 }
 
 // __MOVE__
+/// the pocket-escape clearance-gradient probe plus the strictly-clearer step
+/// trial (03b 694-712).  Returns the step to take: `move_member` commits it,
+/// update()'s prebuild pass trials it read-only.
+pub(crate) fn pocket_escape_trial(m: &Member, field: &Field, dt: f64) -> Option<(f64, f64)> {
+    let e = cfg::TILE as f64;
+    let mut exg = 0.0;
+    let mut eyg = 0.0;
+    for scale in [1.0, 2.0, 4.0] {
+        let gx =
+            field.clearance_at(m.x + e * scale, m.y) - field.clearance_at(m.x - e * scale, m.y);
+        let gy =
+            field.clearance_at(m.x, m.y + e * scale) - field.clearance_at(m.x, m.y - e * scale);
+        let gl = crate::math::v8_hypot(gx, gy); // JS Math.hypot — llvm-libc algorithm
+        if gl > 0.5 {
+            exg = gx / gl;
+            eyg = gy / gl;
+            break;
+        }
+    }
+    if exg == 0.0 && eyg == 0.0 {
+        return None; // JS `if (ex || ey)` — no gradient, no trial
+    }
+    let here = field.clearance_at(m.x, m.y);
+    for spd in [70.0, 110.0, 160.0] {
+        let nx2 = m.x + exg * spd * dt;
+        let ny2 = m.y + eyg * spd * dt;
+        let nc = field.clearance_at(nx2, ny2);
+        // only a step onto STRICTLY clearer ground counts as moved
+        if nc > here
+            || (nc >= cfg::MEMBER_R
+                && nc >= here - 1.0
+                && field.clearance_at((m.x + nx2) / 2.0, (m.y + ny2) / 2.0) > here)
+        {
+            return Some((nx2, ny2));
+        }
+    }
+    None
+}
+
 /// 03b_battle.js moveMember — one man's steering for one tick: where he wants
 /// to be (his place, the anchor, or a straggler waypoint), how fast he may go
 /// (hurry cap, ground, stamina), the approach (proportional, no overshoot),
@@ -85,13 +124,35 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
             if line_walkable(field, m.x, m.y, f.anchor_x, f.anchor_y, 0.0) {
                 tx = f.anchor_x;
                 ty = f.anchor_y;
-            } else if let Some(path) = &f.path
-                && f.path_idx < path.len()
-            {
-                let wp = path[f.path_idx];
-                if line_walkable(field, m.x, m.y, wp.0, wp.1, 0.0) {
-                    tx = wp.0;
-                    ty = wp.1;
+            } else {
+                // else along the body's own route waypoint (03b 594-598), else
+                // the formation's shared straggler path (03b 599-607) — built
+                // by update()'s prebuild pass: the JS builds it lazily here,
+                // but the gate is phase-invariant so the path and the work
+                // spend land identically.  (Found live on CONVOY L2 at 603.)
+                let mut wp_used = false;
+                if let Some(path) = &f.path
+                    && f.path_idx < path.len()
+                {
+                    let wp = path[f.path_idx];
+                    if line_walkable(field, m.x, m.y, wp.0, wp.1, 0.0) {
+                        tx = wp.0;
+                        ty = wp.1;
+                        wp_used = true;
+                    }
+                }
+                if !wp_used
+                    && let Some(p) = &f.straggler_path
+                    && !p.is_empty()
+                {
+                    let mut k = 0;
+                    while k < p.len() - 1
+                        && crate::math::v8_hypot(p[k].0 - m.x, p[k].1 - m.y) < 24.0
+                    {
+                        k += 1;
+                    }
+                    tx = p[k].0;
+                    ty = p[k].1;
                 }
             }
             m.detouring = 0.5;
@@ -218,45 +279,41 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
     // ---- pocket escape: stragglers wedged against walls climb the clearance
     // gradient (last-ditch guard; never resets stuckT — net movement is the
     // sole judge of "escaped").  Only when the GROUND is the thing holding him
-    // up.  The BFS fallback needs buildPath — plan 01d, probed dead here.
+    // up.  When the gradient cannot move him — a plateau, or a pocket boxed in
+    // — he follows the formation's shared escape path (03b 723-744), built by
+    // update()'s prebuild pass: the JS builds it lazily here, but the gate is
+    // phase-invariant so the path and the work spend land identically.  (Found
+    // live on CONVOY L2 at tick 603.)
     m.wall_t = (m.wall_t - dt).max(0.0);
     if m.stuck_t > 0.4 && (m.wall_t > 0.0 || !line_walkable(field, m.x, m.y, tx, ty, 0.0)) {
-        let e = cfg::TILE as f64;
-        let mut exg = 0.0;
-        let mut eyg = 0.0;
-        for scale in [1.0, 2.0, 4.0] {
-            let gx =
-                field.clearance_at(m.x + e * scale, m.y) - field.clearance_at(m.x - e * scale, m.y);
-            let gy =
-                field.clearance_at(m.x, m.y + e * scale) - field.clearance_at(m.x, m.y - e * scale);
-            let gl = crate::math::v8_hypot(gx, gy); // JS Math.hypot — llvm-libc algorithm
-            if gl > 0.5 {
-                exg = gx / gl;
-                eyg = gy / gl;
-                break;
-            }
-        }
         let mut moved2 = false;
-        let here = field.clearance_at(m.x, m.y);
-        if exg != 0.0 || eyg != 0.0 {
-            for spd in [70.0, 110.0, 160.0] {
-                let nx2 = m.x + exg * spd * dt;
-                let ny2 = m.y + eyg * spd * dt;
-                let nc = field.clearance_at(nx2, ny2);
-                // only a step onto STRICTLY clearer ground counts as moved
-                if nc > here
-                    || (nc >= cfg::MEMBER_R
-                        && nc >= here - 1.0
-                        && field.clearance_at((m.x + nx2) / 2.0, (m.y + ny2) / 2.0) > here)
-                {
-                    m.x = nx2;
-                    m.y = ny2;
-                    moved2 = true;
-                    break;
-                }
+        if let Some((nx2, ny2)) = pocket_escape_trial(m, field, dt) {
+            m.x = nx2;
+            m.y = ny2;
+            moved2 = true;
+        }
+        if !moved2
+            && let Some(esc) = &f.esc_path
+            && !esc.is_empty()
+        {
+            // first waypoint ahead of us (skip ones we've already passed)
+            let mut k = 0;
+            while k < esc.len() - 1 && crate::math::v8_hypot(esc[k].0 - m.x, esc[k].1 - m.y) < 20.0
+            {
+                k += 1;
+            }
+            let tgt = esc[k];
+            // JS `|| 1` — a zero-guard, not a clamp (03b:737)
+            let dl2_raw = crate::math::v8_hypot(tgt.0 - m.x, tgt.1 - m.y);
+            let dl2 = if dl2_raw > 0.0 { dl2_raw } else { 1.0 };
+            let step = dl2.min(120.0 * dt);
+            let nx2 = m.x + (tgt.0 - m.x) / dl2 * step;
+            let ny2 = m.y + (tgt.1 - m.y) / dl2 * step;
+            if field.clearance_at(nx2, ny2) >= cfg::MEMBER_R {
+                m.x = nx2;
+                m.y = ny2;
             }
         }
-        let _ = moved2; // the !moved2 BFS fallback is plan 01d (probed dead here)
     }
 
     integrate(
@@ -344,8 +401,8 @@ pub fn integrate(
     // stuck detection by net progress: two alternating checkpoints ~0.5 s apart
     if m.h_t.is_none() || time >= m.h_t.unwrap() {
         m.h_t = Some(time + 0.5);
-        m.h_flip = !m.h_flip;
-        if m.h_flip {
+        m.h_flip = Some(!m.h_flip.unwrap_or(false));
+        if m.h_flip.unwrap_or(false) {
             m.hx = Some(m.x);
             m.hy = Some(m.y);
         } else {
@@ -379,7 +436,7 @@ pub fn integrate(
     // routing members exit the field at the boundary
     if routing && (m.x <= 8.0 || m.x >= field.w - 8.0 || m.y <= 8.0 || m.y >= field.h - 8.0) {
         m.dead = true;
-        m.fled = true;
+        m.fled = Some(true);
     }
 }
 

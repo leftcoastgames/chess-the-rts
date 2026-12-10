@@ -138,3 +138,18 @@
   fixtures captured + committed; their hash gates PENDING on the OPEN-RANKS
   stuck-clock divergence (see techContext 01g lessons). Standing gates green:
   statics, 01b-f replays, GAP traces, astar/trig/hypot, check.sh GATE GREEN.
+
+## Plan 01 finish — the movement port closes (01g-finish)
+- All five multi-cohort trace gates UNPINNED and green: **18/18 course-level pairs at 1500-tick full-state (h2) + position (h1) + watch-report parity**. OPEN-RANKS, OVERTAKE (both), FRIEND-LINE, CONVOY, CROSS all byte-exact against the live JS engine.
+- Root causes closed: the `|| 1` clamp mistranslations (3 sites), the `held` gate missing from the route-planning block, the goal-wait probe wiping stored wait points when skipped, and the straggler/pocket-escape shared paths (unported "dead" branches — now ported with a phase-invariant prebuild pass in `update()`).
+- The h2 full-state per-tick hash (walked canonical state) added to every trace; 27 replay fixtures (all courses, boundary ticks, leader/hold/gwp/path-cache state) byte-exact.
+- The bars gate landed (`tests/course_bars.rs`): evidence-derived per-course thresholds with every JS reference cited inline; 18/18 non-FIELD runs pass.
+- FIELD: standing-muster determinism smoke under RUN_FIELD=1 (L1/L2 1500 ticks, L3 600 — the perf measurement), morale/charges neutralized like the courses. No arrival bars exist to meet (no scripted orders — the original 132-check harness is lost).
+- Remaining movement work: none for plan 01. Plan 02 (Godot viewer) and plan 03 (combat/morale — which retires the updateMorale/charge neutralizations and unlocks full FIELD) are unblocked.
+
+## FIELD smoke results (RUN_FIELD=1)
+- L1 (~600 men): 1500 ticks byte-exact, 35.0 ms/tick (debug build)
+- L2 (~2,400 men): 1500 ticks byte-exact, 134.5 ms/tick
+- L3 (~15,000 men): 600 ticks byte-exact, 826.5 ms/tick — the plan-04 perf
+  budget's baseline.  (All with morale/charges/AI/inspiration neutralized —
+  plan 03/04 own them; the AI orders pieces at tick 60 otherwise.)

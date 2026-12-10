@@ -13,14 +13,15 @@ cd "$(dirname "$0")/../.."
 OUT=crates/sim-core/tests/reference/replay
 mkdir -p "$OUT"
 
-for spec in \
-  "GAP-WIDE 1 30" "GAP-WIDE 1 150" "GAP-WIDE 1 400" \
-  "GAP-WIDE 2 30" "GAP-WIDE 2 150" "GAP-WIDE 2 400" \
-  "BOULDERS 1 0" "BOULDERS 1 100" "BOULDERS 1 300" "BOULDERS 1 500" \
-  "BOULDERS 2 0" "BOULDERS 2 100" \
-  "CHANNEL 1 0" "CHANNEL 2 0"; do
-  read -r c l k <<<"$spec"
-  node tools/proto/run_course.mjs --replay "$c" "$l" "$k" > "$OUT/$c-L$l-K$k.json"
+# derive the fixture list from the directory itself — the set grows as the
+# net widens, and a stale list here means stale schemas in the oracle
+shopt -s nullglob
+for f in "$OUT"/*.json; do
+  b=$(basename "$f" .json)
+  c=$(echo "$b" | sed -E 's/-L[0-9]+-K[0-9]+$//')
+  l=$(echo "$b" | sed -E 's/.*-L([0-9]+)-K.*/\1/')
+  k=$(echo "$b" | sed -E 's/.*-K([0-9]+)$/\1/')
+  node tools/proto/run_course.mjs --replay "$c" "$l" "$k" > "$f"
   echo "replay $c L$l K$k"
 done
 echo "(BOULDERS/CHANNEL K0 = the fresh-order plan: planRoute->astar->string-pull"

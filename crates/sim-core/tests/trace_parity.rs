@@ -1,3 +1,6 @@
+// the big json! mirror in common/ needs the headroom
+#![recursion_limit = "2048"]
+
 //! trace_parity.rs — the plan-01c payoff gate.
 //! Runs GAP-WIDE from scratch for 1500 ticks and compares a per-tick FNV-1a
 //! hash of every member's (x, y, vx, vy) and every anchor against the live
@@ -7,7 +10,10 @@
 //! divergence is a real behavioural difference in the port.  Snapshots
 //! (positions + dev + stuck) are compared every 90 ticks and at the end.
 
-use sim_core::battle::Battle;
+mod common;
+
+use common::state_hash;
+use sim_core::battle::{Battle, ScenarioSpec};
 use sim_core::courses;
 
 const TICKS: usize = 1500;
@@ -33,14 +39,21 @@ const COURSES: &[(&str, usize, Option<usize>)] = &[
     ("CHANNEL", 2, None),
     ("GAP-NARROW", 1, None),
     ("GAP-NARROW", 2, None),
-    // plan 01g: the multi-cohort traces are captured and committed
-    // (OPEN-RANKS/OVERTAKE/FRIEND-LINE/CONVOY/CROSS x L1/L2) but their hash
-    // gates are PENDING: OPEN-RANKS L1 diverges at tick 104 — our jammed
-    // member's stuck clock reads 0.99 s where the JS's reads 2.1 s, so our
-    // dress_needed stays false and the tick-104 dress never fires.  The
-    // fixtures + the harness probes (PAIR_DEBUG/DEVLOG_TICK/FACELOG/COH_DEBUG)
-    // are in place; the hunt resumes with them.  Re-enable per course as the
-    // divergences close.
+    // plan 01g: the multi-cohort courses — traffic (lanes, yield, follow,
+    // queues) live from tick 1 on these.  The movement-era contract: the JS
+    // trace neutralizes updateMorale exactly as our plan-03 stub does (the
+    // standing blocks go "wavering" under live morale — probed; morale flow
+    // is plan 03).  The h2 full-state hash gates every tick of these too.
+    ("OPEN-RANKS", 1, None),
+    ("OPEN-RANKS", 2, None),
+    ("OVERTAKE", 1, None),
+    ("OVERTAKE", 2, None),
+    ("FRIEND-LINE", 1, None),
+    ("FRIEND-LINE", 2, None),
+    ("CONVOY", 1, None),
+    ("CONVOY", 2, None),
+    ("CROSS", 1, None),
+    ("CROSS", 2, None),
 ];
 
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
@@ -100,7 +113,11 @@ fn fmt4(v: f64) -> String {
     format!("{:.4}", r / 1e4)
 }
 
-type TraceData = (Vec<(usize, String)>, Vec<(usize, serde_json::Value)>);
+type TraceData = (
+    Vec<(usize, String)>,
+    Vec<(usize, String)>,
+    Vec<(usize, serde_json::Value)>,
+);
 
 fn parse_trace(course: &str, level: usize) -> TraceData {
     let trace_path = format!(
@@ -109,6 +126,7 @@ fn parse_trace(course: &str, level: usize) -> TraceData {
     );
     let raw = std::fs::read_to_string(&trace_path).unwrap();
     let mut expect_hash: Vec<(usize, String)> = Vec::new();
+    let mut expect_h2: Vec<(usize, String)> = Vec::new();
     let mut snaps: Vec<(usize, serde_json::Value)> = Vec::new();
     for line in raw.lines() {
         let j: serde_json::Value = serde_json::from_str(line).unwrap();
@@ -118,18 +136,22 @@ fn parse_trace(course: &str, level: usize) -> TraceData {
                 (t * 30.0 + 0.5).floor() as usize,
                 j["h"].as_str().unwrap().to_string(),
             ));
+            expect_h2.push((
+                (t * 30.0 + 0.5).floor() as usize,
+                j["h2"].as_str().unwrap().to_string(),
+            ));
         } else if j.get("m").is_some() {
             let t = j["t"].as_f64().unwrap();
             snaps.push(((t * 30.0 + 0.5).floor() as usize, j));
         }
     }
-    (expect_hash, snaps)
+    (expect_hash, expect_h2, snaps)
 }
 // __HASHTEST__
 #[test]
 fn trace_hashes_match_reference() {
     for (course, level, boundary) in COURSES {
-        let (expect_hash, snaps) = parse_trace(course, *level);
+        let (expect_hash, expect_h2, snaps) = parse_trace(course, *level);
         assert_eq!(
             expect_hash.len(),
             TICKS,
@@ -147,6 +169,7 @@ fn trace_hashes_match_reference() {
             let (ti, hex) = &expect_hash[i - 1];
             assert_eq!(*ti, i, "{course} L{level}: trace tick index at line {i}");
             let got = fnv_state(&w);
+            let got_h2 = state_hash(&w);
             if let Some(bt) = boundary
                 && i >= *bt
             {
@@ -162,6 +185,14 @@ fn trace_hashes_match_reference() {
                 "{course} L{level}: FNV hash diverged at tick {i} (t={:.4})",
                 i as f64 / 30.0
             );
+            let (_, h2hex) = &expect_h2[i - 1];
+            if got_h2 != *h2hex {
+                panic!(
+                    "{course} L{level}: FULL-STATE hash (h2) diverged at tick {i} (t={:.4}) — got {got_h2}, want {h2hex}; grab a K{} replay to name the field",
+                    i as f64 / 30.0,
+                    i - 1
+                );
+            }
             if let Some(&&(sti, ref sj)) = snap_iter.peek()
                 && sti == i
             {
@@ -294,5 +325,112 @@ fn tick_watch(w: &Battle, watches: &mut [courses::Watch], t: f64) {
         wch.walked += ((f.anchor_x - wch.lx).powi(2) + (f.anchor_y - wch.ly).powi(2)).sqrt();
         wch.lx = f.anchor_x;
         wch.ly = f.anchor_y;
+    }
+}
+
+// __FIELD__
+/// FIELD — the game itself (scenario battles, standing muster).  No scripted
+/// orders exist (the original 132-check harness died with the remote), so the
+/// honest FIELD gate is byte-determinism of the standing battle — every tick's
+/// position and full-state hash must match the JS scenario run — plus the
+/// cohesion/stuck watches.  Opt-in: the L3 dump walks 7.5k men × 600 ticks of
+/// full-state hashing.  Arrival bars do not apply: nobody has ordered the
+/// blocks anywhere.
+#[test]
+fn field_trace_matches_reference() {
+    if std::env::var("RUN_FIELD").as_deref() != Ok("1") {
+        eprintln!(
+            "FIELD smoke skipped (set RUN_FIELD=1): standing-muster determinism + watches; no scripted orders exist to meet arrival bars"
+        );
+        return;
+    }
+    for (level, ticks) in [(1usize, 1500usize), (2, 1500), (3, 600)] {
+        let path = format!(
+            "{}/tests/reference/trace/FIELD-L{level}-{ticks}.jsonl",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let file = std::fs::read_to_string(&path).unwrap();
+        let scen = &sim_data::tables::SCENARIOS[level - 1];
+        let mut b = Battle::new(&ScenarioSpec {
+            seed: scen.seed,
+            map: Some((scen.map_cols, scen.map_rows)),
+            men: Some(scen.men),
+            red: None,
+            blue: None,
+        });
+        let mut coh_min = vec![100.0f64; b.formations.len()];
+        let mut stuck_max = vec![0.0f64; b.formations.len()];
+        let mut expect: Vec<(usize, String, String)> = Vec::new();
+        let mut report: Option<serde_json::Value> = None;
+        for line in file.lines() {
+            let j: serde_json::Value = serde_json::from_str(line).unwrap();
+            if j.get("h").is_none() {
+                if j.get("report").is_some() {
+                    report = Some(j["report"].clone());
+                }
+                continue; // the kind header or the report line
+            }
+            let tick = (j["t"].as_f64().unwrap() * 30.0).round() as usize;
+            expect.push((
+                tick,
+                j["h"].as_str().unwrap().to_string(),
+                j["h2"].as_str().unwrap().to_string(),
+            ));
+        }
+        assert_eq!(expect.len(), ticks, "FIELD L{level}: trace tick count");
+        let dt = 1.0 / 30.0;
+        let start = std::time::Instant::now();
+        for (i, (tick, want_h, want_h2)) in expect.iter().enumerate() {
+            b.update(dt);
+            assert_eq!(b.tick as usize, *tick, "FIELD L{level}: tick index");
+            assert_eq!(
+                fnv_state(&b),
+                *want_h,
+                "FIELD L{level}: position hash at tick {}",
+                i + 1
+            );
+            assert_eq!(
+                state_hash(&b),
+                *want_h2,
+                "FIELD L{level}: full-state hash at tick {}",
+                i + 1
+            );
+            for (fi, f) in b.formations.iter().enumerate() {
+                if f.cohesion < coh_min[fi] {
+                    coh_min[fi] = f.cohesion;
+                }
+                for mi in &f.members {
+                    let m = &b.members[*mi];
+                    if m.stuck_t > stuck_max[fi] {
+                        stuck_max[fi] = m.stuck_t;
+                    }
+                }
+            }
+        }
+        let ms = start.elapsed().as_millis() as f64 / ticks as f64;
+        eprintln!(
+            "FIELD L{level}: {ticks} ticks byte-exact, {:.1} ms/tick",
+            ms
+        );
+        if let Some(rep) = report {
+            for wj in rep["watches"].as_array().unwrap() {
+                let name = wj["name"].as_str().unwrap();
+                let fi = b
+                    .formations
+                    .iter()
+                    .position(|f| f.name == name)
+                    .unwrap_or_else(|| panic!("FIELD L{level}: watch {name} has no formation"));
+                assert_eq!(
+                    to_fixed(coh_min[fi], 1),
+                    wj["cohMin"].as_f64().unwrap(),
+                    "FIELD L{level} {name}: cohMin"
+                );
+                assert_eq!(
+                    to_fixed(stuck_max[fi], 2),
+                    wj["stuckMax"].as_f64().unwrap(),
+                    "FIELD L{level} {name}: stuckMax"
+                );
+            }
+        }
     }
 }
