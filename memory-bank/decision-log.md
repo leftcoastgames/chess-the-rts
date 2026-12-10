@@ -76,3 +76,47 @@ three pinned traces (GAP-WIDE L2 @671, BOULDERS @551, CHANNEL @22).  Math.hypot 
 (scaled form, parity-proven).  Rule: any new JS transcendental call site must map to its
 V8 implementation, not glibc.
 
+
+## D10 — 2026-12-09 — The sim core migrates to bevy_ecs now, under the oracle
+The founding stack (D1) named bevy_ecs the sim core; the plan-01 parity port
+landed as plain structs (Battle: Vec<Formation>/Vec<Member>, Member = 51
+fields ≈ 400 B) because the JS reference is arrays.  Measured (release, incl.
+the harness hash): FIELD L1 5.7 / L2 28.4 / L3 193.8 ms/tick vs the 33 ms bar,
+scaling superlinearly (density-dependent contacts) — and every hot pass
+streams Member's whole 400 B stride (~3 MB at L3, past L2 cache).
+**Ruling:** migrate now, under the parity oracle.  Member/formation data
+becomes components (SoA hot/cold: PosVel/Steer/MemberCold; Formation one
+component per entity); the phase pipeline becomes a Schedule; Battle remains
+the orchestrator owning clocks/rng/grid/field/astar as plain fields.
+**Rejected:** the thin-shell hybrid (bevy wraps the monolith untouched —
+accrues migration interest with every plan-03 system); staying plain-struct
+(contradicts the tens-of-thousands scale goal; the measured stride is the
+bottleneck candidate).  The oracle — 18 byte-exact traces, 27 replay
+fixtures, the bars gate, the FIELD smoke — makes the refactor mechanically
+verifiable; any drift fails loudly.
+
+## D11 — 2026-12-09 — The view is real 3D: billboarded sprites over 3D terrain
+The prototype's presentation (04_world/05_render) is a WebGL 3D pipeline:
+heightfield terrain, world-upright glyph billboards, an orbit camera with
+pitch.  The sim is strictly 2D; the view maps (x, y) → (x, h(x, y), y).
+**Ruling:** Godot renders it in real 3D — Camera3D rig (pan/zoom/orbit/pitch,
+04_world's camera math ports), terrain as a static mesh built from the field,
+units as MultiMesh3D billboarded quads (one draw call per army; per-unit cost
+the same class as 2D).  **Rejected:** 2D-first (certain view-layer rewrite
+when 3D comes); faked 3D (manual y-sort of tens of thousands of instances per
+frame is a CPU cost neither option has, plus engine-fighting, plus the same
+rewrite).  Never per-unit nodes: 30k nodes die, 30k instances are nothing.
+
+## D12 — 2026-12-09 — Plan-02 input scope
+Box-drag select → cohort, R-click move order, Esc clear, Space center, P
+pause, wheel zoom (ZOOM_MIN..ZOOM_MAX clamped), WASD pan.  Deferred: R-drag
+facing orders, G merge, Alt-split (plan 03/04), attack orders (plan 03 — no
+enemies until combat), deployment drags (plan 04).
+
+## D13 — 2026-12-09 — The performance budget is a tracked gate, not a silent one
+The prototype's level-III bar (33 ms/tick at full muster) is the target.
+Tracked via `RUN_BENCH=1 cargo test --release -p sim-core --test bench`
+(pure tick, no hashing) + the opt-in `BENCH_PHASES=1` per-phase timers in
+update().  Numbers recorded in techContext per session; never blocking
+check.sh (it runs debug), never silently ignored — a regression is a
+dev-log entry with the cause.

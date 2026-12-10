@@ -8,7 +8,13 @@
   ruling D8), edition 2024
 - **gdext 0.5.6** — the `godot` crate, feature `api-4-5` (its newest API; the
   4.7 runtime loads API-4.5 extensions — ruling D5)
-- **bevy_ecs 0.20.1** — standalone ECS; no bevy app, no bevy render
+- **bevy_ecs 0.20.1** — standalone ECS; no bevy app, no bevy render.  Its
+  concrete role since D10 (2026-12-09): the SoA storage for member/formation
+  data (PosVel/Steer/MemberCold components; Formation one per entity), the
+  system scheduler for the phase pipeline, and the parallelism surface (a
+  proven-deterministic parallel pass per D13's bench).  `Battle` remains the
+  orchestrator owning clocks/rng/grid/field/astar as plain fields; the ECS
+  laws live in CONVENTIONS §6.5-6.7
 - **GDScript** for view glue only (scenes, HUD, camera, input)
 
 ## Layout
@@ -262,3 +268,21 @@
 - **dump_replays.sh derives its fixture list from the directory** (a stale hand-written list silently skips schemas).
 - **FIELD has no scripted orders** (09_courses throws on id FIELD — the menu's levels are the course; the scenarios carry only seed/map/men). The honest FIELD gate is a standing-muster determinism smoke under RUN_FIELD=1 (morale/charges neutralized like the courses; arrival bars N/A). The escape-BFS/straggler branches plus the prebuild pass ARE its exercise.
 - **The bars are evidence-derived per course** (course_bars.rs cites every reference): the JS worst cases are OPEN-RANKS L1's 2.1 s close-ranks jam (the turn-4 gate accepted 4.9 s close-ranks) and FRIEND-LINE's cohMin 16.4 / CROSS-FRIEND stuckT at the 3 s cap — crossing/yield courses ride the cap by design. Tightening is plan-05 design work.
+
+## Performance (D13 tracking — update per session)
+Pure release tick, full FIELD muster, no hashing (`RUN_BENCH=1 cargo test
+--release -p sim-core --test bench`).  Budget: 33 ms/tick (the prototype's
+level-III bar; the JS reference ran 111 ms/tick at 15k — turn-4 report).
+
+| date | L1 (~600) | L2 (~2,400) | L3 (7,504) | note |
+|---|---|---|---|---|
+| 2026-12-09 | 5.7 | 28.4 | 193.8* | *incl. the harness's per-tick full-state hash (test-only cost) |
+| 2026-12-09 | **0.2** | **0.9** | **4.1** | PURE tick (bench.rs, release, standing muster).  8× under budget.  Phase split at L3: anchors 1.8 ms (44% — updateAnchor incl. computeSlots), movement 1.03, contacts 0.94, grid 0.10.  Standing muster = low contact density; a marching battle grows pairs — the parallel pass + SoA split stay the scale insurance.  Projection: ~2× L3 (15k) ≈ 8-10 ms; 30k ≈ 16-20 ms — under budget single-threaded. |
+
+The levers, in expected-value order: parallel moveMember (reads a grid
+snapshot, writes self — bit-identical on N cores, fixtures prove it), the SoA
+hot/cold component split (the hot stride lands in L2 cache), release-build
+profiling of the clearance lookups, contacts pair-count (algorithmic).  Godot
+view levers (D11): MultiMesh3D for units (never per-unit nodes), sim-side
+picking, GDScript orchestrates only, the worker-thread snapshot path for
+plan 04.
