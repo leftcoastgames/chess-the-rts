@@ -10,26 +10,25 @@ neutralized — plan 03 owns them).
 
 Plan 02a is UNDER WAY: the ECS migration under the D14 constitution
 (byte-parity = diagnostic, behavior = the law). **Step A landed: every man is
-his own bevy Entity** (Member as a fixed component spawned at muster;
-`members: Vec<Entity>` + mem/mem_mut/mems_pair_mut accessors; the walk order
-still the muster list per §6.6) — and every fixture stayed byte-green through
-it (traces 316 s, replays, statics, astar/trig/hypot, bars).
+his own bevy Entity** — and every fixture stayed byte-green through it.
+**Step B landed: the dispatch batching** — the pair fetch state built once
+post-muster (`pair_q`) + per-call slow-field arrays in contacts; L3 pure tick
+24.6 → **10.7 ms** (3.1× under the 33 ms budget), traces/replays byte-green.
 
 ## Just finished
 - 02a-0: D10–D14 locked (constitution + every-man-an-entity revision), the
   bench (`RUN_BENCH=1`), SimHost rehomed onto the real engine.
-- 02a-1 step A: the entity cut, all gates green. D13 delta recorded honestly:
-  L3 pure tick 4.1 → 24.3 ms (world.get dispatch cost) — the 02a-1b fix is
-  batched per-formation access, then the hot/cold split.
+- 02a-1 step A: the entity cut, all gates green; D13 delta recorded honestly.
+- 02a-1 step B: `CONTACT_PHASES` sub-timers, the cached pair QueryState
+  (bevy 0.20 has no `World::get_many_mut`; per-pair QueryState construction
+  was the dominator), the contacts slow-field batch (live x/y stays live).
 
 ## Next (in priority order)
-1. **02a-1b** — batch the per-formation member access (one dispatch per
-   member per pass), re-bench; then the hot/cold split (PosVel/Steer/
-   MemberCold) with the fixtures refereeing.
-2. **02a-1c** — formations as entities (the D10.1 second half).
-3. 02a-2/3 — the Schedule, then the parallel moveMember pass.
-4. 02b — the 3D watch scene; 02c/02d — input + HUD.
-5. Plan 03 (combat) per docs/plans/03 when 02a closes (or interleaved —
+1. **02a-1c** — formations as entities (the D10.1 second half); the measured
+   hot/cold split (PosVel/Steer/MemberCold) after it if the bench asks.
+2. 02a-2/3 — the Schedule, then the parallel moveMember pass.
+3. 02b — the 3D watch scene; 02c/02d — input + HUD.
+4. Plan 03 (combat) per docs/plans/03 when 02a closes (or interleaved —
    the neutralized systems are independent).
 
 ## Standing rituals

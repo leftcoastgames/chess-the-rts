@@ -17,6 +17,7 @@ use crate::routes::LastPlan;
 use crate::terrain::{build_clearance, gen_terrain};
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
+use bevy_ecs::query::QueryState;
 use bevy_ecs::world::World;
 use sim_data::config::cfg;
 use sim_data::tables;
@@ -519,6 +520,12 @@ pub struct Battle {
     /// the bevy World owning the member entities (and, in 02a-2+, formation
     /// entities).  Walk order is the `members` list, never query iteration.
     pub world: World,
+    /// the cached member fetch state — every member shares ONE archetype (the
+    /// fixed-archetype law), so building this once after the muster is
+    /// permanent; without it each pair fetch re-evaluated archetype matches
+    /// (the D13 L3 regression's main term).  The 'static is the component
+    /// FETCH type, not a data lifetime.
+    pub pair_q: QueryState<&'static mut Member>,
     /// the spatial hash over the members (32 px cells, ±40 margin)
     pub grid: SpatialGrid,
     /// JS `lastPlan` — what the freshest plan would cost
@@ -584,8 +591,15 @@ impl Battle {
             border,
             band,
         };
+        // placeholder on the empty world — replaced by the post-muster state
+        // below (get_many_mut needs an up-to-date archetype match, and the
+        // member archetype only exists after spawn)
+        let mut world = World::new();
+        let pair_q = world.query::<&mut Member>();
         let mut b = Self {
             field,
+            world,
+            pair_q,
             armies: [
                 Army {
                     id: 0,
@@ -604,7 +618,6 @@ impl Battle {
             ],
             formations: Vec::new(),
             members: Vec::new(),
-            world: World::new(),
             grid: SpatialGrid::new(-40.0, -40.0, w + 40.0, h + 40.0, 32.0),
             last_plan: None,
             fc: Vec::new(),
@@ -620,6 +633,9 @@ impl Battle {
             member_seq: 0,
         };
         b.spawn(&red_blocks, &blue_blocks);
+        // the fetch state is built AFTER the muster: the member archetype now
+        // exists and cannot go stale (no component add/remove mid-battle, §6.5)
+        b.pair_q = b.world.query::<&mut Member>();
         b
     }
 }
@@ -643,17 +659,17 @@ impl Battle {
             .expect("member entity alive")
             .into_inner()
     }
-    /// two disjoint members (contacts' pair resolution).  Takes the fields
-    /// (not `&mut self`) so the caller keeps `field`/`formations` borrowable
-    /// while the pair is alive.
+    /// two disjoint members (contacts' pair resolution).  Takes the cached
+    /// query state + the fields (not `&mut self`) so the caller keeps
+    /// `field`/`formations` borrowable while the pair is alive.
     #[inline]
     pub fn mems_pair_mut<'w>(
+        q: &mut QueryState<&'static mut Member>,
         world: &'w mut World,
         members: &[Entity],
         i: usize,
         j: usize,
     ) -> (&'w mut Member, &'w mut Member) {
-        let mut q = world.query::<&mut Member>();
         let [a, b] = q
             .get_many_mut(world, [members[i], members[j]])
             .expect("disjoint member entities");

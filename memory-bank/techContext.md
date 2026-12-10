@@ -334,7 +334,18 @@ as long as its neutralizations stay maintainable.
   **L3 24.3 ms** — the entity-storage regression (was 4.1 at L3): every
   `mem()`/`mem_mut()` is a `world.get` dispatch (~300k calls/tick at L3) vs
   the old direct `Vec` index. Still under the 33 ms budget, but the margin
-  fell from 8× to 1.4×. **The 02a-1b fix (planned, not yet landed): batch the
-  per-formation passes** — fetch each cohort's `Vec<&Member>` once per pass
-  (one dispatch per member per PASS, not per sub-pass) — then the hot/cold
-  split for the stride. Re-measure after each.
+  fell from 8× to 1.4×.
+- **D13 after 02a-1b (the batching)**: **L3 10.7 ms/tick** — the regression
+  recovered 57%. The measured split (CONTACT_PHASES, L3 t=600, 42.8k pair
+  candidates/tick): probe 2.26 ms + pair fetch 1.46 ms + rest ≈ 0 (no
+  overlapping pairs at that tick). The two fixes: (1) the pair fetch state is
+  built ONCE post-muster (`Battle.pair_q: QueryState<&'static mut Member>`,
+  §6.5 makes it permanent) — bevy_ecs 0.20 has no `World::get_many_mut`, and
+  constructing a QueryState per pair (archetype-match evaluation ×42k) was
+  the dominant cost; (2) per-call slow-field arrays for contacts
+  (dead/formation/army/routing/lane_t — provably unwritten during the pass)
+  replacing ~8 gets per pair. **The safety line that made caching legal**:
+  live (x, y) reads stay live in the probe — earlier pairs' corrections must
+  shift later pairs' distance filters (the JS reads live objects). Note
+  `QueryState::get_many_mut` needs `update_archetypes` — build the state
+  AFTER the muster, not on the empty world.
