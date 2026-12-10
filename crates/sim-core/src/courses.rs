@@ -248,16 +248,11 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             let top = (b.field.h - (n_line as f64 * pitch - 48.0)) / 2.0;
             for k in 0..n_line {
                 let y = top + pitch * k as f64 + ((fs - 1) as f64 * spacing) / 2.0;
-                let fi = b.muster_at(
-                    0,
-                    "pawnL",
-                    ns,
-                    1250.0,
-                    y,
-                    std::f64::consts::PI,
-                    "C0".into(),
-                    fs,
-                );
+                // the JS harness names every cohort "C" + (formations.length + 1)
+                // at muster time (run_course.mjs cohort()) — never a hardcoded
+                // name.  (Found at FRIEND-LINE L1 tick 1: ours were all "C0".)
+                let name = format!("C{}", b.formations.len() + 1);
+                let fi = b.muster_at(0, "pawnL", ns, 1250.0, y, std::f64::consts::PI, name, fs);
                 watches.push(Watch {
                     px0: None,
                     lx: 0.0,
@@ -272,7 +267,8 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                     order: None,
                 });
             }
-            let fi = b.muster_at(0, "pawnL", ns, 600.0, 800.0, 0.0, "CM".into(), fs);
+            let mover_name = format!("C{}", b.formations.len() + 1);
+            let fi = b.muster_at(0, "pawnL", ns, 600.0, 800.0, 0.0, mover_name, fs);
             b.formations[fi].facing0 = Some(0.0);
             watches.insert(
                 0,

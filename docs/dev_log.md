@@ -151,3 +151,19 @@ glide, latShift) + the trace-net harvest.
 COH_DEBUG/FACELOG kept opt-in): Float32Array dumps need Array.from; engine reloads wipe
 injections placed before them; injected code must use process.env (not globalThis) and
 respect TDZ; heredoc regex patches silently no-op — patch via the editor tool.
+
+## Addendum 0.5 — plan 01 closes: 18/18 byte-exact
+The multi-cohort traces went green one root cause at a time, each caught by a different net:
+1. OPEN-RANKS L1 (the 01g park): the stuck-clock story was wrong — the true cause was one of three `|| 1` mistranslations (sqrt-norm guards ported as clamps) hiding in the march-steering blend. Found by instrumenting the whole tv chain on both engines; the h2 full-state hash (added this session) was what named avx/avy as the field.
+2. OVERTAKE L1: same class, fixed together. OVERTAKE L2 then pinned at 630 — the `held` gate: JS skips the key/review/planRoute block while a block holds at a friend's edge; we replanned mid-hold.
+3. OVERTAKE L2's 631: the goal-wait probe's skip path must leave the stored wait point untouched; we wiped it. (And the new boundary fixture proved the capture-time passage note: CONVOY K602 sits on ITS passage boundary too.)
+4. CONVOY L2's 603: the straggler shared-path and pocket-escape BFS branches — "probed dead" since 01d — fired for real (the work counter's +16 was the escape buildPath's 2 astar expansions; found by wrapping lineWalkable/lineCost/astar-adjacent calls and bisecting update's phases). Both ported plus a prebuild pass justified by phase-invariance.
+Also: the h2 full-state per-tick hash now covers every trace; the replay schema grew (name, _leader, _holdback, _goal_wait_pt, the two path caches) and dump_replays.sh derives its list from the directory; the bars gate landed with every reference cited; FIELD runs as a standing-muster smoke (RUN_FIELD=1) because the scenarios have no orders to meet. Three sessions in a row, the same lesson: the heredoc/python one-liner patches silently no-op or mangle — the editor tool plus a loud verification step is the only way.
+
+## Addendum 0.6 — the FIELD smoke
+The scenario battle needed four plan-03 systems neutralized to be a movement
+gate: updateMorale, tryStartCharge/updateTrample, updateAI (the chess opening
+AI orders pieces at tick 60!), and the inspiration aura (cleared via the
+type's general flag). With those off, FIELD L1/L2/L3 run byte-exact against
+the JS scenario battle — the standing muster, cohesion floor, and the L3 perf
+baseline are now pinned fixtures.
