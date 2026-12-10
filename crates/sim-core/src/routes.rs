@@ -86,7 +86,7 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
     }
     let mut fc = std::mem::take(&mut b.fc);
     let (m_hx, m_hy, mover_speed, mover_bound, press) = {
-        let f = &b.formations[fi];
+        let f = b.form(fi);
         (
             (f.files - 1) as f64 * f.spacing / 2.0,
             (f.lattice_ranks - 1) as f64 * f.depth / 2.0,
@@ -95,7 +95,7 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
             cfg::LANE_PRESS,
         )
     };
-    let (mv_ax, mv_ay) = (b.formations[fi].anchor_x, b.formations[fi].anchor_y);
+    let (mv_ax, mv_ay) = (b.form(fi).anchor_x, b.form(fi).anchor_y);
     for &o in friends {
         let (
             o_speed,
@@ -110,7 +110,7 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
             o_avy,
             no_order,
         ) = {
-            let g = &b.formations[o];
+            let g = b.form(o);
             (
                 g.speed,
                 g.anchor_x,
@@ -207,7 +207,7 @@ impl Battle {
     /// the gate courses, where the straight line threads the gap walkable).
     fn plan_route_inner(&mut self, fi: usize, gx: f64, gy: f64) -> PlanOutcome {
         let (r, f_files, f_spacing, f_ranks, ax, ay) = {
-            let f = &self.formations[fi];
+            let f = self.form(fi);
             (
                 f.spacing * cfg::BODY_K,
                 f.files,
@@ -224,16 +224,17 @@ impl Battle {
         let k_eff = cfg::TIGHT_COST * (5.0 / f_ranks as f64).clamp(0.3, 1.0);
         // any friend within reach of the line from here to the goal
         let mut friends = Vec::new();
-        for (oi, o) in self.formations.iter().enumerate() {
+        for (oi, _o) in self.formations.iter().enumerate() {
+            let o = self.form(oi);
             if oi == fi
-                || o.army != self.formations[fi].army
+                || o.army != self.form(fi).army
                 || o.removed
                 || o.state == MoraleState::Routing
                 || o.members.is_empty()
             {
                 continue;
             }
-            let reach = self.formations[fi].bound_radius + o.bound_radius + 320.0;
+            let reach = self.form(fi).bound_radius + o.bound_radius + 320.0;
             let dx = gx - ax;
             let dy = gy - ay;
             // JS `len2 = dx*dx + dy*dy || 1` — a zero-guard, not a slack term
@@ -366,7 +367,7 @@ impl Battle {
 /// route it has, from where it stands (-1 when there is no route/plan).
 pub fn route_cost(b: &mut Battle, fi: usize) -> f64 {
     let (route, path_idx) = {
-        let f = &b.formations[fi];
+        let f = b.form(fi);
         (f._route.clone(), f.path_idx)
     };
     let Some(r) = route else { return -1.0 };
@@ -379,7 +380,7 @@ pub fn route_cost(b: &mut Battle, fi: usize) -> f64 {
     };
     let fc_ref = fc.as_deref();
     let (ax, ay) = {
-        let f = &b.formations[fi];
+        let f = b.form(fi);
         (f.anchor_x, f.anchor_y)
     };
     let mut c = line_cost(

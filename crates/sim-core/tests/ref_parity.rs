@@ -60,7 +60,7 @@ fn compare_layout(b: &Battle, order: &[usize], j: &serde_json::Value, label: &st
     let cohorts = j["cohorts"].as_array().unwrap();
     assert_eq!(cohorts.len(), order.len(), "{label} cohort count");
     for (cj, fi) in cohorts.iter().zip(order) {
-        let f = &b.formations[*fi];
+        let f = b.form(*fi);
         let who = format!("{label} [{}]", f.name);
         assert_eq!(f.files, cj["files"].as_u64().unwrap() as u32, "{who} files");
         assert_eq!(

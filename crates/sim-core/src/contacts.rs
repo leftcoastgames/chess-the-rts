@@ -94,7 +94,8 @@ impl Battle {
         let mut army_of = vec![0usize; nf];
         let mut routing_of = vec![false; nf];
         let mut lane_t_of = vec![0.0f64; nf];
-        for (fi, f) in self.formations.iter().enumerate() {
+        for fi in 0..nf {
+            let f = self.form(fi);
             army_of[fi] = f.army;
             routing_of[fi] = f.state == MoraleState::Routing;
             lane_t_of[fi] = f.lane_t;

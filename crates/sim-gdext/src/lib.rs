@@ -122,7 +122,7 @@ impl SimHost {
         if b.formations.is_empty() {
             return 0.0;
         }
-        let sum: f64 = b.formations.iter().map(|f| f.mean_dev).sum();
+        let sum: f64 = (0..b.formations.len()).map(|fi| b.form(fi).mean_dev).sum();
         sum / b.formations.len() as f64
     }
 

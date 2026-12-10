@@ -102,7 +102,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             tile_rect(&mut b, 37, 0, 38, g0 - 1, 3);
             tile_rect(&mut b, 37, g0 + 9, 38, last_row, 3);
             let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
-            b.formations[fi].facing0 = Some(0.0);
+            b.form_mut(fi).facing0 = Some(0.0);
             watches.push(Watch {
                 px0: None,
                 lx: 0.0,
@@ -123,7 +123,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             tile_rect(&mut b, 37, 0, 38, g0 - 1, 3);
             tile_rect(&mut b, 37, g0 + 4, 38, last_row, 3);
             let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
-            b.formations[fi].facing0 = Some(0.0);
+            b.form_mut(fi).facing0 = Some(0.0);
             watches.push(Watch {
                 px0: None,
                 lx: 0.0,
@@ -157,7 +157,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 tile_disc(&mut b, x, y, 40.0 + rnd() * 56.0, 3);
             }
             let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
-            b.formations[fi].facing0 = Some(0.0);
+            b.form_mut(fi).facing0 = Some(0.0);
             watches.push(Watch {
                 px0: None,
                 lx: 0.0,
@@ -186,7 +186,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 }
             }
             let fi = b.muster_at(0, "pawnL", n, 600.0, 320.0, 0.0, "C1".into(), files);
-            b.formations[fi].facing0 = Some(0.0);
+            b.form_mut(fi).facing0 = Some(0.0);
             watches.push(Watch {
                 px0: None,
                 lx: 0.0,
@@ -210,7 +210,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             let wps = if moving { 480.0 } else { 560.0 };
             let si = b.muster_at(0, "pawnL", ns, ws, 800.0, 0.0, "C1".into(), fs_p);
             let fi = b.muster_at(0, "knightL", ns, wps, 800.0, 0.0, "C2".into(), fs_k);
-            b.formations[fi].facing0 = Some(0.0);
+            b.form_mut(fi).facing0 = Some(0.0);
             watches.push(Watch {
                 px0: None,
                 lx: 0.0,
@@ -269,7 +269,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             }
             let mover_name = format!("C{}", b.formations.len() + 1);
             let fi = b.muster_at(0, "pawnL", ns, 600.0, 800.0, 0.0, mover_name, fs);
-            b.formations[fi].facing0 = Some(0.0);
+            b.form_mut(fi).facing0 = Some(0.0);
             watches.insert(
                 0,
                 Watch {
@@ -298,7 +298,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             let pw = b.muster_at(0, "pawnL", np, 600.0, 800.0, 0.0, "C2".into(), fp);
             let kn = b.muster_at(0, "knightL", nk, 380.0, 800.0, 0.0, "C3".into(), fk);
             for fi in [rk, pw, kn] {
-                b.formations[fi].facing0 = Some(0.0);
+                b.form_mut(fi).facing0 = Some(0.0);
             }
             watches.push(Watch {
                 px0: None,
@@ -354,8 +354,8 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 "C2".into(),
                 fa,
             );
-            b.formations[a].facing0 = Some(0.0);
-            b.formations[c].facing0 = Some(std::f64::consts::PI);
+            b.form_mut(a).facing0 = Some(0.0);
+            b.form_mut(c).facing0 = Some(std::f64::consts::PI);
             watches.push(Watch {
                 px0: None,
                 lx: 0.0,

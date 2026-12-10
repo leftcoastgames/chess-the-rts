@@ -22,14 +22,13 @@ fn state_str(s: MoraleState) -> &'static str {
 }
 
 pub fn battle_state_value(b: &Battle) -> Value {
-    let formations: Vec<Value> = b
-        .formations
-        .iter()
-        .map(|f| {
+    let formations: Vec<Value> = (0..b.formations.len())
+        .map(|fi| {
+            let f = b.form(fi);
             let holdback = f
                 ._holdback
                 .as_ref()
-                .map(|hb| json!([hb.x, hb.y, hb.d, b.formations[hb.for_fi].name]));
+                .map(|hb| json!([hb.x, hb.y, hb.d, b.form(hb.for_fi).name]));
             json!({
                 "id": f.id,
                 "name": f.name,
@@ -125,7 +124,7 @@ pub fn battle_state_value(b: &Battle) -> Value {
                 "_yield_wait": f._yield_wait,
                 "_lane_ready": f._lane_ready,
                 "_holdback": holdback,
-                "_leader": f._leader.map(|li| json!(b.formations[li].name)),
+                "_leader": f._leader.map(|li| json!(b.form(li).name)),
                 "_lead_gap": if f._lead_gap.is_finite() { json!(f._lead_gap) } else { Value::Null },
                 "_lead_v": if f._lead_v.is_finite() { json!(f._lead_v) } else { Value::Null },
                 "_path_key": f._path_key.clone(),
