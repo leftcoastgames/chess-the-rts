@@ -7,7 +7,8 @@
 //! cells, insertion order), seen-capped at 48, two sweeps.
 //! Consumes: battle.rs, field.rs, grid.rs, sim-data.
 
-use crate::battle::{Battle, Member, MoraleState};
+use crate::battle::{Battle, CoreState, Member, MoraleState, form, mem};
+use bevy_ecs::world::World;
 use sim_data::config::cfg;
 use sim_data::tables;
 
@@ -68,11 +69,11 @@ impl Battle {
     // approx_constant: the JS stacked-pair split literally uses 0.70710678 —
     // "fixing" it to FRAC_1_SQRT_2 would change the value and break parity
     #[allow(clippy::approx_constant)]
-    pub fn resolve_contacts(&mut self) {
+    pub fn resolve_contacts(core: &mut CoreState, world: &mut World) {
         let slop = cfg::COLL_SLOP;
         let mr = cfg::MEMBER_R;
         let reach = max_body_r() + 6.0;
-        let (w, h) = (self.core.field.w, self.core.field.h);
+        let (w, h) = (core.field.w, core.field.h);
         let mut out: Vec<usize> = Vec::new();
         let mut again = true;
         let mut sweep = 0usize;
@@ -82,20 +83,20 @@ impl Battle {
         // one pass here instead of ~8 world gets per pair.  x/y/dead-adjacent
         // LIVE reads stay live: earlier pairs' corrections must shift later
         // pairs' distance filters (the JS reads live objects too).
-        let n = self.core.members.len();
+        let n = core.members.len();
         let mut dead_of = vec![false; n];
         let mut f_of = vec![0usize; n];
         for i in 0..n {
-            let m = self.mem(i);
+            let m = mem(core, world, i);
             dead_of[i] = m.dead;
             f_of[i] = m.formation;
         }
-        let nf = self.core.formations.len();
+        let nf = core.formations.len();
         let mut army_of = vec![0usize; nf];
         let mut routing_of = vec![false; nf];
         let mut lane_t_of = vec![0.0f64; nf];
         for fi in 0..nf {
-            let f = self.form(fi);
+            let f = form(core, world, fi);
             army_of[fi] = f.army;
             routing_of[fi] = f.state == MoraleState::Routing;
             lane_t_of[fi] = f.lane_t;
@@ -108,13 +109,13 @@ impl Battle {
         let mut pairs = 0usize;
         while sweep < 2 && again {
             again = false;
-            for i in 0..self.core.members.len() {
+            for i in 0..core.members.len() {
                 let (mx, my, m_r) = {
-                    let m = self.mem(i);
+                    let m = mem(core, world, i);
                     (m.x, m.y, m.r)
                 };
                 let tg = timed.then(std::time::Instant::now);
-                self.core.grid.query_ordered(
+                core.grid.query_ordered(
                     mx,
                     my,
                     m_r + reach,
@@ -122,7 +123,7 @@ impl Battle {
                         if dead_of[id as usize] {
                             return None;
                         }
-                        let m = self.world.get::<Member>(self.core.members[id as usize])?;
+                        let m = world.get::<Member>(core.members[id as usize])?;
                         Some((m.x, m.y))
                     },
                     &mut out,
@@ -150,13 +151,8 @@ impl Battle {
                     let m_lane_t = lane_t_of[mfi];
                     let friend = m_army == o_army;
                     // disjoint mutable borrows of the pair (two live entities)
-                    let (m, o) = Battle::mems_pair_mut(
-                        &mut self.core.pair_q,
-                        &mut self.world,
-                        &self.core.members,
-                        i,
-                        oi,
-                    );
+                    let (m, o) =
+                        Battle::mems_pair_mut(&mut core.pair_q, world, &core.members, i, oi);
                     if let Some(tf) = tf {
                         t_fetch += tf.elapsed();
                     }
@@ -272,18 +268,18 @@ impl Battle {
                         // share — but only onto free ground (the merged share is
                         // probed again; two wedged men keep their overlap this tick)
                         if s_m > 0.0
-                            && self.core.field.clearance_at(m.x - nx * s_m, m.y - ny * s_m) < mr * 0.8
+                            && core.field.clearance_at(m.x - nx * s_m, m.y - ny * s_m) < mr * 0.8
                         {
                             s_o += s_m;
                             s_m = 0.0;
                         }
                         if s_o > 0.0
-                            && self.core.field.clearance_at(o.x + nx * s_o, o.y + ny * s_o) < mr * 0.8
+                            && core.field.clearance_at(o.x + nx * s_o, o.y + ny * s_o) < mr * 0.8
                         {
                             s_m += s_o;
                             s_o = 0.0;
                             if s_m > 0.0
-                                && self.core.field.clearance_at(m.x - nx * s_m, m.y - ny * s_m)
+                                && core.field.clearance_at(m.x - nx * s_m, m.y - ny * s_m)
                                     < mr * 0.8
                             {
                                 s_m = 0.0;
