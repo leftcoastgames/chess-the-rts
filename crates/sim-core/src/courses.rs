@@ -27,9 +27,9 @@ pub struct Watch {
 }
 
 fn tile_rect(b: &mut Battle, c0: i64, r0: i64, c1: i64, r1: i64, ty: u8) {
-    for r in r0.max(0)..=(b.field.rows as i64 - 1).min(r1) {
-        for c in c0.max(0)..=(b.field.cols as i64 - 1).min(c1) {
-            b.field.tiles[(r as usize) * b.field.cols + c as usize] = ty;
+    for r in r0.max(0)..=(b.core.field.rows as i64 - 1).min(r1) {
+        for c in c0.max(0)..=(b.core.field.cols as i64 - 1).min(c1) {
+            b.core.field.tiles[(r as usize) * b.core.field.cols + c as usize] = ty;
         }
     }
 }
@@ -41,14 +41,14 @@ fn tile_disc(b: &mut Battle, cx: f64, cy: f64, rad: f64, ty: u8) {
     let k = (rad / ts).ceil() as i64;
     for r in (r0 - k)..=(r0 + k) {
         for c in (c0 - k)..=(c0 + k) {
-            if r < 0 || c < 0 || r >= b.field.rows as i64 || c >= b.field.cols as i64 {
+            if r < 0 || c < 0 || r >= b.core.field.rows as i64 || c >= b.core.field.cols as i64 {
                 continue;
             }
             let dx = (c as f64 + 0.5) * ts - cx;
             let dy = (r as f64 + 0.5) * ts - cy;
             if dx * dx + dy * dy <= rad * rad {
-                let idx = (r as usize) * b.field.cols + c as usize;
-                b.field.tiles[idx] = ty;
+                let idx = (r as usize) * b.core.field.cols + c as usize;
+                b.core.field.tiles[idx] = ty;
             }
         }
     }
@@ -78,13 +78,13 @@ fn field() -> Battle {
 
 fn paint(b: &mut Battle) {
     let clearance = crate::terrain::build_clearance(
-        &b.field.tiles,
-        b.field.cols,
-        b.field.rows,
+        &b.core.field.tiles,
+        b.core.field.cols,
+        b.core.field.rows,
         cfg::TILE as f64,
         cfg::CLEAR_MAX,
     );
-    b.field.clearance = clearance;
+    b.core.field.clearance = clearance;
 }
 // __SCENES__
 /// Build a course scene — returns the battle and its watches (verbatim of
@@ -94,10 +94,10 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
     let mut b = field();
     let mut watches: Vec<Watch> = Vec::new();
     let (n, files) = shape(level, "pawnL");
-    let last_row = b.field.rows as i64 - 1;
+    let last_row = b.core.field.rows as i64 - 1;
     match id {
         "GAP-WIDE" => {
-            b.field.tiles.fill(0);
+            b.core.field.tiles.fill(0);
             let g0 = 25 - (9 >> 1);
             tile_rect(&mut b, 37, 0, 38, g0 - 1, 3);
             tile_rect(&mut b, 37, g0 + 9, 38, last_row, 3);
@@ -118,7 +118,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             });
         }
         "GAP-NARROW" => {
-            b.field.tiles.fill(0);
+            b.core.field.tiles.fill(0);
             let g0 = 25 - (4 >> 1);
             tile_rect(&mut b, 37, 0, 38, g0 - 1, 3);
             tile_rect(&mut b, 37, g0 + 4, 38, last_row, 3);
@@ -139,7 +139,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             });
         }
         "BOULDERS" => {
-            b.field.tiles.fill(0);
+            b.core.field.tiles.fill(0);
             let mut s = 4242u32;
             let mut rnd = || {
                 s = s.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -173,15 +173,15 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             });
         }
         "CHANNEL" => {
-            b.field.tiles.fill(0);
+            b.core.field.tiles.fill(0);
             tile_rect(&mut b, 26, 0, 52, last_row, 4);
             let (r0, r1, c0, c1, wd) = (9i64, 39i64, 26i64, 52i64, 7i64);
             for c in c0..=c1 {
                 let rr = r0 as f64 + ((c - c0) as f64 * (r1 - r0) as f64) / (c1 - c0) as f64;
                 for k in -(wd >> 1)..(wd >> 1) + 1 {
                     let r = rr.round() as i64 + k;
-                    if r >= 0 && (r as usize) < b.field.rows {
-                        b.field.tiles[(r as usize) * b.field.cols + c as usize] = 0;
+                    if r >= 0 && (r as usize) < b.core.field.rows {
+                        b.core.field.tiles[(r as usize) * b.core.field.cols + c as usize] = 0;
                     }
                 }
             }
@@ -203,7 +203,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
         }
         "OPEN-RANKS" | "OVERTAKE" => {
             let moving = id == "OVERTAKE";
-            b.field.tiles.fill(0);
+            b.core.field.tiles.fill(0);
             let (ns, fs_p) = shape(level, "pawnL");
             let (_, fs_k) = shape(level, "knightL");
             let ws = if moving { 900.0 } else { 1250.0 };
@@ -240,18 +240,18 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
         }
         // __SCENES2__
         "FRIEND-LINE" => {
-            b.field.tiles.fill(0);
+            b.core.field.tiles.fill(0);
             let (ns, fs) = shape(level, "pawnL");
             let spacing = tables::unit("pawnL").spacing;
             let pitch = (fs - 1) as f64 * spacing + 48.0;
-            let n_line = ((b.field.h - 80.0) / pitch).ceil() as u32;
-            let top = (b.field.h - (n_line as f64 * pitch - 48.0)) / 2.0;
+            let n_line = ((b.core.field.h - 80.0) / pitch).ceil() as u32;
+            let top = (b.core.field.h - (n_line as f64 * pitch - 48.0)) / 2.0;
             for k in 0..n_line {
                 let y = top + pitch * k as f64 + ((fs - 1) as f64 * spacing) / 2.0;
                 // the JS harness names every cohort "C" + (formations.length + 1)
                 // at muster time (run_course.mjs cohort()) — never a hardcoded
                 // name.  (Found at FRIEND-LINE L1 tick 1: ours were all "C0".)
-                let name = format!("C{}", b.formations.len() + 1);
+                let name = format!("C{}", b.core.formations.len() + 1);
                 let fi = b.muster_at(0, "pawnL", ns, 1250.0, y, std::f64::consts::PI, name, fs);
                 watches.push(Watch {
                     px0: None,
@@ -267,7 +267,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                     order: None,
                 });
             }
-            let mover_name = format!("C{}", b.formations.len() + 1);
+            let mover_name = format!("C{}", b.core.formations.len() + 1);
             let fi = b.muster_at(0, "pawnL", ns, 600.0, 800.0, 0.0, mover_name, fs);
             b.form_mut(fi).facing0 = Some(0.0);
             watches.insert(
@@ -288,7 +288,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             );
         }
         "CONVOY" => {
-            b.field.tiles.fill(0);
+            b.core.field.tiles.fill(0);
             tile_rect(&mut b, 37, 0, 38, 20, 3);
             tile_rect(&mut b, 37, 29, 38, last_row, 3);
             let (nr, fr) = shape(level, "rookH");
@@ -341,7 +341,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             });
         }
         "CROSS" => {
-            b.field.tiles.fill(0);
+            b.core.field.tiles.fill(0);
             let (na, fa) = shape(level, "pawnL");
             let a = b.muster_at(0, "pawnL", na, 700.0, 560.0, 0.0, "C1".into(), fa);
             let c = b.muster_at(

@@ -23,10 +23,10 @@ impl Battle {
     /// pipeline (the caller gates on tick % 5).  Three passes: bookkeeping,
     /// lanes, then follow/yield; the queue flag is read off afterwards.
     pub fn update_traffic(&mut self) {
-        let elapsed = (self.time - self._traffic_t.unwrap_or(self.time)).max(0.0);
-        self._traffic_t = Some(self.time);
-        let now = self.time;
-        let forms = self.formations.len();
+        let elapsed = (self.core.time - self.core._traffic_t.unwrap_or(self.core.time)).max(0.0);
+        self.core._traffic_t = Some(self.core.time);
+        let now = self.core.time;
+        let forms = self.core.formations.len();
         // (takes the formation by reference — no self capture, so the mutable
         // passes can coexist with the checks)
         let ordered = |f: &crate::battle::Formation| -> bool {
@@ -272,7 +272,7 @@ impl Battle {
     /// the follow/yield pass (03b 875-957): the stream a block is in, who
     /// gives way, and who follows whom.
     fn follow_and_yield(&mut self, now: f64) {
-        let forms = self.formations.len();
+        let forms = self.core.formations.len();
         // (takes the formation by reference — no self capture, so the mutable
         // passes can coexist with the checks)
         let ordered = |f: &crate::battle::Formation| -> bool {
@@ -524,10 +524,10 @@ impl Battle {
                 for u in [-hx, 0.0, hx] {
                     let px = s.anchor_x + -lfy * v + lfx * u;
                     let py = s.anchor_y + lfx * v + lfy * u;
-                    if px < mr || py < mr || px > self.field.w - mr || py > self.field.h - mr {
+                    if px < mr || py < mr || px > self.core.field.w - mr || py > self.core.field.h - mr {
                         return false;
                     }
-                    if self.field.clearance_at(px, py) < mr {
+                    if self.core.field.clearance_at(px, py) < mr {
                         return false;
                     }
                 }

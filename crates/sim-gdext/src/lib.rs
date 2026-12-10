@@ -63,13 +63,13 @@ impl SimHost {
     /// Ticks simulated so far.
     #[func]
     pub fn tick(&self) -> i64 {
-        self.battle.as_ref().map_or(0, |b| b.tick as i64)
+        self.battle.as_ref().map_or(0, |b| b.core.tick as i64)
     }
 
     /// Live member count.
     #[func]
     pub fn member_count(&self) -> i32 {
-        self.battle.as_ref().map_or(0, |b| b.members.len() as i32)
+        self.battle.as_ref().map_or(0, |b| b.core.members.len() as i32)
     }
 
     /// Formation count.
@@ -77,7 +77,7 @@ impl SimHost {
     pub fn formation_count(&self) -> i32 {
         self.battle
             .as_ref()
-            .map_or(0, |b| b.formations.len() as i32)
+            .map_or(0, |b| b.core.formations.len() as i32)
     }
 
     /// Every live member's position as Vector2s (f64 → f32 at the boundary).
@@ -85,7 +85,7 @@ impl SimHost {
     pub fn member_positions(&self) -> PackedVector2Array {
         let mut arr = PackedVector2Array::new();
         if let Some(b) = self.battle.as_ref() {
-            for (i, _) in b.members.iter().enumerate() {
+            for (i, _) in b.core.members.iter().enumerate() {
                 let m = b.mem(i);
                 if m.dead {
                     continue;
@@ -101,7 +101,7 @@ impl SimHost {
     pub fn member_formations(&self) -> PackedInt32Array {
         let mut arr = PackedInt32Array::new();
         if let Some(b) = self.battle.as_ref() {
-            for (i, _) in b.members.iter().enumerate() {
+            for (i, _) in b.core.members.iter().enumerate() {
                 let m = b.mem(i);
                 if m.dead {
                     continue;
@@ -119,11 +119,11 @@ impl SimHost {
         let Some(b) = self.battle.as_ref() else {
             return 0.0;
         };
-        if b.formations.is_empty() {
+        if b.core.formations.is_empty() {
             return 0.0;
         }
-        let sum: f64 = (0..b.formations.len()).map(|fi| b.form(fi).mean_dev).sum();
-        sum / b.formations.len() as f64
+        let sum: f64 = (0..b.core.formations.len()).map(|fi| b.form(fi).mean_dev).sum();
+        sum / b.core.formations.len() as f64
     }
 
     /// The h1 determinism witness (FNV-1a 64 over every member's x/y/vx/vy and
@@ -140,7 +140,7 @@ impl SimHost {
     pub fn order_move(&mut self, formation: i32, x: f64, y: f64) {
         if let Some(b) = self.battle.as_mut() {
             let fi = formation.max(0) as usize;
-            if fi < b.formations.len() {
+            if fi < b.core.formations.len() {
                 b.order_move(fi, x, y);
             }
         }

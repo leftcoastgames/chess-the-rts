@@ -19,7 +19,7 @@ impl Battle {
         let f = self.form(fi);
         let mut best: Option<usize> = None;
         let mut bd = 1e12f64;
-        for (oi, _o) in self.formations.iter().enumerate() {
+        for (oi, _o) in self.core.formations.iter().enumerate() {
             let o = self.form(oi);
             if o.army == f.army || o.removed || o.members.is_empty() {
                 continue;
@@ -158,7 +158,7 @@ impl Battle {
     pub fn unit_blocker(&self, fi: usize) -> Option<UnitBlocker> {
         let f = self.form(fi);
         let mut rects = Vec::new();
-        for (gi, _g) in self.formations.iter().enumerate() {
+        for (gi, _g) in self.core.formations.iter().enumerate() {
             let g = self.form(gi);
             if gi == fi
                 || g.army != f.army
@@ -268,7 +268,7 @@ impl Battle {
             (f._route_s, f.path_idx, f.bound_radius)
         };
         let s_end = lens[n - 1];
-        let room = self.field.clearance_at(ax, ay) - cfg::TILE as f64 / 2.0;
+        let room = self.core.field.clearance_at(ax, ay) - cfg::TILE as f64 / 2.0;
         let look = (room * cfg::LOOK_ROOM).clamp(
             cfg::LOOK_MIN,
             (bound_radius * cfg::LOOK_MAX_K).max(cfg::LOOK_MIN),
@@ -366,11 +366,11 @@ impl Battle {
         {
             let f_id = self.form(fi).id;
             let has_goal = goal.is_some();
-            let due = (self.tick + f_id as u64).is_multiple_of(5);
+            let due = (self.core.tick + f_id as u64).is_multiple_of(5);
             let gwp_exists = self.form(fi)._goal_wait_pt.is_some();
             if has_goal && !held {
                 // the probe runs only when due (JS `!this._goalWaitPt ||
-                // (battle.tick + this.id) % 5 === 0`); when it is skipped the
+                // (battle.core.tick + this.id) % 5 === 0`); when it is skipped the
                 // stored point is left untouched.  Found at OVERTAKE L2 tick
                 // 631: we wiped the wait point set the tick before, dropped
                 // the hold, and marched on while the JS stood.
@@ -392,7 +392,7 @@ impl Battle {
                         let self_ref: &Battle = &*self;
                         let ub_owned = ub;
                         let fi_us = fi;
-                        p = self_ref.field.nearest_open_tile(
+                        p = self_ref.core.field.nearest_open_tile(
                             g.0,
                             g.1,
                             Some(self_ref.form(fi).anchor_x),
@@ -482,7 +482,7 @@ impl Battle {
                 };
                 if fresh {
                     {
-                        let now = self.time;
+                        let now = self.core.time;
                         let f = self.form_mut(fi);
                         f._path_key = Some(key.clone());
                         f._path_time = now;
@@ -519,7 +519,7 @@ impl Battle {
                 let _ = f;
                 // reviewed every 1.5 s, each block in its own tick; sooner when
                 // shoved off the route
-                let review = self.tick % cfg::REPLAN_TICKS as u64
+                let review = self.core.tick % cfg::REPLAN_TICKS as u64
                     == (f_id_of(self, fi) * 11) % cfg::REPLAN_TICKS as u64;
                 let stray = {
                     let f = self.form(fi);
@@ -552,6 +552,7 @@ impl Battle {
                                 if has_route && has_r {
                                     let old = crate::routes::route_cost(self, fi);
                                     let fresh_cost = self
+                                        .core
                                         .last_plan
                                         .as_ref()
                                         .map(|p| p.cost)
@@ -633,7 +634,7 @@ impl Battle {
             for &mi in &member_list {
                 let mm = self
                     .world
-                    .get::<Member>(self.members[mi])
+                    .get::<Member>(self.core.members[mi])
                     .expect("member entity alive");
                 let miss = if lane_tol > 0.0 { mm.dev_fore } else { mm.dev };
                 if miss > sp * 3.0 {
@@ -701,7 +702,7 @@ impl Battle {
         // ---- move the body ----
         let terr = {
             let f = self.form(fi);
-            self.field.terrain_speed_at(f.anchor_x, f.anchor_y)
+            self.core.field.terrain_speed_at(f.anchor_x, f.anchor_y)
         };
         let v_walk = {
             let f = self.form(fi);
@@ -998,7 +999,7 @@ impl Battle {
                 && f.state != MoraleState::Routing
                 && f.in_contact_t <= 0.0;
             if halted {
-                let (now, tick) = (self.time, self.tick);
+                let (now, tick) = (self.core.time, self.core.tick);
                 let needs = self.dress_needed(fi);
                 let fire = {
                     let f = self.form_mut(fi);
@@ -1059,7 +1060,7 @@ impl Battle {
         let mut d = 0.0f64;
         for _k in 0..120 {
             let q =
-                crate::field::edge_dist(&self.field, px + dx * d, py + dy * d, cap + need) - need;
+                crate::field::edge_dist(&self.core.field, px + dx * d, py + dy * d, cap + need) - need;
             if q < 0.0 {
                 break;
             }
@@ -1106,8 +1107,8 @@ impl Battle {
         if n == 0 || !(cfg::PASS_DEPTH_K > 0.0 || cfg::LAT_RATE > 0.0) {
             return;
         }
-        let tick = self.tick;
-        let time = self.time;
+        let tick = self.core.tick;
+        let time = self.core.time;
         let id = self.form(fi).id;
         let marching = self.form(fi).dest.is_some() || self.form(fi).attack_target.is_some();
         let (avx, avy) = (self.form(fi).avx, self.form(fi).avy);
@@ -1158,7 +1159,7 @@ impl Battle {
                     }
                 }
                 // a step of the look that lies to or past a wall is no way at all
-                if crate::field::edge_dist(&self.field, qx, qy, need) < need {
+                if crate::field::edge_dist(&self.core.field, qx, qy, need) < need {
                     continue;
                 }
                 adv.push((qx, qy, qdx, qdy));
@@ -1173,7 +1174,7 @@ impl Battle {
                 // tells nothing about the way: the way there is over, not shut
                 let sx = ax - fx * back;
                 let sy = ay - fy * back;
-                if crate::field::edge_dist(&self.field, sx, sy, need) >= need {
+                if crate::field::edge_dist(&self.core.field, sx, sy, need) >= need {
                     let wl = self.free_side(sx, sy, -rx, -ry, need, cap);
                     let wr = self.free_side(sx, sy, rx, ry, need, cap);
                     if wl + wr < w_cur {
@@ -1186,7 +1187,7 @@ impl Battle {
                 for &(qx, qy, qdx, qdy) in &adv {
                     let sx = qx - qdx * back;
                     let sy = qy - qdy * back;
-                    if crate::field::edge_dist(&self.field, sx, sy, need) < need {
+                    if crate::field::edge_dist(&self.core.field, sx, sy, need) < need {
                         continue;
                     }
                     let wl = self.free_side(sx, sy, -qdy, qdx, need, cap);

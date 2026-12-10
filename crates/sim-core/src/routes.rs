@@ -27,7 +27,7 @@ pub struct LastPlan {
 /// 03b_battle.js tileFee — what one pixel of travel through tile `i` costs a
 /// block that wants `want` px of room.  -1 where impassable.
 pub fn tile_fee(b: &Battle, i: usize, want: f64, k_eff: f64, fc: Option<&[f32]>) -> f64 {
-    let t = tables::TERRAIN[b.field.tiles[i] as usize];
+    let t = tables::TERRAIN[b.core.field.tiles[i] as usize];
     if !t.passable {
         return -1.0;
     }
@@ -36,7 +36,7 @@ pub fn tile_fee(b: &Battle, i: usize, want: f64, k_eff: f64, fc: Option<&[f32]>)
     }
     // the room at the tile's centre: to the nearest rock or water, or the border
     let d = ((want
-        - (b.field.clearance[i] as f64 - cfg::TILE as f64 / 2.0).min(b.field.border[i] as f64))
+        - (b.core.field.clearance[i] as f64 - cfg::TILE as f64 / 2.0).min(b.core.field.border[i] as f64))
         / want)
         .clamp(0.0, 1.0);
     (1.0 + k_eff * d * d) / t.speed + fc.map_or(0.0, |fc| fc[i] as f64)
@@ -60,13 +60,13 @@ pub fn line_cost(
     let steps = ((d / 12.0).ceil() as usize).max(1);
     let h = d / steps as f64;
     let mut c = 0.0;
-    b.work += steps as f64;
+    b.core.work += steps as f64;
     for i in 1..=steps {
         let t = i as f64 / steps as f64;
-        if !b.field.passable(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t) {
+        if !b.core.field.passable(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t) {
             return -1.0;
         }
-        let cell = b.field.cell_at(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        let cell = b.core.field.cell_at(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
         c += tile_fee(b, cell, want, k_eff, fc) * h;
     }
     c
@@ -80,11 +80,11 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
         return None;
     }
     let ts = cfg::TILE as f64;
-    let n = b.field.cols * b.field.rows;
-    if b.fc.len() != n {
-        b.fc = vec![0f32; n];
+    let n = b.core.field.cols * b.core.field.rows;
+    if b.core.fc.len() != n {
+        b.core.fc = vec![0f32; n];
     }
-    let mut fc = std::mem::take(&mut b.fc);
+    let mut fc = std::mem::take(&mut b.core.fc);
     let (m_hx, m_hy, mover_speed, mover_bound, press) = {
         let f = b.form(fi);
         (
@@ -152,11 +152,11 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
         let fx = v8_trig::cos(o_facing);
         let fy = v8_trig::sin(o_facing);
         let r_cap = crate::math::v8_hypot(hx, hy);
-        let c0 = (((o_ax - r_cap) / ts) as i64).clamp(0, b.field.cols as i64 - 1);
-        let c1 = (((o_ax + r_cap) / ts) as i64).clamp(0, b.field.cols as i64 - 1);
-        let r0 = (((o_ay - r_cap) / ts) as i64).clamp(0, b.field.rows as i64 - 1);
-        let r1 = (((o_ay + r_cap) / ts) as i64).clamp(0, b.field.rows as i64 - 1);
-        let cols = b.field.cols;
+        let c0 = (((o_ax - r_cap) / ts) as i64).clamp(0, b.core.field.cols as i64 - 1);
+        let c1 = (((o_ax + r_cap) / ts) as i64).clamp(0, b.core.field.cols as i64 - 1);
+        let r0 = (((o_ay - r_cap) / ts) as i64).clamp(0, b.core.field.rows as i64 - 1);
+        let r1 = (((o_ay + r_cap) / ts) as i64).clamp(0, b.core.field.rows as i64 - 1);
+        let cols = b.core.field.cols;
         for r in r0..=r1 {
             for c in c0..=c1 {
                 let px = (c as f64 + 0.5) * ts - o_ax;
@@ -169,8 +169,8 @@ pub fn friend_fees(b: &mut Battle, fi: usize, friends: &[usize]) -> Option<Vec<f
             }
         }
     }
-    b.fc = fc;
-    Some(std::mem::take(&mut b.fc))
+    b.core.fc = fc;
+    Some(std::mem::take(&mut b.core.fc))
 }
 
 /// The three ways _planRoute can answer (the JS returns an array, null, or
@@ -189,16 +189,16 @@ impl Battle {
     /// work done, not by the clock, so the same orders give the same routes on
     /// every machine.  A block that misses out (Deferred) plans next tick.
     pub fn plan_route(&mut self, fi: usize, gx: f64, gy: f64) -> PlanOutcome {
-        if self.plan_tick != self.tick as i64 {
-            self.plan_tick = self.tick as i64;
-            self.plan_work = 0.0;
+        if self.core.plan_tick != self.core.tick as i64 {
+            self.core.plan_tick = self.core.tick as i64;
+            self.core.plan_work = 0.0;
         }
-        if self.plan_work > cfg::PLAN_BUDGET_WORK as f64 {
+        if self.core.plan_work > cfg::PLAN_BUDGET_WORK as f64 {
             return PlanOutcome::Deferred;
         }
-        let w0 = self.work;
+        let w0 = self.core.work;
         let outcome = self.plan_route_inner(fi, gx, gy);
-        self.plan_work += self.work - w0;
+        self.core.plan_work += self.core.work - w0;
         outcome
     }
 
@@ -224,7 +224,7 @@ impl Battle {
         let k_eff = cfg::TIGHT_COST * (5.0 / f_ranks as f64).clamp(0.3, 1.0);
         // any friend within reach of the line from here to the goal
         let mut friends = Vec::new();
-        for (oi, _o) in self.formations.iter().enumerate() {
+        for (oi, _o) in self.core.formations.iter().enumerate() {
             let o = self.form(oi);
             if oi == fi
                 || o.army != self.form(fi).army
@@ -254,7 +254,7 @@ impl Battle {
         let d_straight = ((gx - ax) * (gx - ax) + (gy - ay) * (gy - ay)).sqrt();
         let straight = line_cost(self, ax, ay, gx, gy, want, k_eff, fc_ref);
         // what this plan would cost, for the caller to weigh against the route it has
-        self.last_plan = Some(LastPlan {
+        self.core.last_plan = Some(LastPlan {
             cost: if straight >= 0.0 {
                 straight
             } else {
@@ -272,15 +272,15 @@ impl Battle {
             // no way for the block: a lone man can still walk it, and then the
             // straight line is fine; otherwise the goal point alone is the route,
             // priced above any real detour so the caller prefers what it had
-            if crate::movement::line_walkable(&self.field, ax, ay, gx, gy, 0.0) {
+            if crate::movement::line_walkable(&self.core.field, ax, ay, gx, gy, 0.0) {
                 return PlanOutcome::Straight;
             }
-            if let Some(lp) = &mut self.last_plan {
+            if let Some(lp) = &mut self.core.last_plan {
                 lp.cost = d_straight * 1.5;
             }
             return PlanOutcome::Route(vec![(gx, gy)]);
         };
-        let cols = self.field.cols;
+        let cols = self.core.field.cols;
         let ts = cfg::TILE as f64;
         let mut pts: Vec<(f64, f64)> = cells
             .iter()
@@ -352,7 +352,7 @@ impl Battle {
             fx = wp.0;
             fy = wp.1;
         }
-        if let Some(lp) = &mut self.last_plan {
+        if let Some(lp) = &mut self.core.last_plan {
             lp.cost = total;
         }
         if out.is_empty() {
@@ -374,7 +374,7 @@ pub fn route_cost(b: &mut Battle, fi: usize) -> f64 {
     if r.len() < 2 {
         return -1.0;
     }
-    let (want, k_eff, fc) = match &b.last_plan {
+    let (want, k_eff, fc) = match &b.core.last_plan {
         Some(p) => (p.want, p.k_eff, p.fc.clone()),
         None => return -1.0,
     };
@@ -456,18 +456,18 @@ impl Battle {
         k_eff: f64,
         fc: Option<&[f32]>,
     ) -> Option<Vec<u32>> {
-        let cols = self.field.cols;
-        let rows = self.field.rows;
+        let cols = self.core.field.cols;
+        let rows = self.core.field.rows;
         let n = cols * rows;
         let ts = cfg::TILE as f64;
-        let s = self.field.nearest_passable_tile(self.field.cell_at(sx, sy));
-        let g = self.field.nearest_passable_tile(self.field.cell_at(gx, gy));
+        let s = self.core.field.nearest_passable_tile(self.core.field.cell_at(sx, sy));
+        let g = self.core.field.nearest_passable_tile(self.core.field.cell_at(gx, gy));
         if s < 0 || g < 0 {
             return None;
         }
         let (s, g) = (s as u32, g as u32);
         // take the scratch out so the field can be read immutably in the loop
-        let mut a = std::mem::take(&mut self.astar_scratch);
+        let mut a = std::mem::take(&mut self.core.astar_scratch);
         if a.gs.len() != n {
             a.gs = vec![0f32; n];
             a.fs = vec![0f32; n];
@@ -540,7 +540,7 @@ impl Battle {
                 continue;
             }
             a.shut[cur as usize] = generation;
-            self.work += 8.0;
+            self.core.work += 8.0;
             if cur == g {
                 found = true;
                 break;
@@ -562,8 +562,8 @@ impl Battle {
                 }
                 // no cutting corners: a diagonal step needs both orthogonal tiles open
                 if k >= 4
-                    && (!tables::TERRAIN[self.field.tiles[cr * cols + nc] as usize].passable
-                        || !tables::TERRAIN[self.field.tiles[nr * cols + cc] as usize].passable)
+                    && (!tables::TERRAIN[self.core.field.tiles[cr * cols + nc] as usize].passable
+                        || !tables::TERRAIN[self.core.field.tiles[nr * cols + cc] as usize].passable)
                 {
                     continue;
                 }
@@ -590,7 +590,7 @@ impl Battle {
         } else {
             None
         };
-        self.astar_scratch = a;
+        self.core.astar_scratch = a;
         cells
     }
 }
@@ -610,7 +610,7 @@ impl Battle {
         radius: f64,
     ) -> Option<Vec<(f64, f64)>> {
         let cells = self.astar(sx, sy, gx, gy, 0.0, 0.0, None)?;
-        let cols = self.field.cols;
+        let cols = self.core.field.cols;
         let ts = cfg::TILE as f64;
         let mut pts: Vec<(f64, f64)> = cells
             .iter()
@@ -630,7 +630,7 @@ impl Battle {
             let mut j = pts.len() - 1;
             while j > i + 1
                 && !crate::movement::line_walkable(
-                    &self.field,
+                    &self.core.field,
                     from.0,
                     from.1,
                     pts[j].0,
