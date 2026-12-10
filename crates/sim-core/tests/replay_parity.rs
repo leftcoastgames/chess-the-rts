@@ -384,7 +384,8 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
         m.bleed_tick = mj["bleed_tick"].as_u64();
         m.knock_at = opt_num(&mj["knock_at"]);
         m.fled = mj["fled"].as_bool();
-        b.members.push(m);
+        let e = b.world.spawn(m).id();
+        b.members.push(e);
     }
     // the courses muster everything into army 0; armies are untouched by movement
     b.armies[0].formations = (0..b.formations.len()).collect();
@@ -1042,7 +1043,8 @@ fn cmp_state(b: &Battle, st: &serde_json::Value, label: &str) {
     }
     let jm = st["members"].as_array().unwrap();
     assert_eq!(jm.len(), b.members.len(), "{label} member count");
-    for (mi, (m, mj)) in b.members.iter().zip(jm).enumerate() {
+    for (mi, mj) in jm.iter().enumerate() {
+        let m = b.mem(mi);
         let who = format!("{label} m{mi}");
         assert_eq!(m.id, mj["id"].as_u64().unwrap() as u32, "{who} id");
         assert_eq!(m.type_key, mj["type"].as_str().unwrap(), "{who} type");

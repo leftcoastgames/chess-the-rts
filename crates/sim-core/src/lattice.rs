@@ -7,7 +7,7 @@
 
 #![allow(clippy::needless_range_loop)]
 
-use crate::battle::{Battle, Slot};
+use crate::battle::{Battle, Member, Slot};
 use crate::v8_trig;
 use sim_data::config::cfg;
 use sim_data::tables;
@@ -38,7 +38,15 @@ impl Battle {
             f.initial_count = f.initial_count.max(list.len() as u32);
             let msum: f64 = list
                 .iter()
-                .map(|&mi| tables::unit(self.members[mi].type_key).morale_base)
+                .map(|&mi| {
+                    tables::unit(
+                        self.world
+                            .get::<Member>(self.members[mi])
+                            .expect("member entity alive")
+                            .type_key,
+                    )
+                    .morale_base
+                })
                 .sum();
             f.morale_base = msum / list.len() as f64;
             f.morale = f.morale.clamp(1.0, f.morale_base);
@@ -55,7 +63,7 @@ impl Battle {
         // dominant type by count (first-encounter wins ties, like the JS scan)
         let mut counts: Vec<(&'static str, u32)> = Vec::new();
         for &mi in &self.formations[fi].members {
-            let k = self.members[mi].type_key;
+            let k = self.mem(mi).type_key;
             match counts.iter_mut().find(|(kk, _)| *kk == k) {
                 Some((_, c)) => *c += 1,
                 None => counts.push((k, 1)),
@@ -73,7 +81,7 @@ impl Battle {
         let mut speed = 999.0f64;
         let mut mb = 0.0f64;
         for &mi in &self.formations[fi].members {
-            let t = tables::unit(self.members[mi].type_key);
+            let t = tables::unit(self.mem(mi).type_key);
             speed = speed.min(t.speed);
             mb += t.morale_base;
         }
@@ -102,7 +110,11 @@ impl Battle {
             (cfg::TURN_K * f.speed / f.bound_radius.max(40.0)).clamp(cfg::TURN_MIN, cfg::TURN_MAX);
         let br = f.spacing * cfg::BODY_K;
         for &mi in &f.members {
-            self.members[mi].r = br;
+            self.world
+                .get_mut::<Member>(self.members[mi])
+                .expect("member entity alive")
+                .into_inner()
+                .r = br;
         }
         if !f.column {
             f.files_line = f.files;
@@ -398,16 +410,16 @@ impl Battle {
         let order: Vec<usize> = {
             let mut o = self.formations[fi].members.clone();
             o.sort_by(|&a, &b| {
-                let (sa, sb) = (self.members[a].slot, self.members[b].slot);
+                let (sa, sb) = (self.mem(a).slot, self.mem(b).slot);
                 sa.cmp(&sb)
-                    .then_with(|| self.members[a].id.cmp(&self.members[b].id))
+                    .then_with(|| self.mem(a).id.cmp(&self.mem(b).id))
             });
             o
         };
         let half = files as usize + 6;
         let small = n <= 240;
         for (k, &m_idx) in order.iter().enumerate() {
-            let (mx, my) = (self.members[m_idx].x, self.members[m_idx].y);
+            let (mx, my) = (self.mem(m_idx).x, self.mem(m_idx).y);
             let mut best: i32 = -1;
             let mut bd = f64::INFINITY;
             let scan = |lo: usize,
@@ -446,10 +458,10 @@ impl Battle {
                 }
             }
             if best >= 0 {
-                self.members[m_idx].slot = best;
+                self.mem_mut(m_idx).slot = best;
                 taken[best as usize] = true;
             } else {
-                self.members[m_idx].slot = 0;
+                self.mem_mut(m_idx).slot = 0;
             }
         }
         for (i, t) in taken.iter().enumerate() {
@@ -680,8 +692,8 @@ impl Battle {
         let mut m_a = vec![0.0f64; nm];
         let mut m_f = vec![0.0f64; nm];
         for (k, &mi) in member_ids.iter().enumerate() {
-            let dx = self.members[mi].x - ax;
-            let dy = self.members[mi].y - ay;
+            let dx = self.mem(mi).x - ax;
+            let dy = self.mem(mi).y - ay;
             m_a[k] = dx * rx + dy * ry;
             m_f[k] = dx * fx + dy * fy;
         }
@@ -704,7 +716,7 @@ impl Battle {
         // a place nobody holds is where the lattice puts it from the start
         let mut held = vec![0u8; n];
         for &mi in &member_ids {
-            let j = self.members[mi].slot;
+            let j = self.mem(mi).slot;
             if j >= 0 && (j as usize) < n {
                 held[j as usize] = 1;
             }
@@ -870,7 +882,7 @@ impl Battle {
         for j in 1..=m0 {
             if p[j] != 0 {
                 let mi = self.formations[fi].members[im[p[j] as usize - 1]];
-                self.members[mi].slot = (is[j - 1]) as i32;
+                self.mem_mut(mi).slot = (is[j - 1]) as i32;
             }
         }
     }
@@ -891,7 +903,7 @@ impl Battle {
         let mut b0 = vec![0.0f64; nm];
         let m_t = self.formations[fi]._m_t;
         for (kk, &mi) in member_ids.iter().enumerate() {
-            let j = self.members[mi].slot;
+            let j = self.mem(mi).slot;
             if j < 0 {
                 continue;
             }
@@ -933,7 +945,7 @@ impl Battle {
         // ago, and takes as long to travel as that walk needs beside the body
         let mut dur = cfg::GLIDE_MIN;
         for (kk, &mi) in member_ids.iter().enumerate() {
-            let i = self.members[mi].slot;
+            let i = self.mem(mi).slot;
             if i < 0 || (i as usize) >= n {
                 continue;
             }

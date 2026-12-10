@@ -15,6 +15,9 @@ use crate::layout::{DeployBlock, SideMuster, deploy_layout};
 use crate::rng::Mulberry32;
 use crate::routes::LastPlan;
 use crate::terrain::{build_clearance, gen_terrain};
+use bevy_ecs::component::Component;
+use bevy_ecs::entity::Entity;
+use bevy_ecs::world::World;
 use sim_data::config::cfg;
 use sim_data::tables;
 
@@ -37,7 +40,10 @@ pub struct Slot {
     pub vy: f64,
 }
 
-/// One soldier — 03_sim.js Member ctor, field for field.
+/// One soldier — 03_sim.js Member ctor, field for field.  Each soldier is its
+/// own bevy Entity (D10.1); the component holds the whole 03b field set until
+/// the measured hot/cold split lands (plan 02a-1b, D13-gated).
+#[derive(Component)]
 pub struct Member {
     pub id: u32,
     pub type_key: &'static str,
@@ -506,8 +512,13 @@ pub struct Battle {
     pub field: Field,
     pub armies: [Army; 2],
     pub formations: Vec<Formation>,
-    /// every live member, in battle order (the JS `this.members`)
-    pub members: Vec<Member>,
+    /// every live member — one Entity per man (D10.1), in battle order (the
+    /// JS `this.members` index space; the fixtures and Formation.members
+    /// index into THIS list)
+    pub members: Vec<Entity>,
+    /// the bevy World owning the member entities (and, in 02a-2+, formation
+    /// entities).  Walk order is the `members` list, never query iteration.
+    pub world: World,
     /// the spatial hash over the members (32 px cells, ±40 margin)
     pub grid: SpatialGrid,
     /// JS `lastPlan` — what the freshest plan would cost
@@ -593,6 +604,7 @@ impl Battle {
             ],
             formations: Vec::new(),
             members: Vec::new(),
+            world: World::new(),
             grid: SpatialGrid::new(-40.0, -40.0, w + 40.0, h + 40.0, 32.0),
             last_plan: None,
             fc: Vec::new(),
@@ -611,6 +623,54 @@ impl Battle {
         b
     }
 }
+// __ENTITY__
+impl Battle {
+    /// shared member access — the spawn musters entities; these read them.
+    /// The METHOD borrows all of `self`; at sites that hold another field of
+    /// `self` (formations/field), inline `self.world.get::<Member>(..)` so
+    /// borrowck sees disjoint fields (the §6.6 walk-order law stays: indices
+    /// into `members` are the order, the fetch is O(1) either way).
+    #[inline]
+    pub fn mem(&self, i: usize) -> &Member {
+        self.world
+            .get::<Member>(self.members[i])
+            .expect("member entity alive")
+    }
+    #[inline]
+    pub fn mem_mut(&mut self, i: usize) -> &mut Member {
+        self.world
+            .get_mut::<Member>(self.members[i])
+            .expect("member entity alive")
+            .into_inner()
+    }
+    /// two disjoint members (contacts' pair resolution).  Takes the fields
+    /// (not `&mut self`) so the caller keeps `field`/`formations` borrowable
+    /// while the pair is alive.
+    #[inline]
+    pub fn mems_pair_mut<'w>(
+        world: &'w mut World,
+        members: &[Entity],
+        i: usize,
+        j: usize,
+    ) -> (&'w mut Member, &'w mut Member) {
+        let mut q = world.query::<&mut Member>();
+        let [a, b] = q
+            .get_many_mut(world, [members[i], members[j]])
+            .expect("disjoint member entities");
+        (a.into_inner(), b.into_inner())
+    }
+    /// positions of every live member, in battle order (grid rebuilds)
+    pub fn member_poses(&self) -> Vec<(f64, f64)> {
+        self.members
+            .iter()
+            .map(|&e| {
+                let m = self.world.get::<Member>(e).expect("member entity alive");
+                (m.x, m.y)
+            })
+            .collect()
+    }
+}
+
 // __SPAWN__
 impl Battle {
     /// 03b_battle.js spawn — muster both armies from the layout blocks.
@@ -665,11 +725,12 @@ impl Battle {
             members.push(self.members.len());
             let m = Member::new(key, x, y, self.member_seq + 1);
             self.member_seq += 1;
-            self.members.push(m);
+            let e = self.world.spawn(m).id();
+            self.members.push(e);
         }
         let fi = self.formations.len();
         for &mi in &members {
-            self.members[mi].formation = fi;
+            self.mem_mut(mi).formation = fi;
         }
         f.members = members.clone();
         f.slot_count = members.len();
@@ -696,13 +757,13 @@ impl Battle {
             .iter()
             .map(|&mi| {
                 let f = &self.formations[fi];
-                let s = &f.slots[self.members[mi].slot as usize];
+                let s = &f.slots[self.mem(mi).slot as usize];
                 (s.x, s.y)
             })
             .collect();
         for (&mi, place) in members.iter().zip(places) {
-            self.members[mi].x = place.0;
-            self.members[mi].y = place.1;
+            self.mem_mut(mi).x = place.0;
+            self.mem_mut(mi).y = place.1;
         }
         self.armies[army_idx].formations.push(fi);
         fi
@@ -771,7 +832,8 @@ impl Battle {
         const OFFSET: u64 = 0xcbf29ce484222325;
         const PRIME: u64 = 0x100000001b3;
         let mut h = OFFSET;
-        for m in &self.members {
+        for (i, _) in self.members.iter().enumerate() {
+            let m = self.mem(i);
             for v in [m.x, m.y, m.vx, m.vy] {
                 for byte in v.to_le_bytes() {
                     h = (h ^ byte as u64).wrapping_mul(PRIME);
@@ -807,18 +869,18 @@ impl Battle {
             Shared,
         }
         for mi in 0..self.members.len() {
-            if self.members[mi].dead {
+            if self.mem(mi).dead {
                 continue;
             }
-            let fi = self.members[mi].formation;
+            let fi = self.mem(mi).formation;
             let t = {
-                let m = &self.members[mi];
+                let m = self.mem(mi);
                 sim_data::tables::unit(m.type_key)
             };
             // ---- the detour target (03b 580-608), read-only pass ----
             let (detour, esc_gate) = {
                 let f = &self.formations[fi];
-                let m = &self.members[mi];
+                let m = self.mem(mi);
                 let slot = if m.slot >= 0 && (m.slot as usize) < f.slots.len() {
                     Some(m.slot as usize)
                 } else {
@@ -907,7 +969,7 @@ impl Battle {
                 if stale {
                     let (mx, my, ax, ay) = {
                         let f = &self.formations[fi];
-                        let m = &self.members[mi];
+                        let m = self.mem(mi);
                         (m.x, m.y, f.anchor_x, f.anchor_y)
                     };
                     let path = self.build_path(mx, my, ax, ay, 0.0);
@@ -920,7 +982,7 @@ impl Battle {
             }
             if esc_gate {
                 let moved2 = {
-                    let m = &self.members[mi];
+                    let m = self.mem(mi);
                     crate::movement::pocket_escape_trial(m, &self.field, dt).is_some()
                 };
                 if !moved2 {
@@ -930,7 +992,7 @@ impl Battle {
                     };
                     if !cache_ok {
                         let (mx, my, tgt) = {
-                            let m = &self.members[mi];
+                            let m = self.mem(mi);
                             let here = self.field.clearance_at(m.x, m.y);
                             let (px, py) = self.field.nearest_clear_point(
                                 m.x,
@@ -988,8 +1050,8 @@ impl Battle {
 
         // 2. rebuild spatial grid
         self.grid.clear();
-        for (i, m) in self.members.iter().enumerate() {
-            self.grid.insert(i as u32, m.x, m.y);
+        for (i, (x, y)) in self.member_poses().into_iter().enumerate() {
+            self.grid.insert(i as u32, x, y);
         }
         for f in &mut self.formations {
             f.charging_count = 0;
@@ -1002,17 +1064,30 @@ impl Battle {
         // should be) + stamina (a man pays for the ground he covers at a hurry)
         self.prebuild_member_paths(dt);
         for i in 0..self.members.len() {
-            if self.members[i].dead {
+            if self.mem(i).dead {
                 continue;
             }
             // tryStartCharge — enemy-gated (plan 03); courses have no enemies
-            let fi = self.members[i].formation;
+            let fi = self.mem(i).formation;
             let f = &self.formations[fi];
-            crate::movement::move_member(&mut self.members[i], f, &self.field, self.time, dt);
+            // disjoint-field fetch: f borrows `formations`, m borrows `world`
+            let m = self
+                .world
+                .get_mut::<Member>(self.members[i])
+                .expect("member entity alive")
+                .into_inner();
+            crate::movement::move_member(m, f, &self.field, self.time, dt);
             let routing = self.formations[fi].state == MoraleState::Routing;
-            crate::movement::stamina_step(&mut self.members[i], routing, dt);
-            if self.members[i].flash_t > 0.0 {
-                self.members[i].flash_t -= dt;
+            crate::movement::stamina_step(
+                self.world
+                    .get_mut::<Member>(self.members[i])
+                    .expect("member entity alive")
+                    .into_inner(),
+                routing,
+                dt,
+            );
+            if self.mem(i).flash_t > 0.0 {
+                self.mem_mut(i).flash_t -= dt;
             }
         }
         if bench {
@@ -1021,8 +1096,8 @@ impl Battle {
 
         // 3b. hard collisions on the positions everyone has just moved to
         self.grid.clear();
-        for (i, m) in self.members.iter().enumerate() {
-            self.grid.insert(i as u32, m.x, m.y);
+        for (i, (x, y)) in self.member_poses().into_iter().enumerate() {
+            self.grid.insert(i as u32, x, y);
         }
         self.resolve_contacts();
         if bench {
@@ -1090,7 +1165,7 @@ impl Battle {
         let sum: f64 = self.formations[fi]
             .members
             .iter()
-            .map(|&mi| self.members[mi].dev)
+            .map(|&mi| self.mem(mi).dev)
             .sum();
         let mean = sum / n as f64;
         let f = &mut self.formations[fi];

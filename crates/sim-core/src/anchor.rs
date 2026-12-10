@@ -7,7 +7,7 @@
 //! PARITY: atan2/sin/cos in the wheel law — byte-exact target, the documented
 //! tolerance fallback if V8 and glibc disagree in the last ulp.
 
-use crate::battle::{Battle, MoraleState};
+use crate::battle::{Battle, Member, MoraleState};
 use crate::routes::PlanOutcome;
 use crate::v8_trig;
 use sim_data::config::cfg;
@@ -625,7 +625,10 @@ impl Battle {
             let mut blocked = 0usize;
             let mut foe = 0usize;
             for &mi in &f.members {
-                let mm = &self.members[mi];
+                let mm = self
+                    .world
+                    .get::<Member>(self.members[mi])
+                    .expect("member entity alive");
                 let miss = if lane_tol > 0.0 { mm.dev_fore } else { mm.dev };
                 if miss > sp * 3.0 {
                     far += 1;

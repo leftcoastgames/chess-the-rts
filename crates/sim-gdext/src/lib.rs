@@ -85,7 +85,8 @@ impl SimHost {
     pub fn member_positions(&self) -> PackedVector2Array {
         let mut arr = PackedVector2Array::new();
         if let Some(b) = self.battle.as_ref() {
-            for m in &b.members {
+            for (i, _) in b.members.iter().enumerate() {
+                let m = b.mem(i);
                 if m.dead {
                     continue;
                 }
@@ -100,7 +101,8 @@ impl SimHost {
     pub fn member_formations(&self) -> PackedInt32Array {
         let mut arr = PackedInt32Array::new();
         if let Some(b) = self.battle.as_ref() {
-            for m in &b.members {
+            for (i, _) in b.members.iter().enumerate() {
+                let m = b.mem(i);
                 if m.dead {
                     continue;
                 }

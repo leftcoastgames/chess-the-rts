@@ -308,3 +308,33 @@ reports, determinism):
 Note: plan 03 (combat) will diverge the movement traces *by design* — combat
 changes movement outcomes; the neutralized-combat movement suite stays useful
 as long as its neutralizations stay maintainable.
+
+### 02a-1 step-A lessons (Member → entity, 2026-12-09)
+
+- **bevy_ecs 0.20 has NO `World::get_many_mut`** — disjoint entity fetches go
+  through a `QueryState`: `let mut q = world.query::<&mut Member>();
+  q.get_many_mut(world, [e1, e2])` (it exists on `QueryState`/`Query` only).
+- **The whole-self borrow trap**: an accessor `fn mem_mut(&mut self)` ties its
+  result to ALL of `self` — a later `&self.formations[fi]` then conflicts,
+  even though the underlying fields are disjoint. Two working patterns:
+  (1) accessor methods for simple scopes; (2) at mixed sites, inline
+  `self.world.get_mut::<Member>(self.members[i])` so borrowck sees disjoint
+  FIELDS (world vs formations/field). `mems_pair_mut` takes `(world, members,
+  i, j)` — fields, not `&mut self` — for the same reason.
+- **Order-free does not mean query-order**: the walk order is still the
+  `members: Vec<Entity>` list (§6.6); `world.get`/`get_mut` by entity is
+  O(1) and adds no ordering of its own.
+- The migration was staged green: men-as-entities first (this commit), then
+  the measured hot/cold split (02a-1b), then formations-as-entities (02a-1c).
+- The JS-bulk-sed lesson repeats at a higher level: THREE sed passes each
+  compounded the previous one's damage (orphan `]`, a swallowed `]`, a
+  doubled `)`) — every one of them would have been impossible with the
+  editor tool. Patch via the editor; verify with the compiler.
+- **D13 bench delta (step A)**: pure release tick L1 0.8 / L2 3.9 /
+  **L3 24.3 ms** — the entity-storage regression (was 4.1 at L3): every
+  `mem()`/`mem_mut()` is a `world.get` dispatch (~300k calls/tick at L3) vs
+  the old direct `Vec` index. Still under the 33 ms budget, but the margin
+  fell from 8× to 1.4×. **The 02a-1b fix (planned, not yet landed): batch the
+  per-formation passes** — fetch each cohort's `Vec<&Member>` once per pass
+  (one dispatch per member per PASS, not per sub-pass) — then the hot/cold
+  split for the stride. Re-measure after each.

@@ -28,7 +28,7 @@ impl Battle {
         let mut max_jam_dev: Option<f64> = None;
         let mut max_jam_stuck: Option<f64> = None;
         for &mi in &f.members {
-            let m = &self.members[mi];
+            let m = self.mem(mi);
             if m.dev > lim {
                 max_jam_dev = Some(max_jam_dev.map_or(m.dev, |v: f64| v.max(m.dev)));
                 max_jam_stuck = Some(max_jam_stuck.map_or(m.stuck_t, |v: f64| v.max(m.stuck_t)));
@@ -80,7 +80,7 @@ impl Battle {
         let mut taken = vec![0u8; n_s];
         let mut any = false;
         for i in 0..n {
-            let m = &self.members[members[i]];
+            let m = self.mem(members[i]);
             let dx = m.x - ax;
             let dy = m.y - ay;
             // Float32Array stores in the JS
@@ -110,7 +110,7 @@ impl Battle {
         // the places each rank may hand out: all of its own, less the late walkers'
         for i in 0..n {
             if pinned[i] != 0 {
-                let s = self.members[members[i]].slot as usize;
+                let s = self.mem(members[i]).slot as usize;
                 taken[s] = 1;
             }
         }
@@ -127,7 +127,7 @@ impl Battle {
         let mut holder = vec![-1i32; n_s];
         for i in 0..n {
             if mover[i] == 0 {
-                let s = self.members[members[i]].slot;
+                let s = self.mem(members[i]).slot;
                 if s >= 0 && (s as usize) < n_s {
                     holder[s as usize] = i as i32;
                 }
@@ -191,7 +191,7 @@ impl Battle {
                             break;
                         }
                         path.push((rru, s_best as usize, (cur as usize) / files as usize));
-                        cur = self.members[members[s_best as usize]].slot;
+                        cur = self.mem(members[s_best as usize]).slot;
                         if rru == r {
                             chained = true;
                             break;
@@ -266,7 +266,7 @@ impl Battle {
         }
         for i in 0..n {
             if new_slot[i] < 0 {
-                new_slot[i] = self.members[members[i]].slot;
+                new_slot[i] = self.mem(members[i]).slot;
             }
         }
         // worth it only if the jammed men end up markedly nearer than they stand now
@@ -285,7 +285,7 @@ impl Battle {
             if mover[i] == 0 {
                 continue;
             }
-            let m = &self.members[members[i]];
+            let m = self.mem(members[i]);
             let p = place(new_slot[i], ax, ay);
             before += m.dev;
             after += v8_hypot(p.0 - m.x, p.1 - m.y);
@@ -305,15 +305,15 @@ impl Battle {
         let mut changed = 0usize;
         for i in 0..n {
             let mi = members[i];
-            if new_slot[i] != self.members[mi].slot {
-                self.members[mi].slot = new_slot[i];
+            if new_slot[i] != self.mem(mi).slot {
+                self.mem_mut(mi).slot = new_slot[i];
                 changed += 1;
             }
         }
         self.formations[fi].free_slots.clear();
         let mut occupied = vec![0u8; n_s];
         for m in &self.formations[fi].members {
-            let s = self.members[*m].slot;
+            let s = self.mem(*m).slot;
             if s >= 0 && (s as usize) < n_s {
                 occupied[s as usize] = 1;
             }
