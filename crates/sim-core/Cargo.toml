@@ -6,6 +6,7 @@ authors.workspace = true
 
 [dependencies]
 bevy_ecs.workspace = true
+bevy_tasks.workspace = true
 sim-data.workspace = true
 
 [dev-dependencies]

@@ -406,3 +406,33 @@ as long as its neutralizations stay maintainable.
   `self.x` receiver chains across lines, so line-based seds leave stragglers —
   compile-driven cleanup catches them; `drop(&mut_ref)` fires drop_non_drop.
 - Bench: perf-neutral (the phase fns are the same code re-homed).
+
+### 02a-2 stage B + 02a-3 lessons (the Schedule + the parallel pass, 2026-12-09)
+
+- **CoreState is a Resource inside the world**; `Battle = { world, schedule }`
+  with `core()`/`core_mut()` accessors (0.20's `resource()` returns `&T`
+  directly; `resource_mut` returns `Mut<T>` — there is no `RefMut` in
+  `change_detection` anymore).  Setup methods (muster/spawn/order_move/
+  adopt_members + the replay loader) use the **remove/insert idiom**: pop
+  CoreState, run the body against `(core, world)` freely, re-insert.
+- **The schedule-order bug**: relying on insertion order between CONFLICTING
+  systems is undefined in bevy — frame_tick landed after the movement gate
+  and dt arrived one tick late (found as m0's h_flip diverging in the K30
+  replay; positions and h_t matched, only the flip lagged).  The fix is also
+  the design: **one exclusive system (`frame_gate`) containing the whole JS
+  pipeline inline** — deterministic by construction, no scheduling-order
+  dependence at all.
+- **bevy_ecs 0.20 tuple trivia**: a 10-system tuple fails `.chain()` without
+  `multi_threaded` (E0599 "is not an iterator"); exclusive systems don't
+  need tuples at all — one system per `add_systems`, insertion-ordered.
+- **D16 landed**: `movement_phase` runs `QueryState::par_iter_mut(world)`
+  over `&mut Member` against formation CLONES (the frozen view — the JS
+  reads `f` live, but the clone is bit-identical because the pass writes no
+  formation state).  Task pool: `bevy_tasks::{ComputeTaskPool,
+  TaskPoolBuilder}` (bevy_ecs does NOT re-export tasks in 0.20 — bevy_tasks
+  is a direct dep, `multi_threaded` feature both ends).  `Formation` needs
+  `#[derive(Clone)]` for the snapshot.
+- **D13 after 02a-3**: L3 **6.7 ms/tick** (was 10.7; the plain-struct
+  baseline was 4.1 — the entity-model overhead is now ~2.6 ms and shrinking
+  as parallelism spreads).  L1 0.3 / L2 1.3.  The par pass also made the
+  trace suite slightly faster (220 s).
