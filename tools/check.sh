@@ -89,5 +89,8 @@ fi
 if ! grep -q 'HUD_LEG_OK' /tmp/cts_orders.log; then
   echo "the HUD leg failed (cards/strength/help); log:"; tail -20 /tmp/cts_orders.log; exit 1
 fi
+if ! grep -q 'PREVIEW_LEG_OK' /tmp/cts_orders.log; then
+  echo "the preview leg failed (pick_ground/space arm); log:"; tail -20 /tmp/cts_orders.log; exit 1
+fi
 
 echo "GATE GREEN"
