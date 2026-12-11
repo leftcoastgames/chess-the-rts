@@ -21,6 +21,11 @@ var _box_to := Vector2.ZERO
 @onready var g: Node = get_parent()
 @onready var _drag_box: Panel = g.get_node("HUD/DragBox")
 
+var hovered := -1 ## the card the mouse is over — its cohort lights up
+
+func set_hover(fi: int) -> void:
+	hovered = fi
+
 func _process(_delta: float) -> void:
 	## prune dead/removed formations from the selection (06_input pruneSelection)
 	var dead: Array = []
@@ -29,6 +34,8 @@ func _process(_delta: float) -> void:
 			dead.append(fi)
 	for fi in dead:
 		selected.erase(fi)
+	if hovered >= 0 and (hovered >= g.sim.formation_count() or not g.sim.formation_alive(hovered)):
+		hovered = -1
 
 func _unhandled_input(event: InputEvent) -> void:
 	## UI Controls consume their events first — clicks on the HUD never land here

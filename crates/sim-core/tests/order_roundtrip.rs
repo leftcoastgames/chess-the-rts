@@ -27,6 +27,50 @@ fn run_ordered() -> Battle {
     b
 }
 
+/// PARADE: the Rust-only showcase course must be deterministic too — the
+/// scene smoke pins its tick-30 hash against this constant.
+#[test]
+fn parade_is_deterministic() {
+    let (mut a, w) = courses::build_course("PARADE", 1);
+    for wch in &w {
+        if let Some((ox, oy)) = wch.order {
+            a.order_move(wch.formation, ox, oy);
+        }
+    }
+    for _ in 0..30 {
+        a.update(1.0 / 30.0);
+    }
+    let (mut b, w2) = courses::build_course("PARADE", 1);
+    for wch in &w2 {
+        if let Some((ox, oy)) = wch.order {
+            b.order_move(wch.formation, ox, oy);
+        }
+    }
+    for _ in 0..30 {
+        b.update(1.0 / 30.0);
+    }
+    assert_eq!(
+        a.trace_hash(),
+        b.trace_hash(),
+        "PARADE must be deterministic"
+    );
+    // PARADE_T30 — mirrored in tools/check.sh's 3D-scene witness
+    assert_eq!(a.trace_hash(), "8893bb964ac08944");
+}
+
+/// The heavy pawn is slower than the light pawn — the ONE table's canon that
+/// the overtake scenarios lean on (02d-tweaks: the PARADE showcase).
+#[test]
+fn heavy_pawn_is_slower() {
+    use sim_data::tables;
+    assert!(
+        tables::unit("pawnH").speed < tables::unit("pawnL").speed,
+        "pawnH {} must be slower than pawnL {}",
+        tables::unit("pawnH").speed,
+        tables::unit("pawnL").speed
+    );
+}
+
 #[test]
 fn the_order_witness_is_deterministic_and_real() {
     let a = run_ordered();

@@ -1,9 +1,13 @@
-[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
 
 [ext_resource type="Shader" path="res://shaders/billboard.gdshader" id="1_billboard"]
+[ext_resource type="Texture2D" path="res://assets/unit_atlas.png" id="2_atlas"]
 
 [resource]
 render_priority = 0
 shader = ExtResource("1_billboard")
 shader_parameter/size_world = 18.0
 shader_parameter/bright_min = 0.42
+shader_parameter/atlas = ExtResource("2_atlas")
+shader_parameter/atlas_cells = 10.0
+shader_parameter/scissor = 0.5

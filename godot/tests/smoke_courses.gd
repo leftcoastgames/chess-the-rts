@@ -9,6 +9,7 @@ extends SceneTree
 const MeshBuilderScript := preload("res://scripts/mesh_builder.gd")
 const CameraRigScript := preload("res://scripts/camera_rig.gd")
 const COURSES := [
+	"PARADE",
 	"GAP-WIDE", "GAP-NARROW", "BOULDERS", "CHANNEL", "OPEN-RANKS",
 	"OVERTAKE", "FRIEND-LINE", "CONVOY", "CROSS",
 ]

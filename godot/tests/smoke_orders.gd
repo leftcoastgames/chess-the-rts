@@ -36,6 +36,9 @@ func _process(_delta: float) -> bool:
 		push_error("the scene never booted (sim=%s input=%s)" % [sim, input])
 		quit(1)
 		return true
+	## the H_ORDER witness rides GAP-WIDE — load it explicitly (the scene's
+	## default showcase course is PARADE)
+	sim.load_course("GAP-WIDE", 1)
 	for _i in 300:
 		sim.step()
 	## the pick rule sanity: the cohort's own anchor picks it (06_input
@@ -58,15 +61,22 @@ func _process(_delta: float) -> bool:
 		quit(1)
 		return true
 	print("ORDER_WITNESS_OK ", got)
-	## the HUD leg (02d): the cards + strength + help, driven through the
-	## scene's hud script — display-only reads (the view-reads law)
+	## the HUD leg (02d + tweaks): the ALWAYS-ON card table (one card for
+	## GAP-WIDE's single cohort), strength, hover highlight, help — driven
+	## through the scene's hud script; display-only reads (the view-reads law)
 	var hud: CanvasLayer = _scene.hud
-	hud.refresh_cards(sim, input.selected)
+	hud.refresh_cards(sim)
 	hud.set_strength(sim.army_member_count(0), sim.army_member_count(1))
 	if hud.card_count() != 1:
-		push_error("expected 1 selected-cohort card, got %d" % hud.card_count())
+		push_error("expected 1 always-on cohort card, got %d" % hud.card_count())
 		quit(1)
 		return true
+	input.set_hover(0)
+	if input.hovered != 0:
+		push_error("card hover did not reach the controller")
+		quit(1)
+		return true
+	input.set_hover(-1)
 	var st: Label = _scene.get_node("HUD/Strength")
 	if not String(st.text).contains("19"):
 		push_error("strength line lost the cohort count: %s" % st.text)

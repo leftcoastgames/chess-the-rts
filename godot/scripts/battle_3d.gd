@@ -32,7 +32,7 @@ const LOD_INDIVIDUAL := 1.0
 const LOD_COHORT := 0.42
 const CELL_TILES := [2.0, 4.0, 8.0]
 const COURSES := [
-	"GAP-WIDE", "GAP-NARROW", "BOULDERS", "CHANNEL", "OPEN-RANKS",
+	"PARADE", "GAP-WIDE", "GAP-NARROW", "BOULDERS", "CHANNEL", "OPEN-RANKS",
 	"OVERTAKE", "FRIEND-LINE", "CONVOY", "CROSS",
 ]
 
@@ -82,9 +82,9 @@ func _process(delta: float) -> void:
 	_hud_t += delta
 	if _hud_t >= 0.25:
 		_hud_t = 0.0
-		## the 07_hud tick: army strength + the selected-cohort cards
+		## the 07_hud tick: army strength + the always-on cohort card table
 		hud.set_strength(sim.army_member_count(0), sim.army_member_count(1))
-		hud.refresh_cards(sim, input.selected)
+		hud.refresh_cards(sim)
 
 ## the checker cell follows the camera zoom (05_render.js): pixels-per-world-
 ## unit from the viewport height and the rig's distance picks the LOD band
@@ -133,11 +133,12 @@ func _setup_members() -> void:
 
 func _update_members() -> void:
 	## per frame: place every man on the terrain, tint by army and cohesion,
-	## whitening selected cohorts' men (05_render's selection read)
+	## whitening selected and hovered cohorts (05_render's selection read)
 	var pts := sim.member_positions()
 	var armies := sim.member_armies()
 	var cohs := sim.member_cohesion()
 	var fids := sim.member_formations()
+	var cells := sim.member_cells()
 	var sel: Dictionary = input.selected
 	var mm := members.multimesh
 	for i in pts.size():
@@ -150,7 +151,11 @@ func _update_members() -> void:
 		var col := Color(base.r * lit, base.g * lit, base.b * lit)
 		if sel.has(fids[i]):
 			col = col.lerp(Color(1.0, 1.0, 1.0), 0.45)
+		elif fids[i] == input.hovered:
+			col = col.lerp(Color(1.0, 1.0, 1.0), 0.25)
 		mm.set_instance_color(i, col)
+		## the unit sprite: the atlas cell of the man's cohort's dominant type
+		mm.set_instance_custom_data(i, Color(float(cells[i]), 0.0, 0.0, 0.0))
 
 func _wire_hud() -> void:
 	## populate the pickers and connect the transport signals

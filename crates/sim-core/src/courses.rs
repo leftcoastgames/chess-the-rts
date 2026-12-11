@@ -98,6 +98,44 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
     let (n, files) = shape(level, "pawnL");
     let last_row = b.core_mut().field.rows as i64 - 1;
     match id {
+        "PARADE" => {
+            // the 02d-tweaks showcase (Rust-only, no JS oracle): a heavy-pawn
+            // cohort parked mid-road and a light-pawn cohort with DF names
+            // marching past it — the card table + sprite cells live show.
+            b.core_mut().field.tiles.fill(0);
+            let nm_h = crate::names::make_name(&mut b.core_mut().rng);
+            let nm_l = crate::names::make_name(&mut b.core_mut().rng);
+            let fh = b.muster_at(0, "pawnH", n, 560.0, 800.0, 0.0, nm_h.clone(), files);
+            b.form_mut(fh).facing0 = Some(0.0);
+            watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
+                name: nm_h,
+                formation: fh,
+                order: Some((1300.0, 800.0)),
+            });
+            let fl = b.muster_at(0, "pawnL", n, 240.0, 800.0, 0.0, nm_l.clone(), files);
+            b.form_mut(fl).facing0 = Some(0.0);
+            watches.push(Watch {
+                px0: None,
+                lx: 0.0,
+                ly: 0.0,
+                arrive_t: None,
+                coh_min: f64::INFINITY,
+                stuck_max: 0.0,
+                dev_max_sp: 0.0,
+                walked: 0.0,
+                name: nm_l,
+                formation: fl,
+                order: Some((2000.0, 800.0)),
+            });
+        }
         "GAP-WIDE" => {
             b.core_mut().field.tiles.fill(0);
             let g0 = 25 - (9 >> 1);
