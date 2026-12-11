@@ -1,5 +1,29 @@
 # Progress
 
+## Working now (02d-tweaks-3 — bake fix, zoom LOD, halt, preview, 2026-12-10)
+
+- **The half-sprite bake bug fixed**: the 256-px re-bake blitted into the
+  leftover 128-px atlas (`_store_cell` loaded any existing png).  The baker
+  now always creates a fresh atlas; the guard prints every cell's alpha
+  bbox and fails on viewport-clipped glyphs.  Atlas: 2560×256, 10 cells.
+- **The LOD is all-or-nothing by zoom** (02d-tweaks-3 ruling): one global
+  band from the camera's ppu (±0.05 hysteresis) toggles every cohort
+  between individual glyphs and the cohort symbol — no half-and-half.
+- **The halt order** (`order_stop`, Backspace): resets the order state to
+  fresh-muster values; the goal-less anchor brings the cohort to rest.
+  Deterministic + come-to-rest + changed-the-run tests green.
+- **The route-honest move preview** (Space hold): route polyline + lattice
+  pips + the curved facing arrowhead per ordered cohort; the selected
+  cohorts' hypothetical to the mouse point at half opacity.  `preview_route`
+  runs the REAL planner against a snapshot and restores work/plan_work/
+  plan_tick/lastPlan/fc/astar_scratch — the sim is byte-identical after
+  (order_roundtrip's preview test; the wall-bypass route proven non-empty).
+- **The view reads are tick-gated** (per-man pass rebuilds on
+  tick/band/hover/selection changes, not per render frame).
+- **The jam probe**: PARADE's overtake costs 0.02 ms/tick in release (flat
+  across the contact) — the demo dive was the debug .so + the old per-frame
+  rebuild.  The D15 lever's evidence instrument lives in bench.rs.
+
 ## Working now (02d-tweaks-2 — visibility, 2026-12-10)
 
 - **D21, the palette law**: terrain darker (dark olive / deep green / umber /
