@@ -40,6 +40,7 @@ const COURSES := [
 @onready var water: MeshInstance3D = $Water
 @onready var members: MultiMeshInstance3D = $Members
 @onready var hud: CanvasLayer = $HUD
+@onready var input: Node = $InputController
 
 var sim: SimHost
 var playing := true
@@ -48,6 +49,7 @@ var acc := 0.0
 var grid := Vector2i.ZERO
 var heights := PackedFloat32Array()
 var witnessed := false
+var _flash_epoch := 0
 
 func _ready() -> void:
 	## boot the demo course, build the meshes, wire the HUD transport
@@ -123,10 +125,13 @@ func _setup_members() -> void:
 	members.multimesh.instance_count = sim.member_count()
 
 func _update_members() -> void:
-	## per frame: place every man on the terrain, tint by army and cohesion
+	## per frame: place every man on the terrain, tint by army and cohesion,
+	## whitening selected cohorts' men (05_render's selection read)
 	var pts := sim.member_positions()
 	var armies := sim.member_armies()
 	var cohs := sim.member_cohesion()
+	var fids := sim.member_formations()
+	var sel: Dictionary = input.selected
 	var mm := members.multimesh
 	for i in pts.size():
 		var p := pts[i]
@@ -135,7 +140,10 @@ func _update_members() -> void:
 		var base: Color = ARMY_COLORS[armies[i]] if armies[i] < ARMY_COLORS.size() else ARMY_COLORS[0]
 		var coh := clampf(cohs[i], 0.0, 1.0)
 		var lit := BRIGHT_MIN + (1.0 - BRIGHT_MIN) * coh
-		mm.set_instance_color(i, Color(base.r * lit, base.g * lit, base.b * lit))
+		var col := Color(base.r * lit, base.g * lit, base.b * lit)
+		if sel.has(fids[i]):
+			col = col.lerp(Color(1.0, 1.0, 1.0), 0.45)
+		mm.set_instance_color(i, col)
 
 func _wire_hud() -> void:
 	## populate the pickers and connect the transport signals
@@ -158,8 +166,50 @@ func _wire_hud() -> void:
 
 func _toggle_play() -> void:
 	## pause / resume the stepping
-	playing = not playing
-	$HUD/TopBar/PlayPause.text = "▶" if not playing else "⏸"
+	set_paused(playing)
+
+func set_paused(paused: bool) -> void:
+	## the transport state — both the HUD button and the P key land here, so
+	## they can never disagree about the button label
+	playing = not paused
+	$HUD/TopBar/PlayPause.text = "▶" if paused else "⏸"
+
+func is_paused() -> bool:
+	return not playing
+
+func flash(msg: String) -> void:
+	## the 06_input hud.flash — a status line that clears itself
+	$HUD/Flash.text = msg
+	_flash_epoch += 1
+	var epoch := _flash_epoch
+	get_tree().create_timer(2.5).timeout.connect(func() -> void:
+		if _flash_epoch == epoch:
+			$HUD/Flash.text = "")
+
+func pick_ground(mp: Vector2) -> Variant:
+	## screen point → sim ground point: the camera ray vs the heightfield,
+	## plane-intersect seeded then refined against _height_at (04_world's
+	## pickGround at watch scope).  Returns Vector3(x, h, z) or null.
+	var cam: Camera3D = $CameraRig/Camera3D
+	var origin := cam.project_ray_origin(mp)
+	var dir := cam.project_ray_normal(mp)
+	if absf(dir.y) < 1e-5 or dir.y > 0.0:
+		return null
+	var t := -origin.y / dir.y
+	if t <= 0.0:
+		return null
+	for _i in 4:
+		var p := origin + dir * t
+		var h := _height_at(p.x, p.z)
+		var t2 := t + (p.y - h) / -dir.y
+		if absf(t2 - t) < 0.05:
+			t = t2
+			break
+		t = t2
+		if t <= 0.0:
+			return null
+	var q := origin + dir * t
+	return Vector3(clampf(q.x, -380.0, 2780.0), 0.0, clampf(q.z, -380.0, 1980.0))
 
 func _step_once() -> void:
 	## a single fixed tick (stepping while paused)
