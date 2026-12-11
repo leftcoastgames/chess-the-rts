@@ -14,6 +14,7 @@ const H_ORDER := "748bb1ee5760c5e1"
 
 var _scene: Node
 var _ran := false
+var _frame := 0
 
 func _initialize() -> void:
 	var packed: PackedScene = load("res://scenes/battle_3d.tscn")
@@ -26,6 +27,12 @@ func _initialize() -> void:
 	root.add_child(_scene)
 
 func _process(_delta: float) -> bool:
+	_frame += 1
+	## let the scene settle: the rig applies its pose in _process, and THIS
+	## hook runs before the nodes' processing on early frames — a pick at
+	## frame 1 would see the raw authored camera (pointing at the sky)
+	if _frame < 6:
+		return false
 	if _ran:
 		return true
 	_ran = true
@@ -90,5 +97,23 @@ func _process(_delta: float) -> bool:
 		quit(1)
 		return true
 	print("HUD_LEG_OK")
+	## the preview-point crash regression (02d-tweaks-4): pick_ground returns
+	## the sim coords as Vector2 and a Space press arms preview_point without
+	## a Vector3/Vector2 type crash
+	var vp: Vector2 = _scene.get_viewport().get_visible_rect().size
+	var gp = _scene.pick_ground(vp * 0.5)
+	if gp == null or not (gp is Vector2):
+		var cam: Camera3D = _scene.get_node("CameraRig/Camera3D")
+		var o: Vector3 = cam.project_ray_origin(vp * 0.5)
+		var d: Vector3 = cam.project_ray_normal(vp * 0.5)
+		push_error("pick_ground null: cam=%s vp=%s origin=%s dir=%s" % [cam.global_position, vp, o, d])
+		quit(1)
+		return true
+	input._key(KEY_SPACE)
+	if not (input.preview_point is Vector2):
+		push_error("the Space press did not arm preview_point")
+		quit(1)
+		return true
+	print("PREVIEW_LEG_OK")
 	quit(0)
 	return true

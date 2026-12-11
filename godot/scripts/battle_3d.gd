@@ -263,7 +263,9 @@ func flash(msg: String) -> void:
 func pick_ground(mp: Vector2) -> Variant:
 	## screen point → sim ground point: the camera ray vs the heightfield,
 	## plane-intersect seeded then refined against _height_at (04_world's
-	## pickGround at watch scope).  Returns Vector3(x, h, z) or null.
+	## pickGround at watch scope).  Returns the sim coords as Vector2 (x, y)
+	## — the height is decoration and stays out of the type (a Vector3 here
+	## once crashed every Space press) — or null.
 	var cam: Camera3D = $CameraRig/Camera3D
 	var origin := cam.project_ray_origin(mp)
 	var dir := cam.project_ray_normal(mp)
@@ -283,7 +285,7 @@ func pick_ground(mp: Vector2) -> Variant:
 		if t <= 0.0:
 			return null
 	var q := origin + dir * t
-	return Vector3(clampf(q.x, -380.0, 2780.0), 0.0, clampf(q.z, -380.0, 1980.0))
+	return Vector2(clampf(q.x, -380.0, 2780.0), clampf(q.z, -380.0, 1980.0))
 
 func _step_once() -> void:
 	## a single fixed tick (stepping while paused)
