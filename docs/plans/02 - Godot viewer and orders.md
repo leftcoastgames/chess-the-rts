@@ -71,7 +71,7 @@ Army strength, selected-cohort cards (name, men, cohesion bar, morale via
 the coh bands), course/phase banner, live watch readouts, **H help toggle**
 (the 06_input help overlay at watch scope).
 
-## 02e — the remaining formation orders (D20)
+## 02e — the remaining formation orders (D20) — DONE
 
 The sim ports (no JS oracle — the courses never exercise them; Rust-native
 gates per D14: determinism + behavioral tests, the 18 course traces must
@@ -86,6 +86,15 @@ The view (06_input flows): **R-drag sets a front line** (orderPlacement: the
 drag defines the front — facing perpendicular, files = length/spacing,
 front rank anchored on the line; gated to individual LOD like the JS),
 **G merge**, **Alt+L-drag split-select → R-click detaches and orders**.
+
+Landed 2026-12-11: gates in `tests/formation_orders.rs` (behavioral bars +
+H_PLACE `6647605978d46c3c` / H_MERGE `bba8009f89951dca` / H_SPLIT
+`ed8859f6310f0624`, mirrored through the scene's input path by
+smoke_orders.gd's MERGE/SPLIT/PLACE legs in check.sh); the anchor's
+settle-then-wheel destFacing path (01c, dormant until now) went live under
+orderPlace and is test-barred; the trace net stayed green untouched.
+Removed sources stay index-stable in `core.formations` (`removed` +
+an army-roster splice); `adopt_members` gained the JS's `m.f = this` line.
 
 ## 02f — the drill handbook + the URBAN course (D20)
 
@@ -116,10 +125,10 @@ slippery modern-RTS movement.
 | L-drag select · L-click select | boxSelect/clickSelect | ✅ 02c |
 | R-click move | orderMoveAttack (move leg) | ✅ 02c |
 | Esc clear · Space center · P pause | keys | ✅ 02c |
-| H help toggle | hud.toggleHelp | 02d |
-| **R-drag sets a front line** | orderPlacement → orderPlace | **02e** |
-| **G merge** | mergeSelected → Battle.merge | **02e** |
-| **Alt+L-drag split-select → detach** | altSelect → Battle.split | **02e** |
+| H help toggle | hud.toggleHelp | ✅ 02d |
+| **R-drag sets a front line** | orderPlacement → orderPlace | ✅ 02e |
+| **G merge** | mergeSelected → Battle.merge | ✅ 02e |
+| **Alt+L-drag split-select → detach** | altSelect → Battle.split | ✅ 02e |
 | R-click attack | orderMoveAttack (attack leg) | 03 |
 | Deploy drags · Enter start · R restart · 1/2/3 | deploy phase | 04 |
 | Minimap click · middle-drag orbit | mmCanvas / cam | 04 |
