@@ -1,0 +1,49 @@
+[gd_scene load_steps=1 format=3]
+
+[node name="HUD" type="CanvasLayer"]
+
+[node name="TopBar" type="HBoxContainer" parent="."]
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 12.0
+offset_top = 8.0
+offset_right = -12.0
+offset_bottom = 44.0
+grow_horizontal = 2
+
+[node name="CoursePick" type="OptionButton" parent="TopBar"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 0)
+
+[node name="LevelPick" type="OptionButton" parent="TopBar"]
+layout_mode = 2
+custom_minimum_size = Vector2(90, 0)
+
+[node name="PlayPause" type="Button" parent="TopBar"]
+layout_mode = 2
+text = "⏸"
+
+[node name="Step" type="Button" parent="TopBar"]
+layout_mode = 2
+text = "▶|"
+
+[node name="Speed" type="OptionButton" parent="TopBar"]
+layout_mode = 2
+
+[node name="Readout" type="Label" parent="TopBar"]
+layout_mode = 2
+text = "t=0"
+vertical_alignment = 1
+
+[node name="Hint" type="Label" parent="."]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -34.0
+offset_right = -12.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "WASD pan · wheel zoom · Q/E orbit · Z/X pitch · Space centers"

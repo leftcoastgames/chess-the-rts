@@ -41,12 +41,21 @@ if grep -Eiq 'SCRIPT ERROR|GDExtension.*not (found|valid)|Error loading extensio
   echo "extension errors on import:"; grep -Ei 'error|failed' /tmp/cts_import.log | head -10; exit 1
 fi
 
-"$GODOT" --headless --path godot --quit-after 10 > /tmp/cts_smoke.log 2>&1 || true
+"$GODOT" --headless --path godot --quit-after 3000 > /tmp/cts_smoke.log 2>&1 || true
 if ! grep -q 'Initialize godot-rust' /tmp/cts_smoke.log; then
   echo "the chess_sim extension did not load in the smoke run; log tail:"; tail -15 /tmp/cts_smoke.log; exit 1
 fi
 if grep -Eiq 'SCRIPT ERROR|GDExtension.*not (found|valid)|Error loading extension|Failed to load' /tmp/cts_smoke.log; then
   echo "smoke run errors:"; grep -Ei 'error|failed' /tmp/cts_smoke.log | head -10; exit 1
+fi
+
+# the determinism witness through the 3D view path: the 3D scene's tick-30
+# h1 must match the harness fixture exactly (battle_3d.gd prints it)
+WANT=$(grep -o '"h":"[0-9a-f]*"' crates/sim-core/tests/reference/trace/GAP-WIDE-L1-1500.jsonl | sed -n '30p' | grep -o '[0-9a-f]*$')
+if ! grep -q "HASH $WANT" /tmp/cts_smoke.log; then
+  echo "the 3D scene's tick-30 hash did not match the fixture (want $WANT)"
+  grep 'HASH' /tmp/cts_smoke.log | head -3
+  exit 1
 fi
 
 echo "GATE GREEN"
