@@ -1,11 +1,6 @@
 //! movement.rs
 //! Produces: the per-member movement systems — moveMember (slot seek, arrive
-//! law, look-ahead avoidance, velocity ramp, pocket escape), integrate
-//! (axis-gated wall check, obstacle slide, stuck checkpoints) and the stamina
-//! step — 03b_battle.js ports, line for line.
-//! Consumes: battle.rs (Member, Formation), field.rs, sim-data.
-//! PARITY: atan2/sin/cos/hypot appear throughout — byte-exact target, the
-//! documented tolerance fallback if V8 and glibc disagree in the last ulp.
+//! law, look-ahead avoidance, velocity ramp, pocket escape), integrate (axis-gated wall check, obstacle slide, stuck checkpoints) and the stamina step — 03b_battle.js ports, line for line. Consumes: battle.rs (Member, Formation), field.rs, sim-data. PARITY: atan2/sin/cos/hypot appear throughout — byte-exact target, the documented tolerance fallback if V8 and glibc disagree in the last ulp.
 
 use crate::battle::{Formation, Member, MoraleState};
 use crate::field::Field;
@@ -116,20 +111,13 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
         if m.detouring > 0.0 {
             m.detouring -= dt;
         }
-        // STRAGGLER DETOUR: a man cut off from his place rejoins by a walkable
-        // route — straight to the body if that is open, else along the body's
-        // own path.  (The shared-path fallback needs buildPath — plan 01d;
-        // probed unreachable on the gate courses, asserted by the capture.)
+        // STRAGGLER DETOUR: a man cut off from his place rejoins by a walkable route — straight to the body if that is open, else along the body's own path.  (The shared-path fallback needs buildPath — plan 01d; probed unreachable on the gate courses, asserted by the capture.)
         if slot.is_some() && dev > t.spacing * 3.0 && !line_walkable(field, m.x, m.y, tx, ty, 0.0) {
             if line_walkable(field, m.x, m.y, f.anchor_x, f.anchor_y, 0.0) {
                 tx = f.anchor_x;
                 ty = f.anchor_y;
             } else {
-                // else along the body's own route waypoint (03b 594-598), else
-                // the formation's shared straggler path (03b 599-607) — built
-                // by update()'s prebuild pass: the JS builds it lazily here,
-                // but the gate is phase-invariant so the path and the work
-                // spend land identically.  (Found live on CONVOY L2 at 603.)
+                // else along the body's own route waypoint (03b 594-598), else the formation's shared straggler path (03b 599-607) — built by update()'s prebuild pass: the JS builds it lazily here, but the gate is phase-invariant so the path and the work spend land identically.  (Found live on CONVOY L2 at 603.)
                 let mut wp_used = false;
                 if let Some(path) = &f.path
                     && f.path_idx < path.len()
@@ -160,8 +148,7 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
         // a man behind his place may jog — never sprint — to catch up
         vmax = t.speed
             * (1.0 + (cfg::HURRY_MAX - 1.0) * ((dev / t.spacing - 1.0) / 3.0).clamp(0.0, 1.0));
-        // melee men step at a target within reach of their place — plan 03
-        // (m.target is None until combat lands; that branch ports there)
+        // melee men step at a target within reach of their place — plan 03 (m.target is None until combat lands; that branch ports there)
         keep_slot = match slot {
             Some(si) if tx == f.slots[si].x && ty == f.slots[si].y => Some(si),
             _ => None,
@@ -170,8 +157,7 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
     let dx = tx - m.x;
     let dy = ty - m.y;
     let d = (dx * dx + dy * dy).sqrt();
-    // his place moves with the body: its own motion is his base pace; the
-    // approach below corrects what is left of his miss
+    // his place moves with the body: its own motion is his base pace; the approach below corrects what is left of his miss
     let terr = field.terrain_speed_at(m.x, m.y);
     let lim = vmax * terr * if m.stamina < 0.15 { 0.75 } else { 1.0 };
     let mut dvx = match keep_slot {
@@ -235,9 +221,7 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
         dvx += v8_trig::cos(ang) * sp;
         dvy += v8_trig::sin(ang) * sp;
     }
-    // __MOVE2__
-    // never faster than he can go: a place that outruns its man is caught up
-    // by the approach
+    // __MOVE2__ never faster than he can go: a place that outruns its man is caught up by the approach
     if keep_slot.is_some() {
         let vl = (dvx * dvx + dvy * dvy).sqrt();
         if vl > lim {
@@ -276,14 +260,7 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
         m.vy += ey * k;
     }
 
-    // ---- pocket escape: stragglers wedged against walls climb the clearance
-    // gradient (last-ditch guard; never resets stuckT — net movement is the
-    // sole judge of "escaped").  Only when the GROUND is the thing holding him
-    // up.  When the gradient cannot move him — a plateau, or a pocket boxed in
-    // — he follows the formation's shared escape path (03b 723-744), built by
-    // update()'s prebuild pass: the JS builds it lazily here, but the gate is
-    // phase-invariant so the path and the work spend land identically.  (Found
-    // live on CONVOY L2 at tick 603.)
+    // ---- pocket escape: stragglers wedged against walls climb the clearance gradient (last-ditch guard; never resets stuckT — net movement is the sole judge of "escaped").  Only when the GROUND is the thing holding him up.  When the gradient cannot move him — a plateau, or a pocket boxed in — he follows the formation's shared escape path (03b 723-744), built by update()'s prebuild pass: the JS builds it lazily here, but the gate is phase-invariant so the path and the work spend land identically.  (Found live on CONVOY L2 at tick 603.)
     m.wall_t = (m.wall_t - dt).max(0.0);
     if m.stuck_t > 0.4 && (m.wall_t > 0.0 || !line_walkable(field, m.x, m.y, tx, ty, 0.0)) {
         let mut moved2 = false;
@@ -341,8 +318,7 @@ pub fn integrate(
 ) {
     let mut nx = m.x + m.vx * dt;
     let mut ny = m.y + m.vy * dt;
-    // each axis is judged on ITS OWN step: a man whose diagonal step is cut off
-    // by a wall still walks along it
+    // each axis is judged on ITS OWN step: a man whose diagonal step is cut off by a wall still walks along it
     let free =
         |x: f64, y: f64| field.clearance_at(x, y) >= cfg::MEMBER_R * 0.8 && field.passable(x, y);
     let bx = !free(nx, m.y) || !free(nx, ny); // no step in x
@@ -419,8 +395,7 @@ pub fn integrate(
     }
     let spacing = tables::unit(m.type_key).spacing;
     let wants = m.dev > spacing * 2.5 || has_dest;
-    // a man keeping his place in a wheeling body is not stuck (r × turnRate
-    // sweeps under any checkpoint's threshold near the pivot — C10)
+    // a man keeping his place in a wheeling body is not stuck (r × turnRate sweeps under any checkpoint's threshold near the pivot — C10)
     let on_place_in_wheel = wheeling && m.dev < spacing * 0.8;
     if wants && !on_place_in_wheel {
         let dxa = match (m.hx, m.hy) {

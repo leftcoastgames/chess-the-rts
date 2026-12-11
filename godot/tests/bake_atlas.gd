@@ -1,10 +1,6 @@
 ## bake_atlas.gd — bakes the unit sprite atlas: one white-on-transparent glyph
 ## per roster cell (the ONE table's TYPES order — must match the bridge's
-## formation_cells), from the prototype's embedded glyph font.  Rendering
-## quirk: glyph pixels are only reachable through a real render pass — headless
-## has a dummy renderer and there is no texture_get_image — so this runs
-## WINDOWED and captures a SubViewport, one render frame per glyph.
-## Consumes: assets/glyph_font.ttf (extract_font.mjs), sim-data TYPES order.
+## formation_cells), from the prototype's embedded glyph font.  Rendering quirk: glyph pixels are only reachable through a real render pass — headless has a dummy renderer and there is no texture_get_image — so this runs WINDOWED and captures a SubViewport, one render frame per glyph. Consumes: assets/glyph_font.ttf (extract_font.mjs), sim-data TYPES order.
 extends SceneTree
 
 const CELL := 256
@@ -20,6 +16,7 @@ var _label: Label
 var _atlas: Image
 var _state := -1 ## -1 boot, i = capturing glyph i, -2 abort
 
+## Boots the font/viewport rig and requests the first glyph's render pass.
 func _initialize() -> void:
 	var base := FontFile.new()
 	base.data = FileAccess.get_file_as_bytes("res://assets/glyph_font.ttf")
@@ -41,6 +38,7 @@ func _initialize() -> void:
 	_vp.add_child(_label)
 	root.add_child(_vp)
 
+## The bake state machine: one render frame per glyph, capture when ready.
 func _process(_delta: float) -> bool:
 	match _state:
 		-1:
@@ -63,12 +61,13 @@ func _process(_delta: float) -> bool:
 			_state += 1
 	return false
 
+## Puts one glyph in the viewport and requests its pass.
 func _render_glyph(i: int) -> void:
 	_label.text = GLYPHS[i]
 	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
+## trim transparent margins, whiten (the shader tints by army colour),
 func _store_cell(i: int, full: Image) -> void:
-	## trim transparent margins, whiten (the shader tints by army colour),
 	## scale to fit the cell keeping aspect, centre
 	var minx := full.get_width()
 	var miny := full.get_height()
@@ -114,8 +113,8 @@ func _store_cell(i: int, full: Image) -> void:
 		return
 	print("ATLAS_CELL %d size=%dx%d" % [i, dw, dh])
 
+## per-cell alpha bounding-box guard: every glyph must sit inside its
 func _finish() -> void:
-	## per-cell alpha bounding-box guard: every glyph must sit inside its
 	## cell (a blit into a stale atlas clips content — the half-sprite bug)
 	for i in GLYPHS.length():
 		var minx := CELL

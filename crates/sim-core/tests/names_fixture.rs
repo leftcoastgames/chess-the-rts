@@ -1,9 +1,6 @@
 //! names_fixture.rs
 //! Produces: the makeName oracle check — the port must produce the exact
-//! Dwarf-Flavored names the archived prototype's own 01_util.js generates
-//! for the same seeds (the 01a fixture pattern; regenerate via
-//! tools/gen_name_fixture.mjs).
-//! Consumes: sim-core names::make_name, rng::Mulberry32.
+//! Dwarf-Flavored names the archived prototype's own 01_util.js generates for the same seeds (the 01a fixture pattern; regenerate via tools/gen_name_fixture.mjs). Consumes: sim-core names::make_name, rng::Mulberry32.
 use sim_core::names::make_name;
 use sim_core::rng::Mulberry32;
 

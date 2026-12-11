@@ -1,14 +1,6 @@
 //! view_terrain.rs
 //! Produces: the faithful 04_world.js view-side terrain port — the heightmap
-//! (value noise + blurred hill/water/rock masks + the apron falloff), the
-//! terrain mesh arrays (two flat-shaded triangles per tile, per-tile colour,
-//! hash2 mottling, the apron ring) and the water surface quads.  The sim is
-//! 2D: this is presentation only (D11), so there is no fixture oracle — the
-//! bar is visual parity with the prototype's look.
-//! Consumes: field.rs (Field tiles), rng.rs (Mulberry32), sim-data (cfg).
-//!
-//! Mapping: sim (x, y) → world (x, height, z).  Heights are view-side f64
-//! math ported 1:1 from the JS (no fixture oracle per the comment above).
+//! (value noise + blurred hill/water/rock masks + the apron falloff), the terrain mesh arrays (two flat-shaded triangles per tile, per-tile colour, hash2 mottling, the apron ring) and the water surface quads.  The sim is 2D: this is presentation only (D11), so there is no fixture oracle — the bar is visual parity with the prototype's look. Consumes: field.rs (Field tiles), rng.rs (Mulberry32), sim-data (cfg). Mapping: sim (x, y) → world (x, height, z).  Heights are view-side f64 math ported 1:1 from the JS (no fixture oracle per the comment above).
 
 use crate::rng::Mulberry32;
 use sim_data::config::cfg;
@@ -163,6 +155,7 @@ fn blur3(grid: &mut [f32], nx: usize, ny: usize, passes: usize) {
     }
 }
 
+/// The view heightfield: one height per tile corner plus the apron easing.
 // __HEIGHTFIELD__
 /// 04_world.js buildHeightmap — one height per tile corner
 pub struct HeightField {

@@ -1,10 +1,6 @@
 ## input_controller.gd
 ## Produces: selection and orders at D12 scope — the 06_input.js flow:
-## L-click/drag-box selects player cohorts, R-click issues a move order,
-## Esc clears, Space centers on the selection, P pauses.  Attack orders,
-## R-drag front lines, merge/split and deployment stay deferred (03/04).
-## Consumes: battle_3d.gd (the g handle: sim, pick_ground, flash, set_paused),
-## camera_rig.gd, hud.tscn's DragBox/Flash.
+## L-click/drag-box selects player cohorts, R-click issues a move order, Esc clears, Space centers on the selection, P pauses.  Attack orders, R-drag front lines, merge/split and deployment stay deferred (03/04). Consumes: battle_3d.gd (the g handle: sim, pick_ground, flash, set_paused), camera_rig.gd, hud.tscn's DragBox/Flash.
 extends Node
 
 const PICK_SCREEN_PX := 14.0 ## 06_input pickRadius: about 14 screen px wide
@@ -25,11 +21,12 @@ var hovered := -1 ## the card the mouse is over — its cohort lights up
 var space_held := false ## Space: the move-preview overlay
 var preview_point := Vector2.INF ## the mouse ground point while previewing
 
+## Sets the hovered cohort (the card hover lights it on the field).
 func set_hover(fi: int) -> void:
 	hovered = fi
 
+## the Space state polls the physical key every frame (02d-tweaks-4): a
 func _process(_delta: float) -> void:
-	## the Space state polls the physical key every frame (02d-tweaks-4): a
 	## focused UI control can consume key EVENTS, which once stuck the preview
 	## on — Input.is_key_pressed sees through that.  The UI stays click-only
 	## (focus_mode NONE on every control).
@@ -44,8 +41,8 @@ func _process(_delta: float) -> void:
 	if hovered >= 0 and (hovered >= g.sim.formation_count() or not g.sim.formation_alive(hovered)):
 		hovered = -1
 
+## UI Controls consume their events first — clicks on the HUD never land here.
 func _unhandled_input(event: InputEvent) -> void:
-	## UI Controls consume their events first — clicks on the HUD never land here.
 	## (Space is POLLED in _process — events can't desync the preview state.)
 	if event is InputEventKey:
 		if event.pressed and not event.echo:
@@ -61,6 +58,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if gp != null:
 				preview_point = gp
 
+## The key dispatch: the preview arm, the halt, pause, clear.
 func _key(k: int) -> void:
 	match k:
 		KEY_ESCAPE:
@@ -85,6 +83,7 @@ func _key(k: int) -> void:
 		KEY_H:
 			g.hud.toggle_help()
 
+## The pointer flow: box select on release, move order on R-click.
 func _mouse_button(event: InputEventMouseButton) -> void:
 	if event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -180,6 +179,7 @@ func clear_selection() -> void:
 func select_only(fi: int) -> void:
 	selected = {fi: true}
 
+## Sizes and shows/hides the drag rectangle.
 func _update_drag_box() -> void:
 	_drag_box.visible = _box_active
 	if not _box_active:

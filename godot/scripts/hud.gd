@@ -1,11 +1,6 @@
 ## hud.gd
 ## Produces: the HUD view — the strength line, the always-visible cohort card
-## table (playing-card cards: DF name, the dominant type's sprite, men, the
-## colored state line, labeled PRESSURE/COHESION bars — one card per cohort,
-## hover highlights that cohort on the field), the help overlay.
-## Display-only: reads the sim through the bridge, never writes it.
-## Consumes: battle_3d.gd pushes (sim + selection, throttled 0.25 s — the
-## 07_hud tick), card.tscn, InputController (the hover link).
+## table (playing-card cards: DF name, the dominant type's sprite, men, the colored state line, labeled PRESSURE/COHESION bars — one card per cohort, hover highlights that cohort on the field), the help overlay. Display-only: reads the sim through the bridge, never writes it. Consumes: battle_3d.gd pushes (sim + selection, throttled 0.25 s — the 07_hud tick), card.tscn, InputController (the hover link).
 extends CanvasLayer
 
 const STATE_LABEL := ["STEADY", "WAVERING", "ROUTING"]
@@ -26,12 +21,12 @@ var _card_key := ""
 @onready var help: CenterContainer = $Help
 @onready var ctrl: Node = get_parent().get_node("InputController")
 
+## the at-a-glance army read (07_hud tick: ♙ red / ♟ blue)
 func set_strength(r: int, b: int) -> void:
-	## the at-a-glance army read (07_hud tick: ♙ red / ♟ blue)
 	strength.text = "♙ %d   ♟ %d" % [r, b]
 
+## one card per cohort, ALWAYS visible (the 02d-tweaks table); the JS
 func refresh_cards(sim: SimHost) -> void:
-	## one card per cohort, ALWAYS visible (the 02d-tweaks table); the JS
 	## card-key trick keeps rebuilds to membership changes (fi:men)
 	var fns: Array = []
 	for fi in sim.formation_count():
@@ -56,9 +51,11 @@ func refresh_cards(sim: SimHost) -> void:
 	for fi in _cards:
 		_update_card(_cards[fi], sim, fi)
 
+## Live card count (the smoke asserts it).
 func card_count() -> int:
 	return _cards.size()
 
+## Flips the help overlay.
 func toggle_help() -> void:
 	help.visible = not help.visible
 
@@ -69,6 +66,7 @@ func _style_card(card: PanelContainer, army: int) -> void:
 	sb.border_color = Palette.ARMY[army % Palette.ARMY.size()]
 	card.add_theme_stylebox_override("panel", sb)
 
+## Refreshes one card's sprite, counts, state line and bars.
 func _update_card(card: PanelContainer, sim: SimHost, fi: int) -> void:
 	var tint: Color = Palette.cohort_color(sim.formation_army(fi), sim.formation_color_id(fi))
 	## the big sprite: the dominant type's atlas cell, army-tinted

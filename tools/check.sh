@@ -7,6 +7,9 @@ cd "$(dirname "$0")/.."
 echo "── fmt ──"
 cargo fmt --all -- --check
 
+echo "── comment law + project map (CONVENTIONS §3) ──"
+node tools/projectmap.mjs --check
+
 echo "── clippy ──"
 cargo clippy --workspace --all-targets --quiet -- -D warnings
 

@@ -1,8 +1,6 @@
 //! math.rs
 //! Produces: F64x2 — the simulation's vector type.  The core computes in f64
-//! (decision D2: parity with the prototype's numbers); f32 exists only at the
-//! view boundary.
-//! Consumes: nothing.
+//! (decision D2: parity with the prototype's numbers); f32 exists only at the view boundary. Consumes: nothing.
 
 use crate::v8_trig;
 use std::ops::{Add, Mul, Sub};
@@ -21,10 +19,12 @@ impl F64x2 {
 
     pub const ZERO: Self = Self { x: 0.0, y: 0.0 };
 
+    /// The vector's length (v8_hypot parity).
     pub fn length(self) -> f64 {
         self.x.hypot(self.y)
     }
 
+    /// The distance to another vector (v8_hypot parity).
     pub fn dist_to(self, other: Self) -> f64 {
         (self - other).length()
     }
@@ -90,9 +90,7 @@ impl Mul<f64> for F64x2 {
 /// Scaling branches for huge/tiny magnitudes are not implemented: the engine's
 /// hypot inputs are velocity/gradient components, never outside ~[1e-20, 1e3].
 pub fn v8_hypot(x: f64, y: f64) -> f64 {
-    // Node's Math.hypot is the simple scaled form (verified bit-exact on 404
-    // engine-range cases against the live V8: see tests/hypot_parity.rs):
-    //   a = |x|, b = |y| with a >= b;  a * sqrt(1 + (b/a)^2)
+    // Node's Math.hypot is the simple scaled form (verified bit-exact on 404 engine-range cases against the live V8: see tests/hypot_parity.rs): a = |x|, b = |y| with a >= b;  a * sqrt(1 + (b/a)^2)
     let mut a = x.abs();
     let mut b = y.abs();
     if a < b {

@@ -1,8 +1,6 @@
 ## selection_visuals.gd
 ## Produces: the selection rings and order pings — one ImmediateMesh of line
-## loops rebuilt per frame (05_render's selection read, at watch scope).
-## Consumes: battle_3d.gd (the g handle: sim reads, _height_at),
-## input_controller.gd (the selection set).
+## loops rebuilt per frame (05_render's selection read, at watch scope). Consumes: battle_3d.gd (the g handle: sim reads, _height_at), input_controller.gd (the selection set).
 extends MeshInstance3D
 
 const SEGMENTS := 32
@@ -13,8 +11,8 @@ var _pings: Array = [] ## [{pos: Vector3, t: float}]
 
 @onready var g: Node = get_parent()
 
+## the ImmediateMesh lands on this node at runtime; the editor shows the
 func _ready() -> void:
-	## the ImmediateMesh lands on this node at runtime; the editor shows the
 	## empty MeshInstance3D (scene data + runtime geometry, like the terrain)
 	mesh = ImmediateMesh.new()
 
@@ -24,6 +22,7 @@ func ping(p: Vector3) -> void:
 	q.y = g._height_at(p.x, p.z) + 6.0
 	_pings.append({"pos": q, "t": 0.0})
 
+## Rebuilds the ring overlay: selected cohorts' rings, the hovered ring, order pings.
 func _process(delta: float) -> void:
 	var ctrl: Node = g.get_node("InputController")
 	var mm: ImmediateMesh = mesh

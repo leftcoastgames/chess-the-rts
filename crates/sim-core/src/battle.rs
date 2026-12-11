@@ -1,10 +1,6 @@
 //! battle.rs
 //! Produces: the faithful reference core — Battle, Formation, Member — plain
-//! ordered structs mirroring 03_sim.js / 03b_battle.js 1:1, so the trace-parity
-//! discipline holds (insertion order is load-bearing).  Lattice methods live in
-//! lattice.rs, course builders in courses.rs.  (Design note: bevy_ecs remains
-//! the presentation adapter — world.rs — not the parity core.)
-//! Consumes: field.rs, terrain.rs, layout.rs, rng.rs, sim-data.
+//! ordered structs mirroring 03_sim.js / 03b_battle.js 1:1, so the trace-parity discipline holds (insertion order is load-bearing).  Lattice methods live in lattice.rs, course builders in courses.rs.  (Design note: bevy_ecs remains the presentation adapter — world.rs — not the parity core.) Consumes: field.rs, terrain.rs, layout.rs, rng.rs, sim-data.
 
 #![allow(dead_code)] // fields the later slices (01b–01f) consume
 #![allow(clippy::too_many_arguments)] // the port keeps the JS constructors' arity
@@ -27,6 +23,8 @@ use sim_data::config::cfg;
 use sim_data::tables;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The morale ladder (03_sim): steady → wavering → routing — the cards'
+/// state labels and the plan-03 behaviour gates.
 pub enum MoraleState {
     Steady,
     Wavering,
@@ -113,6 +111,7 @@ pub struct Member {
 }
 
 impl Member {
+    /// A fresh member of the given type at (x, y) — the muster unit.
     pub fn new(type_key: &'static str, x: f64, y: f64, id: u32) -> Self {
         let t = tables::unit(type_key);
         Self {
@@ -130,8 +129,7 @@ impl Member {
             formation: 0,
             slot: 0,
             target: None,
-            // JS: Math.random()*0.5 / ((Math.random()*6)|0) — unseeded there;
-            // the seeded ruling lands with plan 03 (movement never reads these)
+            // JS: Math.random()*0.5 / ((Math.random()*6)|0) — unseeded there; the seeded ruling lands with plan 03 (movement never reads these)
             cd: 0.0,
             acquire_off: 0,
             charging: false,
@@ -176,6 +174,8 @@ impl Member {
 /// 03b `_holdback` — where a block stands to let another by, and for whom
 /// (the holding point is a place to wait, not an order).
 #[derive(Clone, Copy, Debug, PartialEq)]
+/// The hold/blocks state the traffic politics negotiate — who holds for
+/// whom, where, and until when (03b follow/yield).
 pub struct Holdback {
     pub x: f64,
     pub y: f64,
@@ -503,6 +503,7 @@ pub fn norm_a(a: f64) -> f64 {
 }
 // __BATTLE__
 #[derive(Clone, Debug)]
+/// One side's roster and banner state — armies[0] / armies[1] of the battle.
 pub struct Army {
     pub id: usize,
     pub color: u32,
@@ -586,6 +587,9 @@ pub struct Bench {
     pub ph: [std::time::Instant; 7],
 }
 
+/// The whole battle: the world (the Member/Formation entities), the
+/// schedule (the JS phase pipeline), and every order entry point.  The view
+/// reads snapshots; the sim writes only here.
 pub struct Battle {
     /// the bevy World owning the CoreState/FrameInput resources and the
     /// Member + Formation entities.  Walk order is the `members` list, never
@@ -655,9 +659,7 @@ impl Battle {
             border,
             band,
         };
-        // CoreState + FrameInput + Bench live IN the world as resources (02a-2
-        // stage B) — the schedule's systems borrow them, and the phase
-        // functions take `(core, world)` as disjoint parts.
+        // CoreState + FrameInput + Bench live IN the world as resources (02a-2 stage B) — the schedule's systems borrow them, and the phase functions take `(core, world)` as disjoint parts.
         let mut world = World::new();
         let pair_q = world.query::<&mut Member>();
         let form2_q = world.query::<(Option<&mut Formation>, Option<&mut Member>)>();
@@ -714,8 +716,7 @@ impl Battle {
             .remove_resource::<CoreState>()
             .expect("core resource");
         Battle::spawn(&mut core, &mut b.world, &red_blocks, &blue_blocks);
-        // the fetch states are built AFTER the muster: both archetypes now
-        // exist and cannot go stale (no component add/remove mid-battle, §6.5)
+        // the fetch states are built AFTER the muster: both archetypes now exist and cannot go stale (no component add/remove mid-battle, §6.5)
         core.pair_q = b.world.query::<&mut Member>();
         core.form2_q = b
             .world
@@ -790,10 +791,7 @@ impl Battle {
             stamp(world, 5);
         }
 
-        // 4. target acquisition + attacks — plan 03
-        // 5. projectiles — plan 03
-        // 6. deaths cleanup — none in the movement slice
-        // 6b. inspiration — no generals in the courses
+        // 4. target acquisition + attacks — plan 03 5. projectiles — plan 03 6. deaths cleanup — none in the movement slice 6b. inspiration — no generals in the courses
 
         // 7. formation-level systems (staggered every 2nd tick per formation)
         Battle::formation_systems(&mut core, world, dt);
@@ -815,12 +813,15 @@ fn stamp(world: &mut World, k: usize) {
 /// The `(CoreState, World)` accessors — the phase functions' vocabulary once
 /// the phases take disjoint parts (02a-2).  Same fetches as the methods below;
 /// a phase function receives `(core, world)` directly and cannot use `self.`.
+/// The formation read accessor (the (core, world) form) — the phase
+/// functions' vocabulary.
 #[inline]
 pub fn form<'a>(core: &'a CoreState, world: &'a World, fi: usize) -> &'a Formation {
     world
         .get::<Formation>(core.formations[fi])
         .expect("formation entity alive")
 }
+/// The formation write accessor (the (core, world) form).
 #[inline]
 pub fn form_mut<'w>(core: &mut CoreState, world: &'w mut World, fi: usize) -> &'w mut Formation {
     world
@@ -828,12 +829,14 @@ pub fn form_mut<'w>(core: &mut CoreState, world: &'w mut World, fi: usize) -> &'
         .expect("formation entity alive")
         .into_inner()
 }
+/// The member component by battle index (read).
 #[inline]
 pub fn mem<'a>(core: &'a CoreState, world: &'a World, i: usize) -> &'a Member {
     world
         .get::<Member>(core.members[i])
         .expect("member entity alive")
 }
+/// The member component by battle index (write).
 #[inline]
 pub fn mem_mut<'w>(core: &mut CoreState, world: &'w mut World, i: usize) -> &'w mut Member {
     world
@@ -865,6 +868,8 @@ impl Battle {
             .expect("member entity alive")
     }
     #[inline]
+    /// The member component by battle index (write) — the method form for
+    /// sites holding another `self` field.
     pub fn mem_mut(&mut self, i: usize) -> &mut Member {
         self.world
             .get_mut::<Member>(self.core().members[i])
@@ -899,12 +904,16 @@ impl Battle {
             .collect()
     }
     #[inline]
+    /// The formation read accessor — the method form for sites holding
+    /// another `self` field.
     pub fn form(&self, fi: usize) -> &Formation {
         self.world
             .get::<Formation>(self.core().formations[fi])
             .expect("formation entity alive")
     }
     #[inline]
+    /// The formation write accessor — the method form for sites holding
+    /// another `self` field.
     pub fn form_mut(&mut self, fi: usize) -> &mut Formation {
         self.world
             .get_mut::<Formation>(self.core().formations[fi])
@@ -1047,10 +1056,7 @@ impl Battle {
     }
 }
 
-// Dwarf-Flavored formation names (01_util.js makeName port — the fallback when
-// a muster block carries no name).
-// the Dwarf-Flavored formation names live in names.rs — the single source
-// (01_util.js makeName; oracle: tests/reference/names.json)
+// Dwarf-Flavored formation names (01_util.js makeName port — the fallback when a muster block carries no name). the Dwarf-Flavored formation names live in names.rs — the single source (01_util.js makeName; oracle: tests/reference/names.json)
 
 impl Battle {
     /// The route-honest preview: run the REAL planner for `fi` to (gx, gy)
@@ -1272,6 +1278,7 @@ impl Battle {
         }
     }
 
+    /// One fixed tick of the whole battle — the frame_gate schedule run.
     pub fn update(&mut self, dt: f64) {
         self.world.resource_mut::<FrameInput>().dt = dt;
         self.schedule.run(&mut self.world);
@@ -1313,8 +1320,7 @@ impl Battle {
         Self::prebuild_member_paths(core, world, dt);
         // the parallel pass needs the task pool (lazy — initialized once)
         bevy_tasks::ComputeTaskPool::get_or_init(|| bevy_tasks::TaskPoolBuilder::default().build());
-        // the formations as the pass sees them (cloned once — the members'
-        // chase is against this frozen view, exactly like the JS reads `f`)
+        // the formations as the pass sees them (cloned once — the members' chase is against this frozen view, exactly like the JS reads `f`)
         let forms: Vec<Formation> = (0..core.formations.len())
             .map(|fi| form(core, world, fi).clone())
             .collect();

@@ -1,7 +1,6 @@
 ## battle_3d.gd
 ## Produces: the 3D watch scene — builds the terrain/water meshes from the
-## sim snapshot, drives the member MultiMesh, wires the HUD transport.
-## Consumes: the chess_sim GDExtension (SimHost), hud.tscn, camera_rig.gd.
+## sim snapshot, drives the member MultiMesh, wires the HUD transport. Consumes: the chess_sim GDExtension (SimHost), hud.tscn, camera_rig.gd.
 extends Node3D
 
 ## the terrain ArrayMesh straight from the sim arrays (vertex colours)
@@ -51,8 +50,8 @@ var _band := 0 ## the global LOD band: 0 individual / 1 cohort (zoom-level toggl
 var _labels := {} ## fi -> Label3D (the strength numbers)
 var _view_key := "" ## the tick|band|hover|selection key gating the per-man pass
 
+## boot the demo course, build the meshes, wire the HUD transport
 func _ready() -> void:
-	## boot the demo course, build the meshes, wire the HUD transport
 	sim = SimHost.new()
 	add_child(sim)
 	sim.reset(20261205)
@@ -64,8 +63,8 @@ func _ready() -> void:
 	_wire_hud()
 	_update_checker()
 
+## fixed-timestep stepping at the chosen speed — the sim never sees a
 func _process(delta: float) -> void:
-	## fixed-timestep stepping at the chosen speed — the sim never sees a
 	## variable dt; tick 30 prints the h1 witness (the smoke's grep)
 	if playing:
 		acc += delta * speed
@@ -131,20 +130,20 @@ func _height_at(x: float, y: float) -> float:
 		return h00 + (h10 - h00) * u + (h11 - h10) * v
 	return h00 + (h11 - h01) * u + (h01 - h00) * v
 
+## the terrain ArrayMesh straight from the sim arrays (vertex colours)
 func _build_terrain() -> void:
-	## the terrain ArrayMesh straight from the sim arrays (vertex colours)
 	terrain.mesh = MeshBuilder.terrain_mesh(sim)
 
+## the water decal at sea level — null mesh when the course has no lakes
 func _build_water() -> void:
-	## the water decal at sea level — null mesh when the course has no lakes
 	water.mesh = MeshBuilder.water_mesh(sim)
 
+## one instance per man; transforms and colours land in _update_members
 func _setup_members() -> void:
-	## one instance per man; transforms and colours land in _update_members
 	members.multimesh.instance_count = sim.member_count()
 
+## per frame: place every man on the terrain, tint by the cohort colour
 func _update_members() -> void:
-	## per frame: place every man on the terrain, tint by the cohort colour
 	## (the D21 hue-range jitter) and the cohesion curve, hide men when the
 	## global zoom band is COHORT (the symbol carries the display)
 	var pts := sim.member_positions()
@@ -177,8 +176,8 @@ func _update_members() -> void:
 		## the unit sprite: the atlas cell of the man's cohort's dominant type
 		mm.set_instance_custom_data(i, Color(float(cells[i]), 0.0, 0.0, 0.0))
 
+## cohort-LOD cohorts draw ONE symbol at their centroid — the dominant
 func _update_cohort_symbols() -> void:
-	## cohort-LOD cohorts draw ONE symbol at their centroid — the dominant
 	## unit's glyph, darkened by low cohesion — with the strength number
 	var mm := cohort_symbols.multimesh
 	var n := sim.formation_count()
@@ -219,8 +218,8 @@ func _label_for(fi: int) -> Label3D:
 		_labels[fi] = l
 	return _labels[fi]
 
+## populate the pickers and connect the transport signals
 func _wire_hud() -> void:
-	## populate the pickers and connect the transport signals
 	var pick: OptionButton = $HUD/TopBar/CoursePick
 	for c in COURSES:
 		pick.add_item(c)
@@ -238,21 +237,22 @@ func _wire_hud() -> void:
 	pick.item_selected.connect(_load)
 	lvl.item_selected.connect(_load)
 
+## pause / resume the stepping
 func _toggle_play() -> void:
-	## pause / resume the stepping
 	set_paused(playing)
 
+## the transport state — both the HUD button and the P key land here, so
 func set_paused(paused: bool) -> void:
-	## the transport state — both the HUD button and the P key land here, so
 	## they can never disagree about the button label
 	playing = not paused
 	$HUD/TopBar/PlayPause.text = "▶" if paused else "⏸"
 
+## Whether the stepping is paused.
 func is_paused() -> bool:
 	return not playing
 
+## the 06_input hud.flash — a status line that clears itself
 func flash(msg: String) -> void:
-	## the 06_input hud.flash — a status line that clears itself
 	$HUD/Flash.text = msg
 	_flash_epoch += 1
 	var epoch := _flash_epoch
@@ -260,8 +260,8 @@ func flash(msg: String) -> void:
 		if _flash_epoch == epoch:
 			$HUD/Flash.text = "")
 
+## screen point → sim ground point: the camera ray vs the heightfield,
 func pick_ground(mp: Vector2) -> Variant:
-	## screen point → sim ground point: the camera ray vs the heightfield,
 	## plane-intersect seeded then refined against _height_at (04_world's
 	## pickGround at watch scope).  Returns the sim coords as Vector2 (x, y)
 	## — the height is decoration and stays out of the type (a Vector3 here
@@ -287,20 +287,20 @@ func pick_ground(mp: Vector2) -> Variant:
 	var q := origin + dir * t
 	return Vector2(clampf(q.x, -380.0, 2780.0), clampf(q.z, -380.0, 1980.0))
 
+## a single fixed tick (stepping while paused)
 func _step_once() -> void:
-	## a single fixed tick (stepping while paused)
 	sim.step()
 	_update_checker()
 	_update_members()
 	_update_cohort_symbols()
 	_update_readout()
 
+## the speed multiplier for the fixed-step accumulator
 func _set_speed(idx: int) -> void:
-	## the speed multiplier for the fixed-step accumulator
 	speed = [0.5, 1.0, 2.0, 4.0][idx]
 
+## switch course/level: reload the sim and rebuild the meshes
 func _load(_idx: int) -> void:
-	## switch course/level: reload the sim and rebuild the meshes
 	var course: String = $HUD/TopBar/CoursePick.get_item_text($HUD/TopBar/CoursePick.selected)
 	var level: int = $HUD/TopBar/LevelPick.selected + 1
 	sim.load_course(course, level)
@@ -311,8 +311,8 @@ func _load(_idx: int) -> void:
 	_setup_members()
 	_update_members()
 
+## the live readout: tick, men, formations, mean slot deviation
 func _update_readout() -> void:
-	## the live readout: tick, men, formations, mean slot deviation
 	$HUD/TopBar/Readout.text = "t=%d  men=%d  mean_dev=%.1f px" % [
 		sim.tick(), sim.member_count(), sim.mean_slot_dev()
 	]

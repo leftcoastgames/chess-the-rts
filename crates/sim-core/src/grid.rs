@@ -1,7 +1,6 @@
 //! grid.rs
 //! Produces: SpatialGrid — a uniform spatial hash for neighbor queries
-//! (port skeleton of 03_sim.js's SpatialGrid; the query surfaces grow in plan 01).
-//! Consumes: nothing.
+//! (port skeleton of 03_sim.js's SpatialGrid; the query surfaces grow in plan 01). Consumes: nothing.
 
 /// Uniform spatial hash over the field.  Ids land in the bucket containing
 /// their point; `query_circle` collects the buckets the circle overlaps.
@@ -15,6 +14,7 @@ pub struct SpatialGrid {
 }
 
 impl SpatialGrid {
+    /// A fresh uniform hash over the field bounds at the given cell size.
     pub fn new(min_x: f64, min_y: f64, max_x: f64, max_y: f64, cell: f64) -> Self {
         let cols = ((max_x - min_x) / cell).ceil() as usize + 1;
         let rows = ((max_y - min_y) / cell).ceil() as usize + 1;
@@ -28,6 +28,7 @@ impl SpatialGrid {
         }
     }
 
+    /// Empties every bucket (the per-tick rebuild's first half).
     pub fn clear(&mut self) {
         for b in &mut self.buckets {
             b.clear();
@@ -40,6 +41,7 @@ impl SpatialGrid {
         (c, r)
     }
 
+    /// Places an id into the bucket containing its point.
     pub fn insert(&mut self, id: u32, x: f64, y: f64) {
         let (c, r) = self.bucket_of(x, y);
         self.buckets[r * self.cols + c].push(id);
@@ -119,8 +121,7 @@ mod tests {
         g.query_circle(50.0, 20.0, 1.0, &mut out);
         assert_eq!(out, vec![4]);
 
-        // bucket-granular, like the prototype's query: (0,0)+1px touches only
-        // bucket (0,0), which holds id 1 — the caller distance-filters
+        // bucket-granular, like the prototype's query: (0,0)+1px touches only bucket (0,0), which holds id 1 — the caller distance-filters
         g.query_circle(0.0, 0.0, 1.0, &mut out);
         assert_eq!(out, vec![1]);
     }

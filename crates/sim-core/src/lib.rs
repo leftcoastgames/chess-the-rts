@@ -1,8 +1,6 @@
 //! sim-core
 //! Produces: the deterministic field-battle simulation — formations, members,
-//! movement, (later) traffic, combat and morale on bevy_ecs.
-//! Consumes: sim-data (the ONE table) and bevy_ecs.  NEVER godot (boundary law,
-//! enforced by tools/check.sh).
+//! movement, (later) traffic, combat and morale on bevy_ecs. Consumes: sim-data (the ONE table) and bevy_ecs.  NEVER godot (boundary law, enforced by tools/check.sh).
 
 #![forbid(unsafe_code)]
 

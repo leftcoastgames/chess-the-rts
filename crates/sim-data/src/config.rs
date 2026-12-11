@@ -1,8 +1,6 @@
 //! config.rs
 //! Produces: the simulation's tuning constants — a verbatim port of the JS
-//! prototype's CONFIG (02_data.js lines 6–120).
-//! Consumes: nothing.  Values are LAW: never re-tune without a measured,
-//! decision-ruled change recorded in docs/dev_log.md (the prototype's way).
+//! prototype's CONFIG (02_data.js lines 6–120). Consumes: nothing.  Values are LAW: never re-tune without a measured, decision-ruled change recorded in docs/dev_log.md (the prototype's way).
 
 pub mod cfg {
     // world = 2400 x 1600 px
@@ -41,8 +39,7 @@ pub mod cfg {
     pub const MAX_ACC: f64 = 0.95;
     pub const MIN_ACC: f64 = 0.05;
 
-    // movement — a deliberate pace; the block walks slower than its men so that
-    // holding a slot never requires running.
+    // movement — a deliberate pace; the block walks slower than its men so that holding a slot never requires running.
     pub const WALK_ANCHOR: f64 = 0.85;
     pub const SIDE_ANCHOR: f64 = 0.72;
     pub const SIDE_RANGE: f64 = 1.6;

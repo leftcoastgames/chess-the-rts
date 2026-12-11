@@ -1,7 +1,6 @@
 //! tables.rs
 //! Produces: the unit roster, terrain rules, cohesion bands, scenarios and the
-//! chess muster — verbatim ports of the JS prototype's 02_data.js tables.
-//! Consumes: nothing (pure data).
+//! chess muster — verbatim ports of the JS prototype's 02_data.js tables. Consumes: nothing (pure data).
 
 /// One chess-piece unit type (light / heavy variants of each piece, plus the
 /// king and queen generals).  `speed` = walking pace px/s; `range` doubles as
@@ -212,6 +211,7 @@ pub const TYPES: &[UnitType] = &[
     },
 ];
 
+/// The unit type by roster key.
 pub fn unit(key: &str) -> &'static UnitType {
     TYPES
         .iter()
@@ -220,6 +220,7 @@ pub fn unit(key: &str) -> &'static UnitType {
 }
 
 #[derive(Clone, Copy, Debug)]
+/// One terrain kind: pass/speed/cost and its glyph.
 pub struct TerrainType {
     pub id: u8,
     pub glyph: char,
@@ -297,6 +298,7 @@ pub const COH_BANDS: &[CohBand] = &[
     },
 ];
 
+/// The cohesion band's attack/defense multiplier (U.cohMul).
 pub fn coh_mul(cohesion: f64) -> f64 {
     COH_BANDS
         .iter()
@@ -305,6 +307,7 @@ pub fn coh_mul(cohesion: f64) -> f64 {
 }
 
 #[derive(Clone, Copy, Debug)]
+/// One scenario: seed, map size, the muster sizes for the FIELD battles.
 pub struct Scenario {
     pub key: &'static str,
     pub name: &'static str,
