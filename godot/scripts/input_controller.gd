@@ -59,7 +59,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if space_held:
 			var gp = g.pick_ground(event.position)
 			if gp != null:
-				preview_point = Vector2(gp.x, gp.z)
+				preview_point = gp
 
 func _key(k: int) -> void:
 	match k:
@@ -118,7 +118,7 @@ func _click_select(at: Vector2) -> void:
 	var gp = g.pick_ground(at)
 	if gp == null:
 		return
-	var fi: int = g.sim.pick_formation(gp.x, gp.z, _pick_radius())
+	var fi: int = g.sim.pick_formation(gp.x, gp.y, _pick_radius())
 	if fi >= 0 and g.sim.formation_army(fi) == 0:
 		select_only(fi)
 		g.flash(g.sim.formation_name(fi))
@@ -155,7 +155,7 @@ func _right_order(at: Vector2) -> void:
 	var gp = g.pick_ground(at)
 	if gp == null:
 		return
-	issue_move(gp.x, gp.z)
+	issue_move(gp.x, gp.y)
 
 ## the order path — the same one the smoke drives, minus screen projection
 func issue_move(wx: float, wy: float) -> void:
