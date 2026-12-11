@@ -1,7 +1,7 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene format=3 uid="uid://crs4goh13dvud"]
 
-[ext_resource type="Script" path="res://scripts/battle_3d.gd" id="1_b3d"]
-[ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
+[ext_resource type="Script" uid="uid://p76p1yit7qrp" path="res://scripts/battle_3d.gd" id="1_b3d"]
+[ext_resource type="Script" uid="uid://cws5i1wlrq20u" path="res://scripts/camera_rig.gd" id="2_rig"]
 [ext_resource type="Material" path="res://materials/terrain_material.tres" id="3_terr"]
 [ext_resource type="Material" path="res://materials/water_material.tres" id="4_water"]
 [ext_resource type="Material" path="res://materials/member_material.tres" id="5_mem"]
@@ -9,51 +9,52 @@
 [ext_resource type="ArrayMesh" path="res://assets/terrain_default.res" id="7_terr_mesh"]
 
 [sub_resource type="Sky" id="Sky_1"]
-sky_top_color = Color(0.32, 0.45, 0.62, 1)
-sky_horizon_color = Color(0.62, 0.60, 0.55, 1)
 
 [sub_resource type="Environment" id="Env_1"]
 background_mode = 2
 sky = SubResource("Sky_1")
 ambient_light_source = 3
-ambient_light_color = Color(0.72, 0.72, 0.70, 1)
+ambient_light_color = Color(0.72, 0.72, 0.7, 1)
 ambient_light_energy = 0.9
 
 [sub_resource type="QuadMesh" id="Quad_1"]
-size = Vector2(1, 1)
 
 [sub_resource type="MultiMesh" id="MM_1"]
 transform_format = 1
 use_colors = true
 mesh = SubResource("Quad_1")
 
-[node name="Battle3D" type="Node3D"]
+[node name="Battle3D" type="Node3D" unique_id=110018950]
 script = ExtResource("1_b3d")
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1115844514]
 environment = SubResource("Env_1")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=473769695]
 transform = Transform3D(0.8253, -0.4625, 0.3238, 0, 0.5735, 0.8192, -0.5646, -0.6761, 0.4734, 0, 60, 0)
 light_energy = 1.1
 shadow_enabled = true
 
-[node name="Terrain" type="MeshInstance3D" parent="."]
-mesh = ExtResource("7_terr_mesh")
+[node name="Terrain" type="MeshInstance3D" parent="." unique_id=95343611]
 material_override = ExtResource("3_terr")
+mesh = ExtResource("7_terr_mesh")
 
-[node name="Water" type="MeshInstance3D" parent="."]
+[node name="Water" type="MeshInstance3D" parent="." unique_id=1270718132]
 material_override = ExtResource("4_water")
 
-[node name="Members" type="MultiMeshInstance3D" parent="."]
+[node name="Members" type="MultiMeshInstance3D" parent="." unique_id=1357484264]
 material_override = ExtResource("5_mem")
 multimesh = SubResource("MM_1")
 
-[node name="CameraRig" type="Node3D" parent="."]
+[node name="CameraRig" type="Node3D" parent="." unique_id=1241858778]
 script = ExtResource("2_rig")
 
-[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+[node name="Camera3D" type="Camera3D" parent="CameraRig" unique_id=537806322]
 transform = Transform3D(1, 0, 0, 0, 0.871, -0.4923, 0, 0.4923, 0.871, 1200, 700, 1950)
 fov = 55.0
 
-[node name="HUD" parent="." instance=ExtResource("6_hud")]
+[node name="EditorOverviewCamera" type="Camera3D" parent="." unique_id=1900000001]
+transform = Transform3D(0.869, 0, -0.497, -0.407, 0.574, -0.712, 0.285, 0.819, 0.498, 1827, 1802, 1895)
+fov = 55.0
+
+[node name="HUD" parent="." unique_id=113679391 instance=ExtResource("6_hud")]

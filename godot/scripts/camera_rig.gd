@@ -28,8 +28,11 @@ var _t_pitch := 0.72
 var _cam: Camera3D
 
 func _ready() -> void:
-	## pose the camera from the rig state and re-fit on window resizes
+	## pose the camera from the rig state and re-fit on window resizes; the
+	## rig claims the view at runtime only — in the editor the scene camera
+	## stays a poseable node and the EditorOverviewCamera is the framing aid
 	_cam = $Camera3D
+	_cam.current = true
 	get_viewport().size_changed.connect(fit_field)
 	fit_field()
 

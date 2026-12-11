@@ -26,6 +26,11 @@ const TILE_COLORS := {
 }
 const ARMY_COLORS := [Color(0.886, 0.231, 0.231), Color(0.302, 0.471, 0.910)]
 const BRIGHT_MIN := 0.42
+## the checker's zoom bands — 05_render.js: CELL_TILES [2, 4, 8] tiles per
+## checker cell at the CONFIG ppu thresholds (mirrored presentation constants)
+const LOD_INDIVIDUAL := 1.0
+const LOD_COHORT := 0.42
+const CELL_TILES := [2.0, 4.0, 8.0]
 const COURSES := [
 	"GAP-WIDE", "GAP-NARROW", "BOULDERS", "CHANNEL", "OPEN-RANKS",
 	"OVERTAKE", "FRIEND-LINE", "CONVOY", "CROSS",
@@ -55,6 +60,7 @@ func _ready() -> void:
 	_build_water()
 	_setup_members()
 	_wire_hud()
+	_update_checker()
 
 func _process(delta: float) -> void:
 	## fixed-timestep stepping at the chosen speed — the sim never sees a
@@ -68,7 +74,22 @@ func _process(delta: float) -> void:
 		witnessed = true
 		print("HASH ", sim.position_hash())
 	_update_members()
+	_update_checker()
 	_update_readout()
+
+## the checker cell follows the camera zoom (05_render.js): pixels-per-world-
+## unit from the viewport height and the rig's distance picks the LOD band
+func _update_checker() -> void:
+	var cam: Camera3D = $CameraRig/Camera3D
+	var vp_h := float(get_viewport().get_visible_rect().size.y)
+	var ppu := vp_h / (2.0 * maxf($CameraRig.dist, 1.0) * tan(deg_to_rad(cam.fov) * 0.5))
+	var band := 2
+	if ppu >= LOD_INDIVIDUAL:
+		band = 0
+	elif ppu >= LOD_COHORT:
+		band = 1
+	var mat: ShaderMaterial = terrain.material_override
+	mat.set_shader_parameter("cell", TILE_PX * CELL_TILES[band])
 
 ## 04_world.js fieldAt — bilinear height at a sim point, diagonal (00-11)
 func _height_at(x: float, y: float) -> float:
