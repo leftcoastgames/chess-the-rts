@@ -41,15 +41,20 @@
    binding, ordered backlog for movement-design changes; items land only in
    their owning plan, under D14's deliberate-divergence rules.
 
-## 3. Comment standards
+## 3. Comment standards (enforced by tools/projectmap.mjs in check.sh)
 
 - **Rust:** every module opens with a 3-line `//!` block (produces / consumes);
-  every `pub fn` gets a one-line `///` doc; in-function comments only for
-  non-obvious blocks ≥ 4 lines.
+  every `pub fn` / `pub struct` / `pub enum` gets a one-line `///` directly
+  above it (attribute lines may sit between); inline `//` comments one line
+  max.  License/attribution blocks are exempt.
 - **GDScript (the CD50 law):** every comment starts with `##`; each file opens
   with exactly 3 `##` lines (name / what it produces / what it consumes); each
-  function gets exactly one `##` line describing its job.
+  function gets exactly one `##` line above it describing its job; `#`
+  comments one line max.
 - File names snake_case everywhere; Rust struct names PascalCase.
+- **docs/PROJECT_MAP.md is generated** by the linter — every public item's
+  purpose and `file:line`, the agentic quick reference.  Never hand-edit;
+  `node tools/projectmap.mjs` regenerates.
 
 ## 4. Commit style
 

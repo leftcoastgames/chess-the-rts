@@ -1,7 +1,6 @@
 //! sim-data
 //! The ONE table — every tuning constant, unit stat, terrain rule and scenario
-//! the simulation reads, ported from the JS prototype's 02_data.js.
-//! Consumes: nothing (pure data crate; zero dependencies by boundary law).
+//! the simulation reads, ported from the JS prototype's 02_data.js. Consumes: nothing (pure data crate; zero dependencies by boundary law).
 
 pub mod config;
 pub mod tables;

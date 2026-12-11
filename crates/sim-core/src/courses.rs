@@ -1,10 +1,6 @@
 //! courses.rs
 //! Produces: the course builders — verbatim twins of docs/reference/js-prototype/
-//! 09_courses.js (which hides SCENES in its closure) and tools/proto/run_course.mjs.
-//! Keep all three in lockstep.  The paint ordering is load-bearing for parity:
-//! cohorts are built against the stale pre-paint clearance, exactly like the
-//! prototype (09_courses.js Run: build → paint).
-//! Consumes: battle.rs, terrain.rs, sim-data.
+//! 09_courses.js (which hides SCENES in its closure) and tools/proto/run_course.mjs. Keep all three in lockstep.  The paint ordering is load-bearing for parity: cohorts are built against the stale pre-paint clearance, exactly like the prototype (09_courses.js Run: build → paint). Consumes: battle.rs, terrain.rs, sim-data.
 
 use crate::battle::{Battle, ScenarioSpec};
 use sim_data::config::cfg;
@@ -99,9 +95,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
     let last_row = b.core_mut().field.rows as i64 - 1;
     match id {
         "PARADE" => {
-            // the 02d-tweaks showcase (Rust-only, no JS oracle): a heavy-pawn
-            // cohort parked mid-road and a light-pawn cohort with DF names
-            // marching past it — the card table + sprite cells live show.
+            // the 02d-tweaks showcase (Rust-only, no JS oracle): a heavy-pawn cohort parked mid-road and a light-pawn cohort with DF names marching past it — the card table + sprite cells live show.
             b.core_mut().field.tiles.fill(0);
             let nm_h = crate::names::make_name(&mut b.core_mut().rng);
             let nm_l = crate::names::make_name(&mut b.core_mut().rng);
@@ -189,8 +183,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 let x = 760.0 + rnd() * 1000.0;
                 let y = 240.0 + rnd() * 1120.0;
                 let (dx, dy) = (x - 800.0, y - 800.0);
-                // Math.hypot in the JS — the skip comparison; sqrt is the
-                // same value at these magnitudes (documented parity risk)
+                // Math.hypot in the JS — the skip comparison; sqrt is the same value at these magnitudes (documented parity risk)
                 if (dx * dx + dy * dy).sqrt() < 260.0 {
                     continue;
                 }
@@ -290,9 +283,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             let top = (b.core_mut().field.h - (n_line as f64 * pitch - 48.0)) / 2.0;
             for k in 0..n_line {
                 let y = top + pitch * k as f64 + ((fs - 1) as f64 * spacing) / 2.0;
-                // the JS harness names every cohort "C" + (formations.length + 1)
-                // at muster time (run_course.mjs cohort()) — never a hardcoded
-                // name.  (Found at FRIEND-LINE L1 tick 1: ours were all "C0".)
+                // the JS harness names every cohort "C" + (formations.length + 1) at muster time (run_course.mjs cohort()) — never a hardcoded name.  (Found at FRIEND-LINE L1 tick 1: ours were all "C0".)
                 let name = format!("C{}", b.core().formations.len() + 1);
                 let fi = b.muster_at(0, "pawnL", ns, 1250.0, y, std::f64::consts::PI, name, fs);
                 watches.push(Watch {

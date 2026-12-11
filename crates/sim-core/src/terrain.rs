@@ -1,10 +1,6 @@
 //! terrain.rs
 //! Produces: genTerrain and buildClearance (02_data.js ports, byte-exact) —
-//! the ground the battle stands on.  deployLayout lives in layout.rs.
-//! Consumes: rng.rs, sim-data.
-//! PARITY: buildClearance stores into Float32Arrays — every intermediate is
-//! f64-computed then f32-rounded exactly where the JS typed array stores it.
-//! Index-style loops are the port's own idiom (JS for-loops), hence the allow.
+//! the ground the battle stands on.  deployLayout lives in layout.rs. Consumes: rng.rs, sim-data. PARITY: buildClearance stores into Float32Arrays — every intermediate is f64-computed then f32-rounded exactly where the JS typed array stores it. Index-style loops are the port's own idiom (JS for-loops), hence the allow.
 
 #![allow(clippy::needless_range_loop)]
 
@@ -27,8 +23,7 @@ pub fn gen_terrain(rng: &mut Mulberry32, cols: u32, rows: u32, tile: f64, band: 
         }
         let i = (r as usize) * cols + c as usize;
         let cur = tiles[i];
-        // water wins over everything; rock over woods and hills; woods and
-        // hills only over each other and open ground
+        // water wins over everything; rock over woods and hills; woods and hills only over each other and open ground
         if v == 4 || (cur != 4 && (v == 3 || cur < 3)) {
             tiles[i] = v;
         }
@@ -163,8 +158,7 @@ pub fn build_clearance(
         };
     }
 
-    // 1D squared distance transform with lower-envelope parabolas; d2 is the
-    // reused scratch the JS closure wrote into (values past `n` are ignored)
+    // 1D squared distance transform with lower-envelope parabolas; d2 is the reused scratch the JS closure wrote into (values past `n` are ignored)
     fn dt1d(f: &[f32], n: usize, d2: &mut [f32]) {
         let mut v = vec![0i32; n];
         let mut z = vec![0f32; n + 1];

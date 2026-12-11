@@ -1,7 +1,6 @@
 //! rng.rs
 //! Produces: Mulberry32 — the seeded PRNG, a bit-exact port of the JS
-//! prototype's 01_util.js mulberry32, so prototype seeds behave identically here.
-//! Consumes: nothing.
+//! prototype's 01_util.js mulberry32, so prototype seeds behave identically here. Consumes: nothing.
 
 /// mulberry32 — seeded PRNG, deterministic battles (01_util.js port).
 pub struct Mulberry32 {
@@ -9,6 +8,7 @@ pub struct Mulberry32 {
 }
 
 impl Mulberry32 {
+    /// A fresh Mulberry32 stream at the seed (the bit-exact JS port).
     pub fn new(seed: u32) -> Self {
         Self { s: seed }
     }

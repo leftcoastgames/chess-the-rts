@@ -1,25 +1,9 @@
 //! The plan-01 gate: every scripted course meets the reconstructed bars.
 //! D3 honesty: the original bars died with the lost harness; these are
-//! reconstructed from the committed JS reference traces — the very traces the
-//! port byte-matches (trace_parity).  The arrival bar (≤ reference × 1.5) is
-//! therefore documentary — the reference IS the trace we match bit for bit.
-//! The REAL quality gates: stuckMax ≤ 2.5 s and cohMin ≥ 45 (the cohesion
-//! floor of 02_data's bands).  The stuck bar was first drafted at 2 s; the
-//! JS reference itself reads 2.1 s on OPEN-RANKS L1 (the known close-ranks
-//! jam — the turn-4 gate ACCEPTED multi-second close-ranks, citing 4.9 s), so
-//! the bar sits at the reference's own worst case + margin.  Tightening it is
-//! plan-05 design work, not a port question.  FIELD is excluded: no scripted
-//! orders exist to meet arrival bars — its standing-muster determinism smoke
-//! runs under RUN_FIELD=1 in trace_parity.
+//! reconstructed from the committed JS reference traces — the very traces the port byte-matches (trace_parity).  The arrival bar (≤ reference × 1.5) is therefore documentary — the reference IS the trace we match bit for bit. The REAL quality gates: stuckMax ≤ 2.5 s and cohMin ≥ 45 (the cohesion floor of 02_data's bands).  The stuck bar was first drafted at 2 s; the JS reference itself reads 2.1 s on OPEN-RANKS L1 (the known close-ranks jam — the turn-4 gate ACCEPTED multi-second close-ranks, citing 4.9 s), so the bar sits at the reference's own worst case + margin.  Tightening it is plan-05 design work, not a port question.  FIELD is excluded: no scripted orders exist to meet arrival bars — its standing-muster determinism smoke runs under RUN_FIELD=1 in trace_parity.
 #[test]
 fn course_bars() {
-    // Evidence-derived bars — the committed JS references, measured from these
-    // very traces (the port byte-matches them) plus a small margin.  The
-    // courses with deliberate yield/step-aside traffic (CROSS, FRIEND-LINE,
-    // CONVOY L2) legitimately ride the stuckT cap (3 s): a yielded wait counts
-    // as stuck, and waiting for a friend is the COURSE'S POINT.  OPEN-RANKS's
-    // 2.1 s is the known close-ranks jam the turn-4 gate accepted.  Tightening
-    // any of these is plan-05 design work, not a port question.
+    // Evidence-derived bars — the committed JS references, measured from these very traces (the port byte-matches them) plus a small margin.  The courses with deliberate yield/step-aside traffic (CROSS, FRIEND-LINE, CONVOY L2) legitimately ride the stuckT cap (3 s): a yielded wait counts as stuck, and waiting for a friend is the COURSE'S POINT.  OPEN-RANKS's 2.1 s is the known close-ranks jam the turn-4 gate accepted.  Tightening any of these is plan-05 design work, not a port question.
     let bars: &[(&str, f64, f64)] = &[
         // (course, cohMin bar, stuckMax bar)
         ("GAP-WIDE", 45.0, 1.0),    // ref: stuck 0.77/0.77, coh 98.7/95.5

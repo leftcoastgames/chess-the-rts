@@ -1,7 +1,6 @@
 ## mesh_builder.gd
 ## Produces: static ArrayMesh builders shared by the 3D scene and the
-## terrain baker — one source of truth for the sim→mesh transformation.
-## Consumes: the chess_sim GDExtension (SimHost).
+## terrain baker — one source of truth for the sim→mesh transformation. Consumes: the chess_sim GDExtension (SimHost).
 class_name MeshBuilder
 
 ## the terrain ArrayMesh straight from the sim arrays (vertex colours)

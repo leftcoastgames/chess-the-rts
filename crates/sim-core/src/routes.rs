@@ -1,12 +1,6 @@
 //! routes.rs
 //! Produces: the route search a block's order is planned with — planRoute's
-//! work budget, the straight-line cost, friend fees, and the plan weigher —
-//! 03b_battle.js ports, line for line.  The astar + string-pull half of
-//! _planRoute lands with plan 01d (on the gate courses the straight line is
-//! walkable, so astar is unreachable — it panics if that ever changes).
-//! Consumes: battle.rs, field.rs, sim-data.
-//! PARITY: `fc` is a Float32Array in the JS — f32 storage mirrored; the work
-//! counters (`_work`, `_planWork`) are observable state and compared.
+//! work budget, the straight-line cost, friend fees, and the plan weigher — 03b_battle.js ports, line for line.  The astar + string-pull half of _planRoute lands with plan 01d (on the gate courses the straight line is walkable, so astar is unreachable — it panics if that ever changes). Consumes: battle.rs, field.rs, sim-data. PARITY: `fc` is a Float32Array in the JS — f32 storage mirrored; the work counters (`_work`, `_planWork`) are observable state and compared.
 
 use crate::battle::{Battle, CoreState, MoraleState, form};
 use crate::v8_trig;
@@ -85,6 +79,7 @@ pub fn line_cost(
 /// 03b_battle.js friendFees — soft fees for the tiles where `mover` would
 /// overlap the friendly blocks it could mean going through or round.
 /// Returns None when there are no friends (the JS null).
+/// The per-friend movement fees around the route target (03b friendFees).
 pub fn friend_fees(
     core: &mut CoreState,
     world: &mut World,
@@ -143,16 +138,13 @@ pub fn friend_fees(
                 g.dest.is_none() && g.attack_target.is_none(),
             )
         };
-        // a friend this mover is meaningfully faster than will open ranks (the
-        // traffic pass guarantees it) — it is not in the way
+        // a friend this mover is meaningfully faster than will open ranks (the traffic pass guarantees it) — it is not in the way
         if mover_speed >= o_speed * press {
             continue;
         }
-        // nor a stander with no order in hand, where its ranks have ground to
-        // part into for a lane along the mover's line of approach
+        // nor a stander with no order in hand, where its ranks have ground to part into for a lane along the mover's line of approach
         if no_order && crate::math::v8_hypot(o_avx, o_avy) < 5.0 {
-            // a stander with ground to part into a lane along the mover's line
-            // of approach: not in the way (the traffic pass guarantees the part)
+            // a stander with ground to part into a lane along the mover's line of approach: not in the way (the traffic pass guarantees the part)
             let th = v8_trig::atan2(o_ay - mv_ay, o_ax - mv_ax);
             if Battle::lane_room(core, world, o, th, mover_bound + cfg::LANE_MARGIN, 0.0).is_some()
             {
@@ -248,8 +240,7 @@ impl Battle {
         };
         let hw = (f_files - 1) as f64 * f_spacing / 2.0 + r;
         let want = hw + cfg::ROOM_MARGIN;
-        // deep blocks have slack: their ranks flow around a bump that a thin
-        // line must round
+        // deep blocks have slack: their ranks flow around a bump that a thin line must round
         let k_eff = cfg::TIGHT_COST * (5.0 / f_ranks as f64).clamp(0.3, 1.0);
         // any friend within reach of the line from here to the goal
         let mut friends = Vec::new();
@@ -298,9 +289,7 @@ impl Battle {
         }
         // the search, then the string-pull smoothing
         let Some(cells) = Battle::astar(core, world, ax, ay, gx, gy, want, k_eff, fc_ref) else {
-            // no way for the block: a lone man can still walk it, and then the
-            // straight line is fine; otherwise the goal point alone is the route,
-            // priced above any real detour so the caller prefers what it had
+            // no way for the block: a lone man can still walk it, and then the straight line is fine; otherwise the goal point alone is the route, priced above any real detour so the caller prefers what it had
             if crate::movement::line_walkable(&core.field, ax, ay, gx, gy, 0.0) {
                 return PlanOutcome::Straight;
             }
@@ -337,9 +326,7 @@ impl Battle {
             let fee = tile_fee(core, world, b, want, k_eff, fc_ref);
             cost[k] = cost[k - 1] + step * ts * fee;
         }
-        // string-pull: jump to the farthest point a straight line reaches for no
-        // more than the tile route it replaces costs (the farthest point is found
-        // by halving: the test is not quite monotone, but near enough)
+        // string-pull: jump to the farthest point a straight line reaches for no more than the tile route it replaces costs (the farthest point is found by halving: the test is not quite monotone, but near enough)
         let mut out: Vec<(f64, f64)> = Vec::new();
         let mut fx = ax;
         let mut fy = ay;

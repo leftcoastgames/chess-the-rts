@@ -1,7 +1,6 @@
 //! replay_parity.rs — the plan-01b gate: load a mid-march state captured from
 //! the live JS engine (`tests/reference/replay/*.json`, via run_course.mjs
-//! --replay), run exactly one `update(1/30)` in the Rust port, and match the
-//! JS's next-tick state **byte for byte** (f64 bits) on every field.
+//! --replay), run exactly one `update(1/30)` in the Rust port, and match the JS's next-tick state **byte for byte** (f64 bits) on every field.
 
 use sim_core::battle::{Battle, CoreState, Formation, Member, MoraleState, ScenarioSpec, Slot};
 
@@ -12,27 +11,19 @@ const FIXTURES: &[(&str, usize, u64)] = &[
     ("GAP-WIDE", 2, 30),
     ("GAP-WIDE", 2, 150),
     ("GAP-WIDE", 2, 400),
-    // plan 01d: K0 = the fresh-order plan (planRoute -> astar -> string-pull
-    // runs inside the replay tick); K100 = a review tick (tick % 45 == 11);
-    // K300/K500 = pursue + march with a route in hand
+    // plan 01d: K0 = the fresh-order plan (planRoute -> astar -> string-pull runs inside the replay tick); K100 = a review tick (tick % 45 == 11); K300/K500 = pursue + march with a route in hand
     ("BOULDERS", 1, 0),
     ("BOULDERS", 1, 100),
     ("BOULDERS", 1, 300),
     ("BOULDERS", 1, 500),
-    // unpinned in plan 01e: the v8_trig port removed the glibc-vs-V8 1-ulp
-    // atan2 divergences these tick-1 states used to hit (member vy, m19/m29)
+    // unpinned in plan 01e: the v8_trig port removed the glibc-vs-V8 1-ulp atan2 divergences these tick-1 states used to hit (member vy, m19/m29)
     ("BOULDERS", 2, 0),
     ("BOULDERS", 2, 100),
     ("CHANNEL", 1, 0),
     ("CHANNEL", 2, 0),
-    // 01e: the trace gate diverged at tick 470 — this boundary fixture (the
-    // harness records passage_boundary=true for it) proves everything BUT the
-    // passage is byte-exact at the divergence state
+    // 01e: the trace gate diverged at tick 470 — this boundary fixture (the harness records passage_boundary=true for it) proves everything BUT the passage is byte-exact at the divergence state
     ("BOULDERS", 2, 469),
-    // 01f boundary set — the folds, the glides, and the mid-column marches,
-    // captured with updatePassage LIVE on both sides (the K469 after-state
-    // includes the tick-470 fold itself: column, _files_auto, the Jonker-
-    // Volgenant deal, the glide setup, and the glided computeSlots)
+    // 01f boundary set — the folds, the glides, and the mid-column marches, captured with updatePassage LIVE on both sides (the K469 after-state includes the tick-470 fold itself: column, _files_auto, the Jonker- Volgenant deal, the glide setup, and the glided computeSlots)
     ("BOULDERS", 2, 470),
     ("BOULDERS", 2, 480),
     ("BOULDERS", 2, 550),
@@ -45,15 +36,11 @@ const FIXTURES: &[(&str, usize, u64)] = &[
     ("GAP-WIDE", 2, 700),
     ("BOULDERS", 1, 551),
     ("BOULDERS", 1, 600),
-    // 01g debug: the OPEN-RANKS L1 trace diverged at tick 104 — the K104
-    // replay names the first differing field
+    // 01g debug: the OPEN-RANKS L1 trace diverged at tick 104 — the K104 replay names the first differing field
     ("OPEN-RANKS", 1, 104),
-    // 01g finish: the h2 net pinned GAP-WIDE's first full-state divergence at
-    // the arrival tick (1471) — positions still match; this replay names the
-    // state field
+    // 01g finish: the h2 net pinned GAP-WIDE's first full-state divergence at the arrival tick (1471) — positions still match; this replay names the state field
     ("GAP-WIDE", 1, 1470),
-    // the OPEN-RANKS divergence tick itself: h2 proved the after-103 states
-    // identical, so this fixture tests the 104th tick from a matching input
+    // the OPEN-RANKS divergence tick itself: h2 proved the after-103 states identical, so this fixture tests the 104th tick from a matching input
     ("OPEN-RANKS", 1, 103),
     // the h2 net pinned OVERTAKE L1's first full-state divergence at tick 1012
     ("OVERTAKE", 1, 1011),
@@ -267,9 +254,7 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
         // no leader: JS Infinity (JSON null) — restored faithfully
         f._lead_gap = fj["_lead_gap"].as_f64().unwrap_or(f64::INFINITY);
         f._lead_v = fj["_lead_v"].as_f64().unwrap_or(0.0);
-        // JS object references restored as indices; the goal-wait point is
-        // behavioral state (it gates the probe cadence and the hold) and must
-        // survive the load exactly as the JS had it
+        // JS object references restored as indices; the goal-wait point is behavioral state (it gates the probe cadence and the hold) and must survive the load exactly as the JS had it
         f._leader = fj["_leader"].as_str().and_then(name_fi);
         f._holdback = fj["_holdback"]
             .as_array()
@@ -331,8 +316,7 @@ fn load_state(b: &mut Battle, st: &serde_json::Value, course: &str, level: u64) 
         core.formations.push(fe);
     }
 
-    // the courses' field state (fill(0) + painted wall) differs from
-    // Battle::new's generated terrain — restore it from the static oracle
+    // the courses' field state (fill(0) + painted wall) differs from Battle::new's generated terrain — restore it from the static oracle
     let static_path = format!(
         "{}/tests/reference/static/{course}-L{level}.json",
         env!("CARGO_MANIFEST_DIR")

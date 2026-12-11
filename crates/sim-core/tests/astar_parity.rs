@@ -1,11 +1,6 @@
 //! astar_parity.rs — plan-01d's search-isolation gate.
 //! Every astar call the live JS engine made during full BOULDERS/CHANNEL runs
-//! (tests/reference/astar/, via run_course.mjs --astar-dump) is replayed
-//! against the same static field: identical inputs must produce an identical
-//! tile path (cells) — the Float32Array arithmetic, the generation counters
-//! and the hand-rolled heap's sift order must all be bit-faithful.  astar is
-//! a pure function of the field and its arguments, so no battle state is
-//! needed: build_course supplies tiles/clearance/border directly.
+//! (tests/reference/astar/, via run_course.mjs --astar-dump) is replayed against the same static field: identical inputs must produce an identical tile path (cells) — the Float32Array arithmetic, the generation counters and the hand-rolled heap's sift order must all be bit-faithful.  astar is a pure function of the field and its arguments, so no battle state is needed: build_course supplies tiles/clearance/border directly.
 
 use sim_core::battle::{Battle, CoreState};
 use sim_core::courses;

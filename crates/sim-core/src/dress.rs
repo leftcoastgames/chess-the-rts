@@ -1,11 +1,6 @@
 //! dress.rs
 //! Produces: dressNeeded + dressRanks — the post-march rank dressing (03_sim.js
-//! 1397-1531): men a wheel or a squeeze left on the wrong side of comrades in
-//! place cannot push through them (bodies are hard); once the body has stood
-//! still a moment they take the nearest free places, by the chain-and-fill rule.
-//! Consumes: battle.rs, sim-data.
-//! PARITY: Float32Array uOf/vOf mirrored at store; stable sorts match V8;
-//! the after-sum uses v8_hypot (JS Math.hypot).
+//! 1397-1531): men a wheel or a squeeze left on the wrong side of comrades in place cannot push through them (bodies are hard); once the body has stood still a moment they take the nearest free places, by the chain-and-fill rule. Consumes: battle.rs, sim-data. PARITY: Float32Array uOf/vOf mirrored at store; stable sorts match V8; the after-sum uses v8_hypot (JS Math.hypot).
 
 #![allow(clippy::needless_range_loop)]
 #![allow(clippy::collapsible_if)]
@@ -88,8 +83,7 @@ impl Battle {
             u_of[i] = (dx * rx + dy * ry) as f32 as f64;
             v_of[i] = (dx * fx + dy * fy) as f32 as f64;
             let has_place = m.slot >= 0 && (m.slot as usize) < n_s;
-            // JS Math.round (03_sim 1426) — floor(x + 0.5), not Rust's
-            // half-away-from-zero round
+            // JS Math.round (03_sim 1426) — floor(x + 0.5), not Rust's half-away-from-zero round
             let row = ((-v_of[i] / (dep * comp) + (ranks as f64 - 1.0) / 2.0 + 0.5)
                 .floor()
                 .clamp(0.0, ranks as f64 - 1.0)) as usize;
@@ -123,8 +117,7 @@ impl Battle {
                 }
             }
         }
-        // the chain-and-fill: men between a re-seated man and an empty place in
-        // another rank step up into it, one rank each
+        // the chain-and-fill: men between a re-seated man and an empty place in another rank step up into it, one rank each
         let mut holder = vec![-1i32; n_s];
         for i in 0..n {
             if mover[i] == 0 {

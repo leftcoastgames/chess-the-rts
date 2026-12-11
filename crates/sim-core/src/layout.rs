@@ -1,8 +1,6 @@
 //! layout.rs
 //! Produces: deployLayout — where each muster block stands, and how deep the
-//! deployment zone is (03b_battle.js port, byte-exact arithmetic order) — plus
-//! the muster-line types.
-//! Consumes: sim-data (TYPES).
+//! deployment zone is (03b_battle.js port, byte-exact arithmetic order) — plus the muster-line types. Consumes: sim-data (TYPES).
 
 use sim_data::tables;
 
@@ -112,8 +110,7 @@ pub fn deploy_layout(
                 b.y = (h - height) / 2.0 + b.top + b.front / 2.0;
             }
         }
-        // where each rank stands, from the rear one forward: nothing nearer than
-        // MARGIN to the map edge, COL_GAP of open ground between the ranks
+        // where each rank stands, from the rear one forward: nothing nearer than MARGIN to the map edge, COL_GAP of open ground between the ranks
         let n_col = if two_ranks { 2usize } else { 1usize };
         let mut line = vec![0.0f64; n_col];
         for c in (0..n_col).rev() {

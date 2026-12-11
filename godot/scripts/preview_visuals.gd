@@ -1,10 +1,6 @@
 ## preview_visuals.gd
 ## Produces: the move-preview overlay (02d-tweaks-3) — for every ordered
-## cohort, its route polyline, the lattice pips at the destination and the
-## curved facing arrowhead; while Space is held, the selected cohorts'
-## route-honest HYPOTHETICAL preview to the mouse point at half opacity.
-## Consumes: battle_3d.gd (the g handle: sim, _height_at), palette.gd,
-## input_controller.gd (space_held / preview_point / selected).
+## cohort, its route polyline, the lattice pips at the destination and the curved facing arrowhead; while Space is held, the selected cohorts' route-honest HYPOTHETICAL preview to the mouse point at half opacity. Consumes: battle_3d.gd (the g handle: sim, _height_at), palette.gd, input_controller.gd (space_held / preview_point / selected).
 extends MeshInstance3D
 
 const ARROW_W := 2.5
@@ -15,9 +11,11 @@ const LINE_H := 1.2
 
 @onready var g: Node = get_parent()
 
+## Creates the ImmediateMesh the overlay draws into.
 func _ready() -> void:
 	mesh = ImmediateMesh.new()
 
+## Rebuilds the overlay: order routes, pips, arrowheads; the Space hypothetical at half opacity.
 func _process(_delta: float) -> void:
 	var input: Node = g.input
 	var mm: ImmediateMesh = mesh
@@ -96,6 +94,7 @@ func _draw_pips(sim: SimHost, fi: int, d: Vector2, arr_facing: float, col: Color
 		var p := d + off
 		_pip(mm, Vector3(p.x, _hy(p.x, p.y) + 4.0, p.y), col)
 
+## Ground height at a sim point plus the hover offset.
 func _hy(x: float, y: float) -> float:
 	return g._height_at(x, y) + 6.0
 

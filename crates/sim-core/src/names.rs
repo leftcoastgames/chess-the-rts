@@ -1,9 +1,6 @@
 //! names.rs
 //! Produces: the Dwarf-Flavored formation names — the verbatim 01_util.js
-//! makeName port (ADJ/NOUN/OF tables + the three shape picks, drawn in the
-//! JS's exact order), deterministic from the battle's seeded rng.
-//! Consumes: rng.rs (Mulberry32).  Oracle: tests/reference/names.json
-//! (JS-generated vectors, the 01a pattern).
+//! makeName port (ADJ/NOUN/OF tables + the three shape picks, drawn in the JS's exact order), deterministic from the battle's seeded rng. Consumes: rng.rs (Mulberry32).  Oracle: tests/reference/names.json (JS-generated vectors, the 01a pattern).
 
 use crate::rng::Mulberry32;
 
