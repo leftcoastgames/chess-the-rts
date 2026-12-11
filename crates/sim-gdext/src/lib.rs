@@ -749,6 +749,62 @@ impl SimHost {
         }
     }
 
+    /// The 02e-tweaks placement preview (pure): where would a shape of `n`
+    /// men at rank `spacing` stand if placed at (x, y, facing) `files` wide —
+    /// the fit slide included, every slot laid out.  Returns
+    /// `{dest, slots, half_depth, files}`, or an empty Dictionary when the
+    /// shape cannot be placed.
+    #[func]
+    pub fn preview_place(
+        &self,
+        n: i32,
+        spacing: f32,
+        x: f64,
+        y: f64,
+        facing: f64,
+        files: i32,
+    ) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        if let Some(b) = self.battle.as_ref()
+            && n > 0
+            && files > 0
+            && let Some(pv) = Battle::preview_place_shape(
+                b.core(),
+                n as usize,
+                spacing as f64,
+                x,
+                y,
+                facing,
+                files as u32,
+            )
+        {
+            out.set("dest", Vector2::new(pv.dest.0 as f32, pv.dest.1 as f32));
+            let mut slots = PackedVector2Array::new();
+            for (sx, sy) in &pv.slots {
+                slots.push(Vector2::new(*sx as f32, *sy as f32));
+            }
+            let slots_variant = slots.to_variant();
+            out.set("slots", &slots_variant);
+            out.set("half_depth", pv.half_depth as f32);
+            out.set("files", pv.files as i32);
+        }
+        out
+    }
+
+    /// The formation's half depth in px (ranks × depth / 2) — the movement
+    /// preview's arrowhead stands this far in front of the final spot.
+    #[func]
+    pub fn formation_half_depth(&self, formation: i32) -> f32 {
+        self.battle.as_ref().map_or(0.0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi).half_depth as f32
+            } else {
+                0.0
+            }
+        })
+    }
+
     /// The 02e drag-placement order (03_sim orderPlace): walk to (x, y), then
     /// dress `files` ranks on the drawn front and wheel onto `facing`; the
     /// ground check slides the dest to where the whole lattice fits.

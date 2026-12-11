@@ -482,10 +482,62 @@ impl Battle {
             let f = form(core, world, fi);
             (f.files, f.lattice_ranks, f.spacing, f.depth, f.slot_count)
         };
+        let shape = LatticeShape {
+            files,
+            ranks,
+            spacing: sp,
+            depth: dep,
+            n: slot_count,
+        };
+        Self::lattice_shape_fits(core, &shape, x, y, facing)
+    }
+
+    /// 03_sim.js fitLattice — nearest spot (16 px steps, up to 256 px away)
+    /// where the whole lattice fits.
+    pub fn fit_lattice(
+        core: &CoreState,
+        world: &World,
+        fi: usize,
+        x: f64,
+        y: f64,
+        facing: f64,
+    ) -> Option<(f64, f64)> {
+        let (files, ranks, sp, dep, slot_count) = {
+            let f = form(core, world, fi);
+            (f.files, f.lattice_ranks, f.spacing, f.depth, f.slot_count)
+        };
+        let shape = LatticeShape {
+            files,
+            ranks,
+            spacing: sp,
+            depth: dep,
+            n: slot_count,
+        };
+        Self::lattice_shape_fit(core, &shape, x, y, facing)
+    }
+
+    /// latticeFitsAt's test against an EXPLICIT shape (02e-tweaks): every slot
+    /// of a files × ranks lattice of n places (spacing sp) needs free ground
+    /// and border room.  `lattice_fits_at` delegates with its own formation's
+    /// numbers — the arithmetic is this function's, unchanged.
+    pub fn lattice_shape_fits(
+        core: &CoreState,
+        shape: &LatticeShape,
+        x: f64,
+        y: f64,
+        facing: f64,
+    ) -> bool {
         let (fx, fy) = (v8_trig::cos(facing), v8_trig::sin(facing));
         let (rx, ry) = (-fy, fx);
         let (w, h, margin) = (core.field.w, core.field.h, cfg::MEMBER_R);
-        for i in 0..slot_count {
+        let (files, ranks, sp, dep, n) = (
+            shape.files,
+            shape.ranks,
+            shape.spacing,
+            shape.depth,
+            shape.n,
+        );
+        for i in 0..n {
             let along = ((i % files as usize) as f64 - (files as f64 - 1.0) / 2.0) * sp;
             let back = ((i / files as usize) as f64 - (ranks as f64 - 1.0) / 2.0) * dep;
             let sx = x + rx * along - fx * back;
@@ -500,12 +552,11 @@ impl Battle {
         true
     }
 
-    /// 03_sim.js fitLattice — nearest spot (16 px steps, up to 256 px away)
-    /// where the whole lattice fits.
-    pub fn fit_lattice(
+    /// fitLattice's ring search against an EXPLICIT shape (02e-tweaks): the
+    /// nearest spot (16 px steps, up to 256 px away) where the shape fits.
+    pub fn lattice_shape_fit(
         core: &CoreState,
-        world: &World,
-        fi: usize,
+        shape: &LatticeShape,
         x: f64,
         y: f64,
         facing: f64,
@@ -524,7 +575,7 @@ impl Battle {
                     if px < 8.0 || py < 8.0 || px > w - 8.0 || py > h - 8.0 {
                         continue;
                     }
-                    if Battle::lattice_fits_at(core, world, fi, px, py, facing) {
+                    if Self::lattice_shape_fits(core, shape, px, py, facing) {
                         return Some((px, py));
                     }
                 }
@@ -533,6 +584,123 @@ impl Battle {
         None
     }
 
+    /// A hypothetical placement's ground truth (02e-tweaks drag preview): a
+    /// shape of `n` men at rank spacing `sp`, laid out `files` wide at
+    /// (x, y, facing) — `files` clamped, the fit slide applied (orderPlace's
+    /// ground check), the slots laid out by computeSlots' static path with the
+    /// clearance slide.  Pure — reads the field, writes nothing; the drag
+    /// preview draws exactly this.
+    pub fn preview_place_shape(
+        core: &CoreState,
+        n: usize,
+        sp: f64,
+        x: f64,
+        y: f64,
+        facing: f64,
+        files: u32,
+    ) -> Option<PlacePreview> {
+        if n == 0 {
+            return None;
+        }
+        let files = files.clamp(1, n as u32);
+        let ranks = (((n as f64) / files as f64).ceil() as u32).max(1);
+        let dep = sp * 1.5;
+        let shape = LatticeShape {
+            files,
+            ranks,
+            spacing: sp,
+            depth: dep,
+            n,
+        };
+        let dest = if Self::lattice_shape_fits(core, &shape, x, y, facing) {
+            (x, y)
+        } else {
+            Self::lattice_shape_fit(core, &shape, x, y, facing)?
+        };
+        // the slots: computeSlots' static path (no lane, no glide, latShift 0) with the clearance slide
+        let (fx, fy) = (v8_trig::cos(facing), v8_trig::sin(facing));
+        let (rx, ry) = (-fy, fx);
+        let mr = cfg::MEMBER_R;
+        let mut slots = Vec::with_capacity(n);
+        for i in 0..n {
+            let col = (i % files as usize) as f64;
+            let row = (i / files as usize) as f64;
+            let along = (col - (files as f64 - 1.0) / 2.0) * sp;
+            let back = (row - (ranks as f64 - 1.0) / 2.0) * dep;
+            let mut sx = dest.0 + rx * along - fx * back;
+            let mut sy = dest.1 + ry * along - fy * back;
+            if core.field.clearance_at(sx, sy) < mr {
+                if core.field.clearance_at(dest.0, dest.1) < mr {
+                    // the anchor itself is wedged in: fall back to nearest clear ground
+                    let p = core.field.nearest_clear_point(sx, sy, mr);
+                    sx = p.0;
+                    sy = p.1;
+                } else {
+                    // slide the slot back along its ray from the anchor until the ground has room — continuous, so slots glide along a wall
+                    let l_raw =
+                        ((sx - dest.0) * (sx - dest.0) + (sy - dest.1) * (sy - dest.1)).sqrt();
+                    let l = if l_raw == 0.0 { 1.0 } else { l_raw };
+                    let steps = ((l / 4.0).ceil() as usize).clamp(4, 64);
+                    let mut gx = dest.0;
+                    let mut gy = dest.1;
+                    for s in 1..=steps {
+                        let t = s as f64 / steps as f64;
+                        let px = dest.0 + (sx - dest.0) * t;
+                        let py = dest.1 + (sy - dest.1) * t;
+                        if core.field.clearance_at(px, py) < mr {
+                            break;
+                        }
+                        gx = px;
+                        gy = py;
+                    }
+                    sx = gx;
+                    sy = gy;
+                }
+            }
+            slots.push((sx, sy));
+        }
+        Some(PlacePreview {
+            dest,
+            files,
+            ranks,
+            half_depth: ranks as f64 * dep / 2.0,
+            slots,
+        })
+    }
+}
+
+/// What `preview_place_shape` returns — where the shape stands and every
+/// slot's place (02e-tweaks).
+pub struct PlacePreview {
+    /// the placement's destination (after the fit slide)
+    pub dest: (f64, f64),
+    /// the clamped frontage
+    pub files: u32,
+    /// the ranks the shape stands in
+    pub ranks: u32,
+    /// ranks × depth / 2 — the front arrow's offset
+    pub half_depth: f64,
+    /// every slot's (x, y), in lattice order
+    pub slots: Vec<(f64, f64)>,
+}
+
+/// A lattice shape (02e-tweaks): the frontage/rank/spacing numbers the ground
+/// checks and the placement preview test against — a cohort's lattice numbers
+/// without needing a live cohort.
+pub struct LatticeShape {
+    /// the frontage in files
+    pub files: u32,
+    /// the ranks in the lattice
+    pub ranks: u32,
+    /// the rank spacing in px
+    pub spacing: f64,
+    /// the rank depth in px (spacing × 1.5)
+    pub depth: f64,
+    /// the place count
+    pub n: usize,
+}
+
+impl Battle {
     /// 03_sim.js orderMove — the only way input steers a block.  The whole
     /// block stays on the field; ground for the ranks is taken at the nearest
     /// spot where the block can stand as it will face on arrival.

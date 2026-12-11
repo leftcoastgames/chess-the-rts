@@ -23,7 +23,7 @@ and goal-wait politics, route planning and pursuit, the body vote, the march wit
 - `fn pursue` — returns the distance still to travel along the route. — crates/sim-core/src/anchor.rs:232
 - `fn route_point` — (clamped), with the zero-segment fallback. — crates/sim-core/src/anchor.rs:293
 - `fn update_anchor` — attack_target is None on every course. — crates/sim-core/src/anchor.rs:329
-- `fn update_passage` — attack_target is None on every course, so the look falls to `dest`). — crates/sim-core/src/anchor.rs:1058
+- `fn update_passage` — attack_target is None on every course, so the look falls to `dest`). — crates/sim-core/src/anchor.rs:1057
 
 ## crates/sim-core/src/battle.rs
 
@@ -144,14 +144,19 @@ computeSlots (static path: the lane and glide branches arrive with plans 01e/01f
 - `fn compute_slots` — the stale pre-paint clearance, exactly like the prototype. — crates/sim-core/src/lattice.rs:126
 - `fn assign_slots_nearest` — mirrored here, the rounding matters. — crates/sim-core/src/lattice.rs:375
 - `fn lattice_fits_at` — 03_sim.js latticeFitsAt — every slot needs free ground and border room. — crates/sim-core/src/lattice.rs:473
-- `fn fit_lattice` — where the whole lattice fits. — crates/sim-core/src/lattice.rs:505
-- `fn order_move` — spot where the block can stand as it will face on arrival. — crates/sim-core/src/lattice.rs:539
-- `fn order_stop` — current lattice and facing. — crates/sim-core/src/lattice.rs:552
-- `fn order_place` — anchor's settle-then-wheel path exercises it on arrival). — crates/sim-core/src/lattice.rs:588
-- `fn glide_weight` — against one across (527-530).  Pure. — crates/sim-core/src/lattice.rs:705
-- `fn glide_time` — is the block's pace.  Pure.  PARITY: sqrt + clamps only. — crates/sim-core/src/lattice.rs:712
-- `fn assign_slots_least_walking` — cross.  Slots' world positions are Float32Array in the JS. — crates/sim-core/src/lattice.rs:771
-- `fn redeal` — places themselves glide there (each as long as its own walk needed). — crates/sim-core/src/lattice.rs:1027
+- `fn fit_lattice` — where the whole lattice fits. — crates/sim-core/src/lattice.rs:497
+- `fn lattice_shape_fits` — numbers — the arithmetic is this function's, unchanged. — crates/sim-core/src/lattice.rs:523
+- `fn lattice_shape_fit` — nearest spot (16 px steps, up to 256 px away) where the shape fits. — crates/sim-core/src/lattice.rs:557
+- `fn preview_place_shape` — preview draws exactly this. — crates/sim-core/src/lattice.rs:593
+- `struct PlacePreview` — slot's place (02e-tweaks). — crates/sim-core/src/lattice.rs:674
+- `struct LatticeShape` — without needing a live cohort. — crates/sim-core/src/lattice.rs:690
+- `fn order_move` — spot where the block can stand as it will face on arrival. — crates/sim-core/src/lattice.rs:707
+- `fn order_stop` — current lattice and facing. — crates/sim-core/src/lattice.rs:720
+- `fn order_place` — anchor's settle-then-wheel path exercises it on arrival). — crates/sim-core/src/lattice.rs:756
+- `fn glide_weight` — against one across (527-530).  Pure. — crates/sim-core/src/lattice.rs:873
+- `fn glide_time` — is the block's pace.  Pure.  PARITY: sqrt + clamps only. — crates/sim-core/src/lattice.rs:880
+- `fn assign_slots_least_walking` — cross.  Slots' world positions are Float32Array in the JS. — crates/sim-core/src/lattice.rs:939
+- `fn redeal` — places themselves glide there (each as long as its own walk needed). — crates/sim-core/src/lattice.rs:1195
 
 ## crates/sim-core/src/layout.rs
 
@@ -453,17 +458,19 @@ the simulation (reset / step / reads / the order entries: move, halt, the route 
 - `fn formation_color_id` — the larger's id or draw a fresh one). — crates/sim-gdext/src/lib.rs:710
 - `fn member_color_ids` — The per-member cohort colour ids, parallel to member_positions. — crates/sim-gdext/src/lib.rs:723
 - `fn order_stop` — clears the destination/route state; the arrive law does the rest. — crates/sim-gdext/src/lib.rs:743
-- `fn order_place` — ground check slides the dest to where the whole lattice fits. — crates/sim-gdext/src/lib.rs:756
-- `fn merge` — fewer than two sources survive the filter. — crates/sim-gdext/src/lib.rs:769
-- `fn split` — the split is refused (routing parent, everything-or-nothing). — crates/sim-gdext/src/lib.rs:786
-- `fn preview_route` — preview test).  Empty when no route is needed/possible. — crates/sim-gdext/src/lib.rs:808
-- `fn formation_route` — marching straight. — crates/sim-gdext/src/lib.rs:826
-- `fn formation_dest` — no destination. — crates/sim-gdext/src/lib.rs:844
-- `fn formation_has_dest` — Whether the cohort has an ordered destination. — crates/sim-gdext/src/lib.rs:859
-- `fn formation_facing` — The current facing (radians). — crates/sim-gdext/src/lib.rs:867
-- `fn formation_dest_facing` — unordered (the view falls back to the current facing). — crates/sim-gdext/src/lib.rs:881
-- `fn formation_slots` — positions relative to the cohort's current anchor/facing. — crates/sim-gdext/src/lib.rs:895
-- `fn formation_pressure` — mechanic lands there.  Always 0 until then. — crates/sim-gdext/src/lib.rs:912
+- `fn preview_place` — shape cannot be placed. — crates/sim-gdext/src/lib.rs:758
+- `fn formation_half_depth` — preview's arrowhead stands this far in front of the final spot. — crates/sim-gdext/src/lib.rs:797
+- `fn order_place` — ground check slides the dest to where the whole lattice fits. — crates/sim-gdext/src/lib.rs:812
+- `fn merge` — fewer than two sources survive the filter. — crates/sim-gdext/src/lib.rs:825
+- `fn split` — the split is refused (routing parent, everything-or-nothing). — crates/sim-gdext/src/lib.rs:842
+- `fn preview_route` — preview test).  Empty when no route is needed/possible. — crates/sim-gdext/src/lib.rs:864
+- `fn formation_route` — marching straight. — crates/sim-gdext/src/lib.rs:882
+- `fn formation_dest` — no destination. — crates/sim-gdext/src/lib.rs:900
+- `fn formation_has_dest` — Whether the cohort has an ordered destination. — crates/sim-gdext/src/lib.rs:915
+- `fn formation_facing` — The current facing (radians). — crates/sim-gdext/src/lib.rs:923
+- `fn formation_dest_facing` — unordered (the view falls back to the current facing). — crates/sim-gdext/src/lib.rs:937
+- `fn formation_slots` — positions relative to the cohort's current anchor/facing. — crates/sim-gdext/src/lib.rs:951
+- `fn formation_pressure` — mechanic lands there.  Always 0 until then. — crates/sim-gdext/src/lib.rs:968
 
 ## godot/scripts/battle.gd
 

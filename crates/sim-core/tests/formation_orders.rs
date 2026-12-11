@@ -201,6 +201,57 @@ fn a_parked_friend_never_moves_the_target() {
     );
 }
 
+/// The placement preview IS the real placement: the slots preview_place_shape
+/// lays out at the destination are, byte for byte, the slots the cohort
+/// stands in once the placement completes (arrival + the wheel onto the
+/// drawn facing) — the drag preview can promise exactly this.
+#[test]
+fn the_placement_preview_matches_the_real_placement() {
+    let cases = [
+        ("GAP-WIDE", 1500.0, 800.0, -std::f64::consts::FRAC_PI_2, 7), // straight, open ground
+        ("GAP-WIDE", 1200.0, 300.0, 0.0, 8),                          // slides off the wall band
+        ("GAP-WIDE", 1450.0, 950.0, 0.6, 19), // near the gap edge, one file per man
+    ];
+    for (course, x, y, facing, files) in cases {
+        let (mut b, watches) = courses::build_course(course, 1);
+        for wch in &watches {
+            if let Some((ox, oy)) = wch.order {
+                b.order_move(wch.formation, ox, oy);
+            }
+        }
+        for _ in 0..60 {
+            b.update(1.0 / 30.0);
+        }
+        let n = b.form(0).members.len();
+        let sp = b.form(0).spacing;
+        let pv = Battle::preview_place_shape(b.core(), n, sp, x, y, facing, files)
+            .expect("a placement preview");
+        b.order_place(0, x, y, facing, files);
+        for _ in 60..1200 {
+            b.update(1.0 / 30.0);
+        }
+        let f = b.form(0);
+        assert!(f.dest.is_none(), "{course}: the placement completed");
+        assert!(
+            f.dest_facing.is_none(),
+            "{course}: the drawn facing wheeled onto"
+        );
+        assert_eq!(pv.files, f.files, "{course}: the frontage");
+        assert_eq!(pv.ranks, f.lattice_ranks, "{course}: the ranks");
+        let off = ((f.anchor_x - pv.dest.0).powi(2) + (f.anchor_y - pv.dest.1).powi(2)).sqrt();
+        assert!(
+            off <= 4.0,
+            "{course}: the anchor stands on the previewed dest: {} px",
+            off
+        );
+        assert_eq!(pv.slots.len(), f.slots.len(), "{course}: the slot count");
+        for (i, (s, p)) in f.slots.iter().zip(&pv.slots).enumerate() {
+            assert_eq!(s.x, p.0, "{course}: slot {i} x");
+            assert_eq!(s.y, p.1, "{course}: slot {i} y");
+        }
+    }
+}
+
 /// The place order is deterministic, changes the run, and the witness is
 /// pinned (mirrored verbatim by smoke_orders.gd's PLACE leg — its
 /// place_front drag (700,500)->(900,500) lands at this exact order).
