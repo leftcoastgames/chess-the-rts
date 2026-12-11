@@ -1,25 +1,23 @@
 # activeContext.md — the working state
 
-**Session (2026-12-10, 02d-tweaks-3)**: the bake fix (a leftover 128-px atlas
-was blitted with 256-px cells — half sprites; the baker now always creates a
-fresh atlas and guards every cell's alpha bbox), the **global zoom band**
-(all-or-nothing individual/cohort LOD from the camera's ppu, ±0.05
-hysteresis — no more half-and-half screens), the **Backspace halt**
-(`order_stop` — Rust-native, determinism + come-to-rest tests), the
-**route-honest move preview** (Space hold: route polyline + lattice pips +
-the curved facing arrowhead per ordered cohort; the selected cohorts'
-hypothetical at half opacity — `preview_route` runs the REAL planner against
-a snapshot and restores every byte, proven by the preview test in
-order_roundtrip.rs), and the **tick-gated view rebuild** (the per-man pass
-runs on tick/band/hover/selection changes, not per render frame).  The jam
-probe: PARADE's overtake costs 0.02 ms/tick in release — the demo dive was
-the debug .so + the old per-frame rebuild.  **GATE GREEN.**
+**Session (2026-12-11, 02e)**: the remaining formation orders landed —
+`order_place` (03_sim:621), `merge`/`split` (03b:206/229) in sim-core; the
+bridge grew `order_place`/`merge`/`split` plus the reads they need
+(`formation_files/spacing`, `member_indices`, `member_positions_of`); the
+view grew the 06_input flows — R-drag front line (yellow line + per-file
+dots, individual-zoom gated), G merge, Alt+L-drag split-select → an order
+detaches — with dead cohorts leaving cards/symbols/labels.  Gates:
+`tests/formation_orders.rs` (behavioral bars + H_PLACE/H_MERGE/H_SPLIT
+witnesses) mirrored through the scene's controller by smoke_orders.gd's
+MERGE/SPLIT/PLACE legs in check.sh.  The anchor's settle-then-wheel
+destFacing path (dormant since 01c) went live under orderPlace and is
+test-barred.  The trace net stayed green untouched.  **GATE GREEN.**
 
-**Next in the plan (D17, in order)**: **02e — the remaining formation
-orders** (orderPlace/merge/split sim ports + R-drag frontage / G merge /
-Alt-split; merge takes the larger's color_id per D21) — then 02f (the drill
-handbook + URBAN course) and 02g (the batteries), then plan 03.  The 02f
-design pass is open at `docs/design/drill_handbook.md`.
+**Next in the plan (D17, in order)**: **02f — the drill handbook** (the
+playbook + scheduler + training mask + the first drill tranche — the D19
+pins — + the URBAN test course; the design pass is open at
+`docs/design/drill_handbook.md`, awaiting the research agent's play
+catalog) — then 02g (the movement batteries), then plan 03.
 
 ## Where the project is
 Plan 01 (the movement port) is CLOSED: all 18 scripted course-level pairs run

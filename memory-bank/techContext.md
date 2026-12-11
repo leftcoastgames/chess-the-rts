@@ -602,3 +602,38 @@ as long as its neutralizations stay maintainable.
   comments are `//`, not `##`** (the GDScript comment habit is a tokenizer
   error there).  The windowed check pattern: `"$BIN" --path godot
   --quit-after 120` + grep for SHADER ERROR — two commands, no gate change.
+
+### 02e lessons (the formation orders, 2026-12-11)
+
+- **Removal is index-stable**: a merged-away cohort keeps its entity and
+  slot in `core.formations` (the `fi` index space: `m.formation`, `_leader`,
+  `_holdback.for_fi`, the fixtures) and is retired with `removed = true` +
+  an army-roster splice.  The JS `removeFormation` splices its arrays; the
+  Rust must not — every engine reader already checks `removed` first
+  (anchor 24/168, routes 251, traffic 30/54/79/298/351, frame_gate,
+  formation_systems).  `formation_count()` therefore includes dead cohorts;
+  the view gates on `formation_alive`.
+- **Spawning a Formation entity mid-battle is safe under §6.5**: same
+  single-component archetype → `pair_q`/`form2_q` stay valid (the replay
+  loader does the same).  The merge/split witnesses through 240+ ticks
+  prove the schedule, the parallel pass and the fetch states all tolerate
+  the new entity.
+- **adopt_members must re-parent**: the JS `m.f = this` line was missing
+  from the port (the muster compensates by writing `m.formation` before
+  calling it); merge/split go through adopt_members, so the line went in.
+  A no-op for musters — byte-green everywhere.
+- **The dormant destFacing wheel (anchor ~902-923) is now live**: orderPlace
+  is its only caller.  First exercise surfaced no bug — the placed cohort
+  wheels onto the drawn facing inside the test bar (0.02 rad) every run.
+- **gdext 0.5 `PackedArray` has no `.iter()`** — read through
+  `as_slice()` (or `to_vec()`); and `for x in packed` doesn't compile
+  (no IntoIterator on the borrowed form).
+- **Witness pairing discipline**: a smoke leg that computes order arguments
+  in GDScript (place_front's facing/files/anchor math, Vector2 = f32) must
+  be mirrored by the Rust test driving THE RESULTING order arguments
+  (bit-exact for axis-aligned drags through f64) — not the other way
+  round.  H_PLACE pairs `place_front((700,500)→(900,500))` with
+  `order_place(0, 800.0, 490.25, π/2, 15)`.
+- **The alt-selection speaks battle indices, packed arrays speak live
+  order**: `member_indices()` bridges the two; the split takes battle
+  indices (stable), the rings read `member_positions_of(indices)`.

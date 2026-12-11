@@ -222,3 +222,51 @@ and it immediately caught a second bug (shading-language comments are `//`).
 `makeName` deduplicated (names.rs is the single source; battle.rs's copy
 deleted).  The PARADE showcase course became the scene default; PARADE_T30
 pinned; H_ORDER preserved via the explicit GAP-WIDE load in the smoke.
+
+## Addendum 0.11 — 02e, the remaining formation orders (2026-12-11)
+
+The command surface D20 asked for is in: **R-drag sets a front line, G
+merges, Alt+L-drag split-selects and any order detaches.**  The sim ports
+have no JS oracle (the courses never exercise them), so D14's Rust-native
+gates carry the weight: `tests/formation_orders.rs` (7 tests) bars the
+behavior — a placed cohort lands within 4 px of the drawn front and wheels
+onto the drawn facing inside 0.02 rad (the anchor's settle-then-wheel
+destFacing path, ported with 01c and dormant until now — the gate courses
+never issue a destFacing order — went live under it); a wall-top placement
+slides onto ground the whole lattice fits; a merge pools its sources with
+the larger's name unless the join is of similar sizes (≤10%); a split
+keeps the parent lattice with the vacated slots reopening — and pins three
+determinism witnesses that `godot/tests/smoke_orders.gd`'s new
+MERGE/SPLIT/PLACE legs assert through the 3D scene's input controller.
+
+- **orderPlace** (03_sim:621) verbatim: filesOrdered/files/slotCount →
+  recompute + assignSlotsNearest → the latticeFitsAt/fitLattice ground
+  check → destFacing + hold → computeSlots.
+- **merge/split** (03b:206/229) verbatim, with the Rust-native removal
+  ruling: `removed` flags the sources and they are spliced from the army
+  roster only — `core.formations` stays index-stable (§6.6), matching the
+  `.removed` checks the engine already makes everywhere.
+- **adopt_members gained the JS's `m.f = this` line** — missing from the
+  port because the muster compensates by setting `m.formation` first;
+  merge/split re-parent men through adopt_members, so the faithful line
+  went in (a no-op for musters — every fixture stayed byte-green).
+- **D21 colour semantics** as pre-ruled: merge keeps the larger unit's
+  `color_id`, a similar-size join draws a fresh one, splits draw fresh.
+- **The witnesses**: H_PLACE `6647605978d46c3c`, H_MERGE
+  `bba8009f89951dca`, H_SPLIT `ed8859f6310f0624` — PARADE L1, 60 ticks,
+  the order, then 900/300/300 ticks.  The PLACE leg's sequence IS the
+  view's own `place_front` math (drag (700,500)→(900,500): facing
+  atan2(1,−0) = π/2, files = round(200/13) = 15, ranks 2, the front-rank
+  anchor shift leaves the dest at (800, 490.25)) — the Rust test runs that
+  same order, so the view path and the pure path are pinned to each other.
+- **View**: the R-drag line + per-file dots and the alt rings (05_render's
+  drag previews), the DragBox greens for an alt drag, dead cohorts leave
+  the cards/symbols/labels (formations can now die), and the tick-gated
+  view key gained the formation count so a merge repaints even while
+  paused.
+- **gdext lesson**: `PackedArray` (gdext 0.5) has no `.iter()` — read
+  through `as_slice()`.
+- The trace net stayed green untouched (the courses never call the new
+  orders) — 18/18 traces, 27 replays, bars, all fixtures.
+
+GATE GREEN at 2026-12-11.

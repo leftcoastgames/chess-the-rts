@@ -1,5 +1,43 @@
 # Progress
 
+## Working now (02e — the formation orders, 2026-12-11)
+
+- **order_place** (03_sim:621): sets filesOrdered/files/slotCount, recompute
+  + assignSlotsNearest, the latticeFitsAt/fitLattice ground check,
+  destFacing + hold, computeSlots.  The anchor's settle-then-wheel
+  destFacing path (dormant since 01c — the courses never order a facing)
+  went live under it and is test-barred: the placed cohort lands within
+  4 px of the drawn front and wheels onto the drawn facing inside 0.02 rad.
+- **merge/split** (03b:206/229): pool at the men's centroid, the larger's
+  name unless the join is of similar sizes (≤10%), the strength-weighted
+  morale, shock 0.15/0.1, the parent keeps its slot lattice with the
+  vacated slots reopening.  Rust-native removal: `removed` + an army-roster
+  splice; `core.formations` stays index-stable (§6.6).
+- **adopt_members gained the JS's `m.f = this` line** (the muster masked its
+  absence; merge/split need it) — a no-op for musters, all fixtures
+  byte-green.
+- **D21 colour semantics as pre-ruled**: merge keeps the larger's
+  `color_id` (fresh for a similar-size join), split draws a fresh one.
+- **The gates**: `tests/formation_orders.rs` — 7 tests: the drawn front
+  landed + faced, the wall slide, determinism + changed-the-run for each
+  order, the refusals touch nothing.  Witnesses **H_PLACE
+  `6647605978d46c3c`**, **H_MERGE `bba8009f89951dca`**, **H_SPLIT
+  `ed8859f6310f0624`** mirrored by smoke_orders.gd's MERGE/SPLIT/PLACE
+  legs (check.sh greps them).  The PLACE leg's sequence is the view's own
+  `place_front` math — the view path and the pure path pin each other.
+- **The view**: R-drag front line (yellow + per-file dots, 05_render:730),
+  alt rings (05_render:695), the DragBox greens for an alt drag, G merge,
+  Alt+L-drag split-select → detach via move or front line; dead cohorts
+  leave the cards/symbols/labels; the tick-gated view key gained the
+  formation count (a merge repaints even while paused).  The 06_input LOD
+  gates hold: no front lines or cutting in the cohort band.
+- **Bridge**: `order_place`, `merge`, `split` + `formation_files`,
+  `formation_spacing`, `member_indices`, `member_positions_of`;
+  `mean_slot_dev` skips removed cohorts.  gdext lesson: `PackedArray` has
+  no `.iter()` — read through `as_slice()`.
+- The trace net stayed green untouched (the courses never call the new
+  orders): 18/18 traces, 27 replays, bars.  **GATE GREEN.**
+
 ## Working now (02d-tweaks-3 — bake fix, zoom LOD, halt, preview, 2026-12-10)
 
 - **The half-sprite bake bug fixed**: the 256-px re-bake blitted into the
