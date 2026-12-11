@@ -5,5 +5,5 @@
 [resource]
 render_priority = 0
 shader = ExtResource("1_billboard")
-shader_parameter/size_px = 9.0
+shader_parameter/size_world = 18.0
 shader_parameter/bright_min = 0.42

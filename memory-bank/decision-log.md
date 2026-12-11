@@ -180,3 +180,17 @@ Plans execute **in order**.  No cherry-picking slices ahead, no "while we're
 in this file, also…" — jumping around from the plan is how things get missed.
 A slice may be deferred or split, but the next work item is always the next
 item *in the plan*.  The user's words, standing rule as of 2026-12-09.
+
+## D18 — 2026-12-10 — camera handling is fps-independent, exactly
+Camera (and all presentational motion) must handle identically at any
+framerate.  Hold-keys use **rates per second**, and the smoothing chase uses
+the **closed-form ramp solution** for a linearly-moving target:
+`pose += gap·(1−e^(−k·dt)) + v·(dt − (1−e^(−k·dt))/k)` — the exact
+discretization of `x' = k·(target − x)`, which composes identically at 30,
+60, 144, or uncapped fps (verified: the smoke drives the rig at 30 vs 144
+fps over the same 2 s hold and requires the *same* pose).  Two traps,
+recorded because both were hit: (1) the naive per-frame lerp fraction is
+fps-dependent (the classic bug); (2) even the correct formula double-counts
+the ramp if the gap is taken to the *post*-advance target — the gap is to
+the pre-advance target; the ramp term carries the motion.  Sim logic stays
+on the fixed 30 Hz accumulator (never sees frame delta).

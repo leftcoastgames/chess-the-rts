@@ -48,6 +48,19 @@ fi
 if grep -Eiq 'SCRIPT ERROR|GDExtension.*not (found|valid)|Error loading extension|Failed to load' /tmp/cts_smoke.log; then
   echo "smoke run errors:"; grep -Ei 'error|failed' /tmp/cts_smoke.log | head -10; exit 1
 fi
+if grep -Eq '^E [0-9]+:' /tmp/cts_smoke.log; then
+  echo "engine errors in the smoke run:"; grep -E '^E [0-9]+:' /tmp/cts_smoke.log | head -10; exit 1
+fi
+
+# every course × level through the same SimHost path the scene uses, plus
+# the camera-rig fps-independence law (smoke_courses.gd prints SMOKE_COURSES_OK)
+"$GODOT" --headless --path godot --script res://tests/smoke_courses.gd > /tmp/cts_courses.log 2>&1 || true
+if ! grep -q 'SMOKE_COURSES_OK' /tmp/cts_courses.log; then
+  echo "the course-cycle smoke failed; log:"; tail -20 /tmp/cts_courses.log; exit 1
+fi
+if grep -Eq 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_courses.log; then
+  echo "errors in the course-cycle smoke:"; grep -E 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_courses.log | head -10; exit 1
+fi
 
 # the determinism witness through the 3D view path: the 3D scene's tick-30
 # h1 must match the harness fixture exactly (battle_3d.gd prints it)

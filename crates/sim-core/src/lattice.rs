@@ -825,14 +825,32 @@ impl Battle {
                 |list: &[usize], key: &[f64], want: usize, least: usize, most: usize| -> usize {
                     let want = want.clamp(least, most);
                     for dd in 0..list.len() {
-                        let cands: &[usize] = if dd == 0 {
-                            &[want]
+                        // JS scans c = want+dd then want-dd (dd==0 → just want);
+                        // negative want-dd falls out of the c >= least guard —
+                        // so only try the minus candidate when it's in range
+                        if dd == 0 {
+                            if want >= least
+                                && want <= most
+                                && want < list.len()
+                                && key[list[want - 1]] < key[list[want]]
+                            {
+                                return want;
+                            }
                         } else {
-                            &[want + dd, want - dd]
-                        };
-                        for &c in cands {
-                            if c >= least && c <= most && key[list[c - 1]] < key[list[c]] {
-                                return c;
+                            if want + dd >= least
+                                && want + dd <= most
+                                && want + dd < list.len()
+                                && key[list[want + dd - 1]] < key[list[want + dd]]
+                            {
+                                return want + dd;
+                            }
+                            if dd <= want
+                                && want - dd >= least
+                                && want - dd <= most
+                                && want - dd < list.len()
+                                && key[list[want - dd - 1]] < key[list[want - dd]]
+                            {
+                                return want - dd;
                             }
                         }
                     }
