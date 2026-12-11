@@ -552,16 +552,21 @@ Consumes: battle_3d.gd (the g handle: sim, pick_ground, flash, set_paused, _band
 - `_click_select(at: Vector2)` — clears; clicking an enemy formation leaves the selection alone — godot/scripts/input_controller.gd:146
 - `_box_select` — cohort (a release-time pass — never per frame) — godot/scripts/input_controller.gd:159
 - `_right_release(at: Vector2)` — only, like the JS's fine gate), anything else is a move at the release point — godot/scripts/input_controller.gd:181
-- `_right_order(at: Vector2)` — skip removed/routing cohorts, order the rest to the ground point — godot/scripts/input_controller.gd:193
-- `issue_move(wx: float, wy: float)` — An alt-selection detaches first (the JS orderMoveAttack leg order). — godot/scripts/input_controller.gd:201
-- `_detach_and_order(wx: float, wy: float)` — new cohorts — the detachment becomes the selection — godot/scripts/input_controller.gd:219
-- `place_front(g0: Vector2, g1: Vector2)` — sets files.  An alt-selection splits first, like the JS. — godot/scripts/input_controller.gd:244
-- `merge_selected` — JS mergeSelected (G): dissolve every selected player cohort into one — godot/scripts/input_controller.gd:289
-- `_alt_select` — rule), zoom into the individual band first. — godot/scripts/input_controller.gd:306
-- `clear_selection` — JS clearSelection — godot/scripts/input_controller.gd:335
-- `select_only(fi: int)` — the smoke's entry points — the real selection/order path without projection — godot/scripts/input_controller.gd:341
-- `alt_select_members(indices: Array)` — The smoke's split-select entry: battle indices -> the alt-selection set. — godot/scripts/input_controller.gd:345
-- `_update_drag_box` — Sizes and shows/hides the drag rectangle (green for an alt split-drag). — godot/scripts/input_controller.gd:356
+- `_place_line(g0: Vector2, g1: Vector2)` — [g0, g1, facing] normalized. — godot/scripts/input_controller.gd:195
+- `_place_plan(g0: Vector2, g1: Vector2)` — {fi, n, sp, x, y, facing, files} — fi is -1 for a split-selection unit. — godot/scripts/input_controller.gd:218
+- `place_front(g0: Vector2, g1: Vector2)` — line, facing away from the camera.  An alt split-selection detaches first. — godot/scripts/input_controller.gd:270
+- `_split_alt` — (the detachments become the selection).  Returns the new cohort indices. — godot/scripts/input_controller.gd:289
+- `_right_order(at: Vector2)` — skip removed/routing cohorts, order the rest to the ground point — godot/scripts/input_controller.gd:309
+- `issue_move(wx: float, wy: float)` — multi-select move spreads the cohorts around the click (D22). — godot/scripts/input_controller.gd:318
+- `_move_spots(wx: float, wy: float)` — click, perpendicular to the march, ordered left→right on screen. — godot/scripts/input_controller.gd:339
+- `place_plan` — The current drag's placement plan (the overlay's prediction read). — godot/scripts/input_controller.gd:385
+- `_detach_and_order(wx: float, wy: float)` — new cohorts — the detachment becomes the selection — godot/scripts/input_controller.gd:392
+- `merge_selected` — JS mergeSelected (G): dissolve every selected player cohort into one — godot/scripts/input_controller.gd:402
+- `_alt_select` — rule), zoom into the individual band first. — godot/scripts/input_controller.gd:419
+- `clear_selection` — JS clearSelection — godot/scripts/input_controller.gd:448
+- `select_only(fi: int)` — the smoke's entry points — the real selection/order path without projection — godot/scripts/input_controller.gd:454
+- `alt_select_members(indices: Array)` — The smoke's split-select entry: battle indices -> the alt-selection set. — godot/scripts/input_controller.gd:458
+- `_update_drag_box` — Sizes and shows/hides the drag rectangle (green for an alt split-drag). — godot/scripts/input_controller.gd:469
 
 ## godot/scripts/mesh_builder.gd
 
@@ -580,20 +585,23 @@ are the bright hues; terrain is darker), the per-cohort hue-range jitter (adjace
 ## godot/scripts/preview_visuals.gd
 
 preview_visuals.gd
-Produces: the move-preview overlay (02d-tweaks-3) — for every ordered
-cohort, its route polyline, the lattice pips at the destination and the curved facing arrowhead; while Space is held, the selected cohorts' route-honest HYPOTHETICAL preview to the mouse point at half opacity. Consumes: battle_3d.gd (the g handle: sim, _height_at), palette.gd, input_controller.gd (space_held / preview_point / selected).
+Produces: the movement overlay — while Space is held, every friendly cohort's intent: an order draws its route, its destination lattice and the arrow standing IN FRONT of the final spot pointing where the cohort will look; a cohort standing on its ground draws its own lattice and front (D22: the target read is always visible), with the Space hypothetical to the mouse point at half opacity.  While a frontage drag is drawn (02e-tweaks), every planned cohort's predicted slots come from the sim's own preview_place shape — the sim guarantees the preview IS the completed placement.
+Consumes: battle_3d.gd (the g handle: sim, _height_at), palette.gd, input_controller.gd (space_held / preview_point / selected / the place plan).
 
 - `_ready` — Creates the ImmediateMesh the overlay draws into. — godot/scripts/preview_visuals.gd:15
-- `_process(_delta: float)` — Rebuilds the overlay: order routes, pips, arrowheads; the Space hypothetical at half opacity. — godot/scripts/preview_visuals.gd:19
-- `_march_facing(a: Vector2, d: Vector2)` — the facing a plain move order would end with: the march direction — godot/scripts/preview_visuals.gd:60
-- `_arrival_facing(sim: SimHost, fi: int, d: Vector2)` — the arrival facing: the order's dest-facing when set, else the march's — godot/scripts/preview_visuals.gd:65
-- `_draw_path(sim: SimHost, a: Vector2, d: Vector2, route: PackedVector2Array, col: Color, mm: ImmediateMesh)` — the route polyline (the real waypoints; a straight ribbon when none) — godot/scripts/preview_visuals.gd:73
-- `_draw_pips(sim: SimHost, fi: int, d: Vector2, arr_facing: float, col: Color, mm: ImmediateMesh)` — the destination lattice pips — where every member finally stands — godot/scripts/preview_visuals.gd:88
-- `_hy(x: float, y: float)` — Ground height at a sim point plus the hover offset. — godot/scripts/preview_visuals.gd:98
-- `_ribbon(mm: ImmediateMesh, a: Vector3, b: Vector3, w: float, col: Color)` — a ground ribbon between two points, width ARROW_W — godot/scripts/preview_visuals.gd:102
-- `_pip(mm: ImmediateMesh, p: Vector3, col: Color)` — a small square pip at a standing position — godot/scripts/preview_visuals.gd:114
-- `_draw_hypothetical(sim: SimHost, fi: int, mouse: Vector2, col: Color, mm: ImmediateMesh)` — the hypothetical: the route-honest preview to the mouse point at half opacity — godot/scripts/preview_visuals.gd:124
-- `_draw_arrowhead(mm: ImmediateMesh, pos: Vector3, facing: float, col: Color)` — facing, a concave back — stylistic and functional at any zoom — godot/scripts/preview_visuals.gd:151
+- `_process(_delta: float)` — prediction while a front line is being drawn; clears completely otherwise. — godot/scripts/preview_visuals.gd:20
+- `_draw_intents(sim: SimHost, mm: ImmediateMesh)` — draws its own lattice and front.  Player cohorts only. — godot/scripts/preview_visuals.gd:46
+- `_march_facing(a: Vector2, d: Vector2)` — the facing a plain move order would end with: the march direction — godot/scripts/preview_visuals.gd:75
+- `_arrival_facing(sim: SimHost, fi: int, d: Vector2)` — the arrival facing: the order's dest-facing when set, else the march's — godot/scripts/preview_visuals.gd:80
+- `_draw_path(sim: SimHost, a: Vector2, d: Vector2, route: PackedVector2Array, col: Color, mm: ImmediateMesh)` — the route polyline (the real waypoints; a straight ribbon when none) — godot/scripts/preview_visuals.gd:88
+- `_draw_lattice_pips(sim: SimHost, fi: int, a: Vector2, d: Vector2, arr_facing: float, col: Color, mm: ImmediateMesh)` — the destination lattice pips — where every member finally stands — godot/scripts/preview_visuals.gd:104
+- `_hy(x: float, y: float)` — Ground height at a sim point plus the hover offset. — godot/scripts/preview_visuals.gd:114
+- `_draw_hypotheticals(sim: SimHost, input: Node, mm: ImmediateMesh)` — mouse point at half opacity. — godot/scripts/preview_visuals.gd:118
+- `_draw_drag_plan(sim: SimHost, input: Node, mm: ImmediateMesh)` — and its front arrow; the thin yellow line is the drawn input itself. — godot/scripts/preview_visuals.gd:134
+- `_draw_hypothetical(sim: SimHost, fi: int, mouse: Vector2, col: Color, mm: ImmediateMesh)` — the hypothetical: the route-honest preview to the mouse point at half opacity — godot/scripts/preview_visuals.gd:151
+- `_ribbon(mm: ImmediateMesh, a: Vector3, b: Vector3, w: float, col: Color)` — a ground ribbon between two points, width ARROW_W — godot/scripts/preview_visuals.gd:178
+- `_pips(mm: ImmediateMesh, places: PackedVector2Array, col: Color)` — small square pips at standing positions (lifted 4 px over the ground) — godot/scripts/preview_visuals.gd:190
+- `_draw_arrow(mm: ImmediateMesh, dest: Vector2, facing: float, half_depth: float, col: Color)` — anchor plus a gap), pointing where the cohort will look (D22) — godot/scripts/preview_visuals.gd:203
 
 ## godot/scripts/selection_visuals.gd
 
@@ -604,10 +612,11 @@ Consumes: battle_3d.gd (the g handle: sim reads, _height_at), input_controller.g
 - `_ready` — the ImmediateMesh lands on this node at runtime; the editor shows the — godot/scripts/selection_visuals.gd:15
 - `ping(p: Vector3)` — an order destination ping (06_input's order marker, at watch scope) — godot/scripts/selection_visuals.gd:20
 - `_process(delta: float)` — Rebuilds the ring overlay: selected cohorts' rings, the hovered ring, order pings. — godot/scripts/selection_visuals.gd:26
-- `_draw_place_drag(ctrl: Node)` — the first selected cohort's spacing (05_render:730-740) — godot/scripts/selection_visuals.gd:66
-- `_draw_alt_selection(ctrl: Node)` — per chosen man (05_render:695-704, capped at 400 like the JS) — godot/scripts/selection_visuals.gd:93
-- `_segment(a: Vector3, b: Vector3, col: Color)` — one line segment between two points — godot/scripts/selection_visuals.gd:120
-- `_ring(c: Vector3, r: float, col: Color, segs: int = SEGMENTS)` — one horizontal ring as line segments (segs pairs), colour per vertex — godot/scripts/selection_visuals.gd:127
+- `_draw_place_drag(ctrl: Node)` — (05_render:732) — the predicted slots ride the preview overlay instead — godot/scripts/selection_visuals.gd:67
+- `_draw_cohort_facing` — chevron under the symbol, pointing where the cohort looks — godot/scripts/selection_visuals.gd:82
+- `_draw_alt_selection(ctrl: Node)` — per chosen man (05_render:695-704, capped at 400 like the JS) — godot/scripts/selection_visuals.gd:103
+- `_segment(a: Vector3, b: Vector3, col: Color)` — one line segment between two points — godot/scripts/selection_visuals.gd:130
+- `_ring(c: Vector3, r: float, col: Color, segs: int = SEGMENTS)` — one horizontal ring as line segments (segs pairs), colour per vertex — godot/scripts/selection_visuals.gd:137
 
 ## godot/tests/bake_atlas.gd
 
@@ -644,5 +653,5 @@ smoke_orders.gd
 Produces: the plan-02 gate #3 through the VIEW path — the 3D scene's own input controller issues the same mid-march order at the same tick that crates/sim-core/tests/order_roundtrip.rs drives in pure Rust, and the position hashes must match (determinism through view → bridge → sim).  The 02e legs do the same for the formation orders: MERGE/SPLIT/PLACE mirror crates/sim-core/tests/formation_orders.rs's witnesses through the controller's merge_selected / alt-select+detach / place_front paths. Prints ORDER_WITNESS_OK, HUD_LEG_OK, PREVIEW_LEG_OK, MERGE_LEG_OK, SPLIT_LEG_OK, PLACE_LEG_OK on success.  Run headless: godot --headless --path godot --script res://tests/smoke_orders.gd
 Consumes: battle_3d.tscn (the scene's sim + InputController).  NOTE: --script runs fire NO _ready during _initialize (the main loop does not exist yet) — the scene work happens in the first _process frame.
 
-- `_initialize` — Boots the scene paused for the scripted legs. — godot/tests/smoke_orders.gd:16
-- `_process(_delta: float)` — Runs the legs after the settle frames: witnesses, HUD, preview. — godot/tests/smoke_orders.gd:27
+- `_initialize` — Boots the scene paused for the scripted legs. — godot/tests/smoke_orders.gd:17
+- `_process(_delta: float)` — Runs the legs after the settle frames: witnesses, HUD, preview. — godot/tests/smoke_orders.gd:28

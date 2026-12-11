@@ -188,35 +188,105 @@ func _right_release(at: Vector2) -> void:
 	else:
 		_right_order(at)
 
-## JS orderMoveAttack, move-only at D12 (attack orders land in plan 03):
-## skip removed/routing cohorts, order the rest to the ground point
-func _right_order(at: Vector2) -> void:
-	var gp = g.pick_ground(at)
-	if gp == null:
-		return
-	issue_move(gp.x, gp.y)
+## D22's placement rule: the drawn line is always read LEFT→RIGHT ON SCREEN
+## and the facing points AWAY from the camera — perfectly predictable no
+## matter which way the drag was drawn or where the camera orbits.  Returns
+## [g0, g1, facing] normalized.
+func _place_line(g0: Vector2, g1: Vector2) -> Array:
+	var cam: Camera3D = g.get_node("CameraRig/Camera3D")
+	var basis: Basis = cam.global_transform.basis
+	var cam_right := Vector2(basis.x.x, basis.x.z).normalized()
+	var cam_fwd := Vector2(-basis.z.x, -basis.z.z).normalized()
+	var a := g0
+	var b := g1
+	if (b - a).dot(cam_right) < 0.0:
+		a = g1
+		b = g0
+	var delta := b - a
+	var dir := delta / maxf(delta.length(), 0.001)
+	var perp := Vector2(-dir.y, dir.x)
+	if perp.dot(cam_fwd) < 0.0:
+		perp = -perp
+	return [a, b, atan2(perp.y, perp.x)]
 
-## the order path — the same one the smoke drives, minus screen projection.
-## An alt-selection detaches first (the JS orderMoveAttack leg order).
-func issue_move(wx: float, wy: float) -> void:
+## The placement plan for the drawn front (D22): the selected cohorts ordered
+## left→right along the line (minimal crossing), each an EQUAL SHARE of it,
+## files from the share over the cohort's spacing, the front rank anchored on
+## the line.  An alt split-selection plans by its chosen counts until the
+## split happens on release.  Returns Array of
+## {fi, n, sp, x, y, facing, files} — fi is -1 for a split-selection unit.
+func _place_plan(g0: Vector2, g1: Vector2) -> Array:
+	var line := _place_line(g0, g1)
+	var g0n: Vector2 = line[0]
+	var g1n: Vector2 = line[1]
+	var facing: float = line[2]
+	var delta := g1n - g0n
+	var length := delta.length()
+	if length < 1.0:
+		return []
+	var units: Array = []
 	if not alt_members.is_empty():
-		_detach_and_order(wx, wy)
-		return
-	if selected.is_empty():
-		return
-	var any := false
-	for fi in selected:
-		if not g.sim.formation_alive(fi):
-			continue
-		g.sim.order_move(fi, wx, wy)
-		any = true
-	if any:
-		g.flash("move")
-		g.get_node("SelectionVisuals").ping(Vector3(wx, 0.0, wy))
+		var by_form := {}
+		for idx in alt_members:
+			var pfi: int = alt_members[idx]
+			by_form[pfi] = int(by_form.get(pfi, 0)) + 1
+		for pfi in by_form:
+			if not g.sim.formation_alive(pfi):
+				continue
+			units.append({"fi": -1, "parent": pfi, "key": 0.0, "n": by_form[pfi], "sp": g.sim.formation_spacing(pfi)})
+	else:
+		for fi in selected:
+			if not g.sim.formation_alive(fi):
+				continue
+			units.append({"fi": fi, "parent": fi, "key": 0.0, "n": g.sim.formation_men(fi), "sp": g.sim.formation_spacing(fi)})
+	if units.is_empty():
+		return []
+	var dir := delta / length
+	## the projection key: a split-selection unit projects with its parent
+	for u in units:
+		var a: Vector2 = g.sim.formation_anchor(u.parent)
+		u.key = (a - g0n).dot(dir)
+	units.sort_custom(func(a, b): return a.key < b.key)
+	var share := length / float(units.size())
+	var plans: Array = []
+	for k in units.size():
+		var u: Dictionary = units[k]
+		var center := g0n + dir * ((float(k) + 0.5) * share)
+		var files := clampi(roundi(share / u.sp), 1, u.n)
+		var ranks := ceili(float(u.n) / float(files))
+		var depth: float = u.sp * 1.5
+		## anchor so the FRONT RANK lies on the drawn line
+		var px: float = center.x - cos(facing) * (float(ranks - 1) * depth) * 0.5
+		var py: float = center.y - sin(facing) * (float(ranks - 1) * depth) * 0.5
+		plans.append({
+			"fi": u.fi, "n": u.n, "sp": u.sp,
+			"x": px, "y": py, "facing": facing, "files": files,
+		})
+	return plans
 
-## JS orderMoveAttack's alt leg: split the alt-selected men off and order the
-## new cohorts — the detachment becomes the selection
-func _detach_and_order(wx: float, wy: float) -> void:
+## JS orderPlacement, D22 edition: the drag defines the front — the selected
+## cohorts spread evenly along it, shoulder to shoulder, front rank on the
+## line, facing away from the camera.  An alt split-selection detaches first.
+func place_front(g0: Vector2, g1: Vector2) -> void:
+	if not alt_members.is_empty():
+		_split_alt()
+	var plans := _place_plan(g0, g1)
+	var placed := false
+	for p in plans:
+		var fi: int = p.fi
+		if not g.sim.formation_alive(fi) or g.sim.formation_state(fi) == 2:
+			continue
+		g.sim.order_place(fi, p.x, p.y, p.facing, p.files)
+		placed = true
+	if placed:
+		var length := (g1 - g0).length()
+		var mid := (g0 + g1) * 0.5
+		g.flash("formation placed — %d px frontage, %d cohort%s" % [roundi(length), plans.size(), "" if plans.size() == 1 else "s"])
+		g.get_node("SelectionVisuals").ping(Vector3(mid.x, 0.0, mid.y))
+
+## The alt-selection's split: each parent's chosen men detach as a new cohort
+## (the detachments become the selection).  Returns the new cohort indices.
+func _split_alt() -> Array:
 	var by_form := {}
 	for idx in alt_members:
 		var fi: int = alt_members[idx]
@@ -227,63 +297,106 @@ func _detach_and_order(wx: float, wy: float) -> void:
 	for fi in by_form:
 		var nf: int = g.sim.split(fi, by_form[fi])
 		if nf >= 0:
-			g.sim.order_move(nf, wx, wy)
 			news.append(nf)
 	alt_members = {}
 	selected = {}
 	for nf in news:
 		selected[nf] = true
+	return news
+
+## JS orderMoveAttack, move-only at D12 (attack orders land in plan 03):
+## skip removed/routing cohorts, order the rest to the ground point
+func _right_order(at: Vector2) -> void:
+	var gp = g.pick_ground(at)
+	if gp == null:
+		return
+	issue_move(gp.x, gp.y)
+
+## the order path — the same one the smoke drives, minus screen projection.
+## An alt-selection detaches first (the JS orderMoveAttack leg order); a
+## multi-select move spreads the cohorts around the click (D22).
+func issue_move(wx: float, wy: float) -> void:
+	if not alt_members.is_empty():
+		_detach_and_order(wx, wy)
+		return
+	if selected.is_empty():
+		return
+	if selected.size() > 1:
+		for s in _move_spots(wx, wy):
+			g.sim.order_move(s.fi, s.x, s.y)
+		g.flash("move — %d cohorts spread" % selected.size())
+		g.get_node("SelectionVisuals").ping(Vector3(wx, 0.0, wy))
+		return
+	var fi: int = selected.keys()[0]
+	if g.sim.formation_alive(fi):
+		g.sim.order_move(fi, wx, wy)
+		g.flash("move")
+		g.get_node("SelectionVisuals").ping(Vector3(wx, 0.0, wy))
+
+## D22: the multi-select move spreads the selected cohorts around the click —
+## each takes its current frontage (+ one spacing gap) on a line through the
+## click, perpendicular to the march, ordered left→right on screen.
+func _move_spots(wx: float, wy: float) -> Array:
+	var units: Array = []
+	var cx := 0.0
+	var cy := 0.0
+	for fi in selected:
+		if not g.sim.formation_alive(fi):
+			continue
+		var a: Vector2 = g.sim.formation_anchor(fi)
+		var w: float = float(g.sim.formation_files(fi)) * g.sim.formation_spacing(fi)
+		units.append({"fi": fi, "a": a, "key": 0.0, "w": w})
+		cx += a.x
+		cy += a.y
+	if units.is_empty():
+		return []
+	cx /= float(units.size())
+	cy /= float(units.size())
+	var cam: Camera3D = g.get_node("CameraRig/Camera3D")
+	var basis: Basis = cam.global_transform.basis
+	var cam_right := Vector2(basis.x.x, basis.x.z).normalized()
+	var march := Vector2(wx - cx, wy - cy)
+	var line_dir: Vector2
+	if march.length() < 1.0:
+		var fa: float = g.sim.formation_facing(units[0].fi)
+		line_dir = Vector2(-sin(fa), cos(fa))
+	else:
+		line_dir = Vector2(-march.y, march.x).normalized()
+	if line_dir.dot(cam_right) < 0.0:
+		line_dir = -line_dir
+	## left→right along the line, centred on the click
+	for u in units:
+		u.key = (u.a - Vector2(wx, wy)).dot(line_dir)
+	units.sort_custom(func(a, b): return a.key < b.key)
+	var total := 0.0
+	for u in units:
+		total += u.w
+	var gap: float = g.sim.formation_spacing(units[0].fi)
+	total += gap * float(units.size() - 1)
+	var start := -total * 0.5
+	var spots: Array = []
+	for u in units:
+		var center: float = start + u.w * 0.5
+		spots.append({"fi": u.fi, "x": wx + line_dir.x * center, "y": wy + line_dir.y * center})
+		start = center + u.w * 0.5 + gap
+	return spots
+
+## The current drag's placement plan (the overlay's prediction read).
+func place_plan() -> Array:
+	if _place_g0 == null or _place_g1 == null:
+		return []
+	return _place_plan(_place_g0, _place_g1)
+
+## JS orderMoveAttack's alt leg: split the alt-selected men off and order the
+## new cohorts — the detachment becomes the selection
+func _detach_and_order(wx: float, wy: float) -> void:
+	var news := _split_alt()
+	for nf in news:
+		g.sim.order_move(nf, wx, wy)
 	if news.is_empty():
 		return
 	g.flash("detached %d new formation%s" % [news.size(), "" if news.size() == 1 else "s"])
 	g.get_node("SelectionVisuals").ping(Vector3(wx, 0.0, wy))
-
-## JS orderPlacement: the drag defines the FRONT line — start -> end, facing
-## perpendicular, the front rank anchored on the line; the one order that
-## sets files.  An alt-selection splits first, like the JS.
-func place_front(g0: Vector2, g1: Vector2) -> void:
-	var delta := g1 - g0
-	var length := delta.length()
-	if length < 1.0:
-		return
-	var dir := delta / length
-	var facing := atan2(dir.x, -dir.y)
-	if not alt_members.is_empty():
-		var by_form := {}
-		for idx in alt_members:
-			var fi: int = alt_members[idx]
-			if not by_form.has(fi):
-				by_form[fi] = PackedInt32Array()
-			by_form[fi].append(idx)
-		var news: Array = []
-		for fi in by_form:
-			var nf: int = g.sim.split(fi, by_form[fi])
-			if nf >= 0:
-				news.append(nf)
-		alt_members = {}
-		selected = {}
-		for nf in news:
-			selected[nf] = true
-	if selected.is_empty():
-		return
-	var mid := (g0 + g1) * 0.5
-	var placed := false
-	for fi in selected:
-		if not g.sim.formation_alive(fi) or g.sim.formation_state(fi) == 2:
-			continue
-		var n: int = g.sim.formation_men(fi)
-		var sp: float = g.sim.formation_spacing(fi)
-		var files := clampi(roundi(length / sp), 1, n)
-		var ranks := ceili(float(n) / float(files))
-		var depth := sp * 1.5
-		## anchor so the FRONT RANK lies on the drag line
-		var px := mid.x - cos(facing) * (float(ranks - 1) * depth) * 0.5
-		var py := mid.y - sin(facing) * (float(ranks - 1) * depth) * 0.5
-		g.sim.order_place(fi, px, py, facing, files)
-		placed = true
-	if placed:
-		g.flash("formation placed — %d px frontage" % roundi(length))
-		g.get_node("SelectionVisuals").ping(Vector3(mid.x, 0.0, mid.y))
 
 ## JS mergeSelected (G): dissolve every selected player cohort into one
 func merge_selected() -> void:
