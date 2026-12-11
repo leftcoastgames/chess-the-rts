@@ -1,0 +1,295 @@
+//! formation_orders.rs
+//! Produces: the 02e gates — orderPlace/merge/split have no JS oracle (the courses never exercise them), so D14's Rust-native law applies: determinism witnesses pinned here and mirrored verbatim by godot/tests/smoke_orders.gd's MERGE/SPLIT/PLACE legs through the 3D view path, plus behavioral bars — a placed cohort lands on the drawn front and wheels onto the drawn facing (the anchor's first live destFacing exercise), a wall-top placement slides onto ground the whole lattice fits, a merge pools its sources into one cohort with the larger's name/colour per D21, a split keeps the parent's slot lattice with the vacated slots reopening.  Consumes: sim-core courses::build_course, Battle::order_place / merge / split / muster_at.
+//! Witnesses: H_PLACE / H_MERGE / H_SPLIT below are the committed constants.
+use sim_core::battle::{Battle, norm_a};
+use sim_core::courses;
+
+/// PARADE posed + ordered (the course's own watch orders), stepped to `ticks`.
+fn parade(ticks: u64) -> Battle {
+    let (mut b, watches) = courses::build_course("PARADE", 1);
+    for wch in &watches {
+        if let Some((ox, oy)) = wch.order {
+            b.order_move(wch.formation, ox, oy);
+        }
+    }
+    for _ in 0..ticks {
+        b.update(1.0 / 30.0);
+    }
+    b
+}
+
+/// GAP-WIDE posed + ordered, stepped to `ticks`.
+fn gap_wide(ticks: u64) -> Battle {
+    let (mut b, watches) = courses::build_course("GAP-WIDE", 1);
+    for wch in &watches {
+        if let Some((ox, oy)) = wch.order {
+            b.order_move(wch.formation, ox, oy);
+        }
+    }
+    for _ in 0..ticks {
+        b.update(1.0 / 30.0);
+    }
+    b
+}
+
+/// The place order (02e): the cohort lands on the drawn front — the anchor
+/// arrives, wheels onto the drawn facing, and the ordered files hold.
+#[test]
+fn order_place_lands_the_drawn_front() {
+    let mut b = parade(60);
+    let facing = -std::f64::consts::FRAC_PI_2; // north: the drag ran left -> right
+    b.order_place(0, 1000.0, 400.0, facing, 7);
+    let (files_ordered, slot_count) = {
+        let f = b.form(0);
+        (f.files, f.slot_count)
+    };
+    assert_eq!(files_ordered, 7, "the drawn frontage is the order's files");
+    assert_eq!(slot_count, 19, "the lattice covers every man");
+    let (dx, dy) = {
+        let f = b.form(0);
+        f.dest.expect("the place order sets a destination")
+    };
+    assert!(
+        Battle::lattice_fits_at(b.core(), &b.world, 0, dx, dy, facing),
+        "the drawn front stands on ground the whole lattice fits"
+    );
+    for _ in 60..900 {
+        b.update(1.0 / 30.0);
+    }
+    let f = b.form(0);
+    assert!(f.dest.is_none(), "the cohort arrived (dest cleared)");
+    let off = ((f.anchor_x - dx).powi(2) + (f.anchor_y - dy).powi(2)).sqrt();
+    assert!(
+        off <= 4.0,
+        "the anchor stands on the drawn front: {} px off",
+        off
+    );
+    assert!(
+        f.dest_facing.is_none(),
+        "the drawn facing was wheeled onto and released"
+    );
+    let diff = norm_a(f.facing - facing).abs();
+    assert!(
+        diff < 0.02,
+        "the body faces the drawn line: {} rad off",
+        diff
+    );
+    assert_eq!(f.files, 7, "the frontage survives the march");
+    assert!(
+        f.mean_dev < f.spacing,
+        "the ranks dressed on the drawn front: mean_dev {}",
+        f.mean_dev
+    );
+    assert!(
+        f.cohesion > 90.0,
+        "the body settled: cohesion {}",
+        f.cohesion
+    );
+}
+
+/// A wall-top placement slides to the nearest spot where the whole lattice
+/// fits (03_sim.js orderPlace's ground check, first live exercise).
+#[test]
+fn order_place_slides_onto_ground() {
+    let mut b = gap_wide(60);
+    b.order_place(0, 1200.0, 300.0, 0.0, 8); // inside GAP-WIDE's wall band
+    let (dx, dy) = {
+        let f = b.form(0);
+        f.dest.expect("the place order sets a destination")
+    };
+    assert!(
+        (dx - 1200.0).abs() + (dy - 300.0).abs() > 0.5,
+        "a wall-top dest must slide: landed at ({}, {})",
+        dx,
+        dy
+    );
+    assert!(
+        Battle::lattice_fits_at(b.core(), &b.world, 0, dx, dy, 0.0),
+        "the slid dest fits the whole lattice"
+    );
+}
+
+// __WITNESSES__
+/// The place order is deterministic, changes the run, and the witness is
+/// pinned (mirrored verbatim by smoke_orders.gd's PLACE leg — its
+/// place_front drag (700,500)->(900,500) lands at this exact order).
+#[test]
+fn order_place_is_deterministic_and_real() {
+    let run = || {
+        let mut b = parade(60);
+        // the drag defines the front: facing = atan2(1, -0) = π/2, files = round(200 px / 13 spacing) = 15, ranks = ceil(19/15) = 2, and the front-rank anchor shift leaves the dest at (800, 490.25)
+        b.order_place(0, 800.0, 490.25, std::f64::consts::FRAC_PI_2, 15);
+        for _ in 60..900 {
+            b.update(1.0 / 30.0);
+        }
+        b
+    };
+    let a = run();
+    let b = run();
+    let (ha, hb) = (a.trace_hash(), b.trace_hash());
+    assert_eq!(ha, hb, "the same place order must land the same hash");
+    // behavioral: the drawn front is landed and the drawn facing wheeled onto
+    let f = a.form(0);
+    assert!(
+        f.dest.is_none() && f.dest_facing.is_none(),
+        "the placed cohort arrived and wheeled"
+    );
+    let off = ((f.anchor_x - 800.0).powi(2) + (f.anchor_y - 490.25).powi(2)).sqrt();
+    assert!(
+        off <= 4.0,
+        "the anchor stands on the drawn front: {} px off",
+        off
+    );
+    let diff = norm_a(f.facing - std::f64::consts::FRAC_PI_2).abs();
+    assert!(
+        diff < 0.02,
+        "the body faces the drawn line: {} rad off",
+        diff
+    );
+    assert_eq!(f.files, 15, "the drawn frontage holds");
+    let c = parade(900);
+    assert_ne!(ha, c.trace_hash(), "the place order must change the run");
+    // H_PLACE — mirrored verbatim in godot/tests/smoke_orders.gd
+    assert_eq!(ha, "6647605978d46c3c", "committed witness constant");
+}
+
+/// The merge pools the sources into one cohort at the men's centroid: the
+/// sources die, the roster re-homes, the name and colour follow D21.
+#[test]
+fn merge_pools_the_cohorts() {
+    let mut b = parade(60);
+    let (men0, men1) = (b.form(0).members.len(), b.form(1).members.len());
+    let (m0, m1) = (b.form(0).morale, b.form(1).morale);
+    let (name0, name1) = (b.form(0).name.clone(), b.form(1).name.clone());
+    let nf = b.merge(&[0, 1]).expect("two live player cohorts merge");
+    assert_eq!(nf, 2, "the merged cohort joins at the next free index");
+    assert!(b.form(0).removed && b.form(1).removed, "the sources die");
+    let f = b.form(nf);
+    assert_eq!(f.members.len(), men0 + men1, "every man pooled");
+    assert_eq!(f.army, 0);
+    assert!(
+        f.name != name0 && f.name != name1,
+        "a join of similar sizes draws a fresh DF name: {}",
+        f.name
+    );
+    assert_eq!(
+        f.color_id, nf as u32,
+        "a similar-size join draws a fresh colour"
+    );
+    assert!(
+        (f.morale - (m0 * men0 as f64 + m1 * men1 as f64) / (men0 + men1) as f64).abs() < 1e-9,
+        "the merged morale is the strength-weighted mean"
+    );
+    assert!((f.shock - 0.15).abs() < 1e-9, "a merge shocks the new body");
+    assert_eq!(
+        b.core().armies[0].formations,
+        vec![nf],
+        "the army roster re-homes onto the merged cohort"
+    );
+    for _ in 60..300 {
+        b.update(1.0 / 30.0);
+    }
+    let a = b.trace_hash();
+    let mut c = parade(60);
+    c.merge(&[0, 1]);
+    for _ in 60..300 {
+        c.update(1.0 / 30.0);
+    }
+    assert_eq!(a, c.trace_hash(), "the merge must be deterministic");
+    // H_MERGE — mirrored verbatim in godot/tests/smoke_orders.gd
+    assert_eq!(a, "bba8009f89951dca", "committed witness constant");
+}
+
+/// An unequal merge keeps the LARGER unit's name and colour id (D21).
+#[test]
+fn merge_takes_the_larger_name_and_colour() {
+    let mut b = parade(60);
+    let big = b.muster_at(
+        0,
+        "pawnL",
+        38,
+        1500.0,
+        1300.0,
+        0.0,
+        "The Big One".into(),
+        10,
+    );
+    let (big_name, big_color) = (b.form(big).name.clone(), b.form(big).color_id);
+    let nf = b.merge(&[0, big]).expect("the merge pools 19 + 38 men");
+    assert_eq!(nf, 3, "the merged cohort joins after the mustered third");
+    assert_eq!(b.form(nf).name, big_name, "the larger unit keeps its name");
+    assert_eq!(
+        b.form(nf).color_id,
+        big_color,
+        "the larger unit keeps its colour"
+    );
+    assert_eq!(b.form(nf).members.len(), 57);
+}
+
+/// Refusals: one source, an empty list, or a split of everything/nothing —
+/// and a refused order touches nothing.
+#[test]
+fn merge_and_split_refusals_touch_nothing() {
+    let mut b = parade(60);
+    let before = b.trace_hash();
+    assert_eq!(b.merge(&[0]), None, "a merge needs two cohorts");
+    assert_eq!(b.merge(&[]), None);
+    assert_eq!(b.trace_hash(), before, "a refused merge touches nothing");
+    let mut d = parade(60);
+    let all: Vec<usize> = d.form(0).members.clone();
+    assert_eq!(d.split(0, &all), None, "detaching everyone is refused");
+    assert_eq!(d.split(0, &[]), None, "detaching nobody is refused");
+    assert_eq!(d.trace_hash(), before, "a refused split touches nothing");
+}
+
+/// The split detaches the chosen men: the new cohort stands at their
+/// centroid with a fresh name/colour; the parent keeps its lattice with the
+/// vacated slots reopening.
+#[test]
+fn split_detaches_the_chosen() {
+    let mut b = parade(60);
+    let chosen: Vec<usize> = (0..9).collect();
+    let parent_name = b.form(0).name.clone();
+    let nf = b.split(0, &chosen).expect("half a live cohort splits");
+    assert_eq!(nf, 2, "the detachment joins at the next free index");
+    assert_eq!(b.form(0).members.len(), 10, "the parent keeps the rest");
+    assert_eq!(b.form(nf).members.len(), 9, "the chosen men left");
+    assert_eq!(b.form(0).slot_count, 19, "the parent keeps its lattice");
+    assert_eq!(b.form(0).free_slots.len(), 9, "the vacated slots reopen");
+    assert_ne!(
+        b.form(nf).name,
+        parent_name,
+        "the detachment draws a fresh name"
+    );
+    assert_eq!(
+        b.form(nf).color_id,
+        nf as u32,
+        "a split draws a fresh colour"
+    );
+    assert!(
+        (b.form(nf).shock - 0.1).abs() < 1e-9,
+        "a split shocks the new body"
+    );
+    let total: usize = (0..b.core().formations.len())
+        .filter(|&fi| !b.form(fi).removed)
+        .map(|fi| b.form(fi).members.len())
+        .sum();
+    assert_eq!(
+        total, 38,
+        "nobody lost in the detachment (both PARADE cohorts)"
+    );
+    b.order_move(nf, 1900.0, 1000.0);
+    for _ in 60..300 {
+        b.update(1.0 / 30.0);
+    }
+    let a = b.trace_hash();
+    let mut c = parade(60);
+    c.split(0, &chosen);
+    c.order_move(nf, 1900.0, 1000.0);
+    for _ in 60..300 {
+        c.update(1.0 / 30.0);
+    }
+    assert_eq!(a, c.trace_hash(), "the split must be deterministic");
+    // H_SPLIT — mirrored verbatim in godot/tests/smoke_orders.gd
+    assert_eq!(a, "ed8859f6310f0624", "committed witness constant");
+}

@@ -1,6 +1,6 @@
 //! battle.rs
 //! Produces: the faithful reference core — Battle, Formation, Member — plain
-//! ordered structs mirroring 03_sim.js / 03b_battle.js 1:1, so the trace-parity discipline holds (insertion order is load-bearing).  Lattice methods live in lattice.rs, course builders in courses.rs.  (Design note: bevy_ecs remains the presentation adapter — world.rs — not the parity core.) Consumes: field.rs, terrain.rs, layout.rs, rng.rs, sim-data.
+//! ordered structs mirroring 03_sim.js / 03b_battle.js 1:1, so the trace-parity discipline holds (insertion order is load-bearing).  Lattice methods live in lattice.rs, course builders in courses.rs, the 02e merge/split beside the muster below. Consumes: field.rs, terrain.rs, layout.rs, rng.rs, sim-data.
 
 #![allow(dead_code)] // fields the later slices (01b–01f) consume
 #![allow(clippy::too_many_arguments)] // the port keeps the JS constructors' arity
@@ -1053,6 +1053,178 @@ impl Battle {
         }
         core.armies[army_idx].formations.push(fi);
         fi
+    }
+
+    /// 03b_battle.js merge — dissolve the listed cohorts into one new cohort
+    /// at the pooled men's centroid (02e; no JS oracle — the courses never
+    /// call it, the gates live in tests/formation_orders.rs).  Returns the
+    /// new cohort index, None when fewer than two sources survive the filter
+    /// (removed / routing / empty).
+    pub fn merge(&mut self, list: &[usize]) -> Option<usize> {
+        let mut core = self
+            .world
+            .remove_resource::<CoreState>()
+            .expect("core resource");
+        let nf = Self::merge_inner(&mut core, &mut self.world, list);
+        self.world.insert_resource(core);
+        nf
+    }
+
+    fn merge_inner(core: &mut CoreState, world: &mut World, list: &[usize]) -> Option<usize> {
+        let mut srcs: Vec<usize> = list
+            .iter()
+            .copied()
+            .filter(|&fi| {
+                let f = form(core, world, fi);
+                !f.removed && f.state != MoraleState::Routing && !f.members.is_empty()
+            })
+            .collect();
+        if srcs.len() < 2 {
+            return None;
+        }
+        // list.sort((a, b) => b.members.length - a.members.length) — stable, so equal sizes keep roster order
+        srcs.sort_by(|&a, &b| {
+            form(core, world, b)
+                .members
+                .len()
+                .cmp(&form(core, world, a).members.len())
+        });
+        let a_fi = srcs[0];
+        let b_fi = srcs[1];
+        let similar = {
+            let an = form(core, world, a_fi).members.len() as f64;
+            let bn = form(core, world, b_fi).members.len() as f64;
+            an - bn <= an * 0.10
+        };
+        let mut pooled: Vec<usize> = Vec::new();
+        let (mut cx, mut cy, mut msum, mut n) = (0.0f64, 0.0f64, 0.0f64, 0usize);
+        for &fi in &srcs {
+            let f = form(core, world, fi);
+            msum += f.morale * f.members.len() as f64;
+            for &mi in &f.members {
+                let m = mem(core, world, mi);
+                cx += m.x;
+                cy += m.y;
+                pooled.push(mi);
+                n += 1;
+            }
+        }
+        let (a_army, a_facing, a_color, a_name) = {
+            let f = form(core, world, a_fi);
+            (f.army, f.facing, f.color_id, f.name.clone())
+        };
+        let name = if similar {
+            crate::names::make_name(&mut core.rng)
+        } else {
+            a_name
+        };
+        let nf = Formation::new(
+            a_army,
+            cx / n as f64,
+            cy / n as f64,
+            a_facing,
+            name,
+            core.formations.len() as u32 + 1,
+        );
+        let fe = world.spawn(nf).id();
+        core.formations.push(fe);
+        let fi = core.formations.len() - 1;
+        Self::adopt_members(core, world, fi, &pooled);
+        {
+            let f = form_mut(core, world, fi);
+            f.morale = msum / n as f64;
+            f.shock = 0.15;
+            f.color_id = if similar { fi as u32 } else { a_color }; // D21: the larger's id, fresh when the join is of similar sizes
+        }
+        // the sources are gone: flagged out of the engine (every reader checks `removed` first), spliced from their army rosters — `core.formations` stays index-stable (§6.6)
+        for &s in &srcs {
+            let army = form(core, world, s).army;
+            form_mut(core, world, s).removed = true;
+            core.armies[army].formations.retain(|&x| x != s);
+        }
+        core.armies[a_army].formations.push(fi);
+        Some(fi)
+    }
+
+    /// 03b_battle.js split — detach the `chosen` men into a new cohort at
+    /// their centroid, facing the parent; the parent keeps its slot lattice
+    /// and the vacated slots reopen (02e; gates in
+    /// tests/formation_orders.rs).  Returns the new cohort index.
+    pub fn split(&mut self, fi: usize, chosen: &[usize]) -> Option<usize> {
+        let mut core = self
+            .world
+            .remove_resource::<CoreState>()
+            .expect("core resource");
+        let nf = Self::split_inner(&mut core, &mut self.world, fi, chosen);
+        self.world.insert_resource(core);
+        nf
+    }
+
+    fn split_inner(
+        core: &mut CoreState,
+        world: &mut World,
+        fi: usize,
+        chosen: &[usize],
+    ) -> Option<usize> {
+        if form(core, world, fi).removed || form(core, world, fi).state == MoraleState::Routing {
+            return None;
+        }
+        // partition in roster order: `leave` = the chosen men, `keep` = the rest
+        let mut keep: Vec<usize> = Vec::new();
+        let mut leave: Vec<usize> = Vec::new();
+        for &mi in &form(core, world, fi).members {
+            if chosen.contains(&mi) {
+                leave.push(mi);
+            } else {
+                keep.push(mi);
+            }
+        }
+        if leave.is_empty() || keep.is_empty() {
+            return None;
+        }
+        let (mut cx, mut cy) = (0.0f64, 0.0f64);
+        for &mi in &leave {
+            let m = mem(core, world, mi);
+            cx += m.x;
+            cy += m.y;
+        }
+        let (army, facing) = {
+            let f = form(core, world, fi);
+            (f.army, f.facing)
+        };
+        let nf = Formation::new(
+            army,
+            cx / leave.len() as f64,
+            cy / leave.len() as f64,
+            facing,
+            crate::names::make_name(&mut core.rng),
+            core.formations.len() as u32 + 1,
+        );
+        let fe = world.spawn(nf).id();
+        core.formations.push(fe);
+        let nf_fi = core.formations.len() - 1;
+        Self::adopt_members(core, world, nf_fi, &leave);
+        {
+            let f = form_mut(core, world, nf_fi);
+            f.shock = 0.1;
+            f.color_id = nf_fi as u32; // D21: a split draws a fresh colour id
+        }
+        // the parent keeps its slot lattice: survivors keep slots, vacated ones reopen
+        let occupied: Vec<i32> = keep.iter().map(|&mi| mem(core, world, mi).slot).collect();
+        {
+            let f = form_mut(core, world, fi);
+            f.free_slots.clear();
+            for i in 0..f.slot_count as i32 {
+                if !occupied.contains(&i) {
+                    f.free_slots.push(i);
+                }
+            }
+            f.members = keep;
+        }
+        Self::recompute_stats(core, world, fi);
+        form_mut(core, world, fi).dirty = true;
+        core.armies[army].formations.push(nf_fi);
+        Some(nf_fi)
     }
 }
 

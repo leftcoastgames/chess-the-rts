@@ -1,6 +1,6 @@
 ## selection_visuals.gd
-## Produces: the selection rings and order pings — one ImmediateMesh of line
-## loops rebuilt per frame (05_render's selection read, at watch scope). Consumes: battle_3d.gd (the g handle: sim reads, _height_at), input_controller.gd (the selection set).
+## Produces: the selection rings and order pings, the 02e R-drag front line (the yellow line + per-file dots, 05_render:730-740) and the alt-split-selection rings (the faint parent rings + one green ring per chosen man, 05_render:695-704) — one ImmediateMesh of line primitives rebuilt per frame (05_render's selection read, at watch scope).
+## Consumes: battle_3d.gd (the g handle: sim reads, _height_at), input_controller.gd (the selection set, alt_members, the place drag).
 extends MeshInstance3D
 
 const SEGMENTS := 32
@@ -54,16 +54,80 @@ func _process(delta: float) -> void:
 			var f: float = 1.0 - float(p.t) / PING_LIFE
 			_ring(p.pos, 24.0 + 26.0 * float(p.t), Color(1.0, 0.95, 0.6, 0.85 * f))
 	_pings = alive
+	_draw_place_drag(ctrl)
+	_draw_alt_selection(ctrl)
 	if any:
 		mm.surface_end()
 	else:
 		mm.clear_surfaces()
 
-## one horizontal ring as line segments (SEGMENTS pairs), colour per vertex
-func _ring(c: Vector3, r: float, col: Color) -> void:
+## The R-drag front line: the yellow line is the front, one dot per file at
+## the first selected cohort's spacing (05_render:730-740)
+func _draw_place_drag(ctrl: Node) -> void:
+	if not ctrl._place_active:
+		return
+	var pg0 = ctrl._place_g0
+	var pg1 = ctrl._place_g1
+	if pg0 == null or pg1 == null:
+		return
+	var a: Vector2 = pg0
+	var b: Vector2 = pg1
+	var col := Color(1.0, 0.824, 0.302) ## #ffd24d
+	var va := Vector3(a.x, g._height_at(a.x, a.y) + 6.0, a.y)
+	var vb := Vector3(b.x, g._height_at(b.x, b.y) + 6.0, b.y)
+	_segment(va, vb, Color(col.r, col.g, col.b, 0.9))
+	var sp := 14.0
+	if not ctrl.selected.is_empty():
+		var f0: int = ctrl.selected.keys()[0]
+		if g.sim.formation_alive(f0):
+			sp = g.sim.formation_spacing(f0)
+	var files := clampi(roundi(a.distance_to(b) / sp), 1, 60)
+	for i in files + 1:
+		var t := float(i) / maxf(1.0, float(files))
+		var p := a.lerp(b, t)
+		_ring(Vector3(p.x, g._height_at(p.x, p.y) + 6.0, p.y), 2.5,
+			Color(col.r, col.g, col.b, 0.6), 8)
+
+## The alt-selection: faint rings on the parent cohorts, one small green ring
+## per chosen man (05_render:695-704, capped at 400 like the JS)
+func _draw_alt_selection(ctrl: Node) -> void:
+	var alt: Dictionary = ctrl.alt_members
+	if alt.is_empty():
+		return
+	var parents := {}
+	for idx in alt:
+		parents[alt[idx]] = true
+	for fi in parents:
+		if g.sim.formation_alive(fi):
+			var a: Vector2 = g.sim.formation_anchor(fi)
+			var r: float = maxf(g.sim.formation_bound_radius(fi), RING_MIN)
+			_ring(Vector3(a.x, g._height_at(a.x, a.y) + 6.0, a.y), r + 4.0, Color(1, 1, 1, 0.18))
+	var idxs := PackedInt32Array()
+	for idx in alt:
+		idxs.append(idx)
+	var poss: PackedVector2Array = g.sim.member_positions_of(idxs)
+	var drawn := 0
+	for j in idxs.size():
+		if drawn >= 400:
+			break
+		drawn += 1
+		var p := poss[j]
+		var fi: int = alt[idxs[j]]
+		var sp: float = g.sim.formation_spacing(fi) * 0.7
+		_ring(Vector3(p.x, g._height_at(p.x, p.y) + 6.0, p.y), sp, Color(0.49, 0.847, 0.49, 0.95), 8)
+
+## one line segment between two points
+func _segment(a: Vector3, b: Vector3, col: Color) -> void:
+	mesh.surface_set_color(col)
+	mesh.surface_add_vertex(a)
+	mesh.surface_set_color(col)
+	mesh.surface_add_vertex(b)
+
+## one horizontal ring as line segments (segs pairs), colour per vertex
+func _ring(c: Vector3, r: float, col: Color, segs: int = SEGMENTS) -> void:
 	var prev := Vector3(c.x + r, c.y, c.z)
-	for i in range(1, SEGMENTS + 1):
-		var a := TAU * float(i) / float(SEGMENTS)
+	for i in range(1, segs + 1):
+		var a := TAU * float(i) / float(segs)
 		var v := Vector3(c.x + r * cos(a), c.y, c.z + r * sin(a))
 		mesh.surface_set_color(col)
 		mesh.surface_add_vertex(prev)

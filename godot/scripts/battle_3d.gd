@@ -76,9 +76,10 @@ func _process(delta: float) -> void:
 		print("HASH ", sim.position_hash())
 	_update_checker()
 	## the view reads are tick-gated (02d-tweaks-3): the sim only changes on
-	## ticks — rebuild the per-man pass when the tick, the band, the hover or
-	## the selection changes, not once per render frame
-	var key := "%d|%d|%d|%s" % [sim.tick(), _band, input.hovered, str(input.selected.keys())]
+	## ticks — rebuild the per-man pass when the tick, the band, the hover,
+	## the selection or the roster changes (02e: a merge/split must repaint
+	## even while paused), not once per render frame
+	var key := "%d|%d|%d|%s|%d" % [sim.tick(), _band, input.hovered, str(input.selected.keys()), sim.formation_count()]
 	if key != _view_key:
 		_view_key = key
 		_update_members()
@@ -187,20 +188,23 @@ func _update_cohort_symbols() -> void:
 		var a := sim.formation_anchor(fi)
 		var sym_t: Transform3D
 		var col: Color
-		if _band == 1:
+		var alive: bool = sim.formation_alive(fi)
+		if _band == 1 and alive:
 			var base: Color = Palette.cohort_color(sim.formation_army(fi), sim.formation_color_id(fi))
 			var lit: float = lerpf(SYM_DARK, 1.0, sim.formation_cohesion(fi))
 			col = Color(base.r * lit, base.g * lit, base.b * lit, 1.0)
 			sym_t = Transform3D(Basis.IDENTITY, Vector3(a.x, _height_at(a.x, a.y) + 22.0, a.y))
 		else:
+			## the individual band draws men instead — and a merged-away
+			## cohort (02e) draws nothing at all
 			sym_t = Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO)
 			col = Color(0.0, 0.0, 0.0, 0.0)
 		mm.set_instance_transform(fi, sym_t)
 		mm.set_instance_color(fi, col)
 		mm.set_instance_custom_data(fi, Color(float(sim.formation_cell(fi)), 0.0, 0.0, 0.0))
 		var lbl: Label3D = _label_for(fi)
-		lbl.visible = _band == 1
-		if _band == 1:
+		lbl.visible = _band == 1 and alive
+		if lbl.visible:
 			lbl.text = str(sim.formation_men(fi))
 			lbl.position = Vector3(a.x, _height_at(a.x, a.y) + 70.0, a.y)
 
