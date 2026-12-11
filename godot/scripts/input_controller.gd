@@ -55,7 +55,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if space_held:
 			var gp = g.pick_ground(event.position)
 			if gp != null:
-				preview_point = gp
+				preview_point = Vector2(gp.x, gp.z)
 
 func _key(k: int) -> void:
 	match k:
@@ -67,7 +67,7 @@ func _key(k: int) -> void:
 			space_held = true
 			var gp = g.pick_ground(g.get_viewport().get_mouse_position())
 			if gp != null:
-				preview_point = gp
+				preview_point = Vector2(gp.x, gp.z)
 		KEY_BACKSPACE:
 			## the halt order — every selected cohort stops where it stands
 			var any := false

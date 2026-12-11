@@ -19,9 +19,14 @@ func _ready() -> void:
 	mesh = ImmediateMesh.new()
 
 func _process(_delta: float) -> void:
-	var sim: SimHost = g.sim
 	var input: Node = g.input
 	var mm: ImmediateMesh = mesh
+	## the overlay exists ONLY while Space is held (02d-tweaks-3) — release
+	## clears it completely
+	if not input.space_held:
+		mm.clear_surfaces()
+		return
+	var sim: SimHost = g.sim
 	mm.clear_surfaces()
 	var drew := false
 	mm.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
