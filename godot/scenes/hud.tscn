@@ -41,21 +41,26 @@ grow_horizontal = 2
 [node name="CoursePick" type="OptionButton" parent="TopBar"]
 layout_mode = 2
 custom_minimum_size = Vector2(150, 0)
+focus_mode = 0
 
 [node name="LevelPick" type="OptionButton" parent="TopBar"]
 layout_mode = 2
 custom_minimum_size = Vector2(90, 0)
+focus_mode = 0
 
 [node name="PlayPause" type="Button" parent="TopBar"]
 layout_mode = 2
+focus_mode = 0
 text = "⏸"
 
 [node name="Step" type="Button" parent="TopBar"]
 layout_mode = 2
+focus_mode = 0
 text = "▶|"
 
 [node name="Speed" type="OptionButton" parent="TopBar"]
 layout_mode = 2
+focus_mode = 0
 
 [node name="Readout" type="Label" parent="TopBar"]
 layout_mode = 2
