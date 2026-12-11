@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_opaque, alpha_scissor;
+render_mode unshaded, cull_disabled, depth_draw_opaque;
 
 // world-upright billboards: the quad's basis is the view-space axes scaled
 // by SIZE_WORLD world units — so the piece is a real object standing at the
@@ -25,9 +25,10 @@ void vertex() {
 
 void fragment() {
 	vec4 tex = texture(atlas, UV);
-	if (tex.a < scissor) {
-		discard;
-	}
+	// writing the threshold switches the material to scissor mode — the 4.7
+	// spelling (there is no alpha_scissor render_mode; the editor caught it)
+	ALPHA_SCISSOR_THRESHOLD = scissor;
+	ALPHA = tex.a;
 	float lit = mix(bright_min, 1.0, COLOR.a);
 	ALBEDO = COLOR.rgb * lit;
 }

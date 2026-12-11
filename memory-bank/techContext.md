@@ -590,3 +590,13 @@ as long as its neutralizations stay maintainable.
   while the leg's own assertions still passed — the gate's SCRIPT ERROR grep
   is what catches it.  Law: a SCRIPT ERROR anywhere fails the gate, no
   matter what printed OK.
+- **The headless smoke CANNOT catch shader compile errors** — `--headless`
+  uses a dummy RenderingServer that never compiles shaders, so the gate is
+  blind to them by construction (the editor's real renderer caught
+  `alpha_scissor` not existing as a render_mode in 4.7; the spelling is
+  writing `ALPHA_SCISSOR_THRESHOLD` in fragment()).  Law: shader edits are
+  verified in the editor or a windowed run, never by check.sh alone.  The
+  windowed run itself then caught the second bug: **shading language
+  comments are `//`, not `##`** (the GDScript comment habit is a tokenizer
+  error there).  The windowed check pattern: `"$BIN" --path godot
+  --quit-after 120` + grep for SHADER ERROR — two commands, no gate change.
