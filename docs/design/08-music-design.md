@@ -108,3 +108,10 @@ The kit names five categories; the mapping to game moments follows the category 
 - **[OPEN] Trigger mapping.** When each category fires (battle start/end, king death sting, pressure-break moment, campaign-map idle vs movement) is unspecified — the kit organizes by mood, not by hook.
 - **[OPEN] Faction identity.** The Celtic Loop note ("for a Celtic-faction map flavor") hints at faction-flavored music; nothing else is specified.
 - **[OPEN] Implementation.** Loop points (PeriTune ships loop files), layering/crossfade rules, and mix volumes are unspecified.
+
+## 9. SFX policy (added in revision 3)
+
+- **Glass crack audio: yes.** The cracking-glass pressure effect (→ 01 §2) gets sound — **procedurally generated if the designer can swing it**, otherwise a sourced open sound effect.
+- **The general SFX policy:** **generated sounds where possible, OGG files where necessary.**
+- **Implementation:** SFX will likely be **Godot-driven** (the engine split — → 06 §1).
+- **[OPEN]** Which other effects join the procedural list vs. stay OGG; the Godot audio integration details.
