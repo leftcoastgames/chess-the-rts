@@ -257,7 +257,8 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 walked: 0.0,
                 name: "pawns (slower)".into(),
                 formation: si,
-                order: if moving { Some((2000.0, 800.0)) } else { None },
+                // D22: the goals are distinct (the pawns halt short of the knights') — no cohort's order point is ever parked on by a friend, so the goal-wait cut never fires and the JS oracle stays meaningful
+                order: if moving { Some((1500.0, 800.0)) } else { None },
             });
             watches.push(Watch {
                 px0: None,
@@ -344,7 +345,8 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 walked: 0.0,
                 name: "rooks".into(),
                 formation: rk,
-                order: Some((2000.0, 800.0)),
+                // D22: distinct halts in depth after the gap — the fastest cohort takes the farthest spot, so no order point is ever parked on by a friend
+                order: Some((1400.0, 800.0)),
             });
             watches.push(Watch {
                 px0: None,
@@ -357,7 +359,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 walked: 0.0,
                 name: "pawns".into(),
                 formation: pw,
-                order: Some((2000.0, 800.0)),
+                order: Some((1700.0, 800.0)),
             });
             watches.push(Watch {
                 px0: None,
