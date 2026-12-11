@@ -20,7 +20,7 @@ impl Battle {
         let f = self.form(fi);
         let mut best: Option<usize> = None;
         let mut bd = 1e12f64;
-        for (oi, _o) in self.core.formations.iter().enumerate() {
+        for (oi, _o) in self.core().formations.iter().enumerate() {
             let o = self.form(oi);
             if o.army == f.army || o.removed || o.members.is_empty() {
                 continue;

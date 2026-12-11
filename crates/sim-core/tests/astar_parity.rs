@@ -7,7 +7,7 @@
 //! a pure function of the field and its arguments, so no battle state is
 //! needed: build_course supplies tiles/clearance/border directly.
 
-use sim_core::battle::Battle;
+use sim_core::battle::{Battle, CoreState};
 use sim_core::courses;
 
 const COURSES: &[(&str, usize)] = &[
@@ -36,7 +36,9 @@ fn astar_cells_match_reference() {
             let gy = cj["gy"].as_f64().unwrap();
             let want = cj["want"].as_f64().unwrap();
             let k_eff = cj["kEff"].as_f64().unwrap();
-            let got = Battle::astar(&mut b.core, &mut b.world, sx, sy, gx, gy, want, k_eff, None);
+            let mut core = b.world.remove_resource::<CoreState>().unwrap();
+            let got = Battle::astar(&mut core, &mut b.world, sx, sy, gx, gy, want, k_eff, None);
+            b.world.insert_resource(core);
             let expect: Option<Vec<u32>> = cj["cells"]
                 .as_array()
                 .map(|a| a.iter().map(|v| v.as_u64().unwrap() as u32).collect());
