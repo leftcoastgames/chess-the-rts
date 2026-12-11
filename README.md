@@ -47,6 +47,23 @@ so the editor always runs the latest build without any copying.  The demo
 (GAP-WIDE level I) shows one red cohort of 19 pawns marching left-to-right
 through the gap in the wall field; the terrain paints under it.
 
+## The Godot editor
+
+- **Frame the battlefield:** select `EditorOverviewCamera` in the scene tree,
+  press **Ctrl+0** (the editor view adopts that camera's framing).  It is
+  scene data — re-pose it freely; the rig ignores it at runtime.
+- **Frame any node:** select it and press **Z**.
+- **WASD crawls?** While in freelook (holding RMB), **the scroll wheel changes
+  the fly speed** — scroll up a few notches for this scene's scale (2800×1800
+  px).  The base speed is also in Editor Settings → Editors → 3D →
+  Viewport Navigation.
+- **The scene camera (`CameraRig/Camera3D`) belongs to the game** — the rig
+  poses it at runtime and ignores the editor.  Navigate with the editor's own
+  camera; use the overview camera for framing.
+- The terrain/water meshes are **baked** into `assets/terrain_default.res`
+  (visible with no runtime code).  After terrain-math changes:
+  `./tools/bake_terrain.sh`.
+
 ## Documentation map
 
 | Document | What it is |

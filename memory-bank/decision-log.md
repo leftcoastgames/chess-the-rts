@@ -194,3 +194,17 @@ fps-dependent (the classic bug); (2) even the correct formula double-counts
 the ramp if the gap is taken to the *post*-advance target — the gap is to
 the pre-advance target; the ramp term carries the motion.  Sim logic stays
 on the fixed 30 Hz accumulator (never sees frame delta).
+
+## D19 — 2026-12-10 — the movement pins are a binding backlog
+
+The user pinned six movement-design items (smooth OPEN-RANKS interleaving by
+individual spacing; column movement by wheeling one rank at a time; column →
+battle-line deployment preserving rank order end-to-end; in-place facing
+movements; the marching-drill playbook umbrella; movement noise for feel).
+All six live in `docs/design/movement_pins.md` with their specs and homes
+(plan 05 and the movement-AI plan that follows it).  Rulings: (1) the pins
+are **binding and ordered**, not suggestions — they ride D17's in-order law;
+(2) they are **post-port design changes** under D14 — behavior expectations
+move deliberately, each behind a recorded decision, verified by bars +
+determinism, with affected plan-01 fixtures re-baselined or retired with a
+note; (3) none starts before the plan that owns it.

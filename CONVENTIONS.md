@@ -37,6 +37,9 @@
    is the next item in the plan.  No cherry-picking ahead.
 6. **The view reads, never writes** — Godot draws snapshots and sends orders
    through `SimHost`; it never mutates simulation state by any other path.
+7. **The movement pins (D19)** — `docs/design/movement_pins.md` is the
+   binding, ordered backlog for movement-design changes; items land only in
+   their owning plan, under D14's deliberate-divergence rules.
 
 ## 3. Comment standards
 

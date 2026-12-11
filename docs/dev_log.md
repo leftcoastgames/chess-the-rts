@@ -167,3 +167,22 @@ AI orders pieces at tick 60!), and the inspiration aura (cleared via the
 type's general flag). With those off, FIELD L1/L2/L3 run byte-exact against
 the JS scenario battle — the standing muster, cohesion floor, and the L3 perf
 baseline are now pinned fixtures.
+
+## Addendum 0.8 — the ground reads like the prototype (2026-12-10)
+
+The user's report: black patches on the ground, no chessboard, editor-camera
+frustrations.  Root cause of the black: 04_world is z-up and flips normals on
+its height axis (nz); the faithful port kept the flip on the letter, not the
+axis, so half the quads lit from below in Godot's y-up world.  The ground now
+wears the prototype's actual treatment — `terrain.gdshader` (unshaded field +
+zoom-scaled checker, in-shader apron sun, vertex-alpha flags), water
+unshaded, bake guards for the whole class.  Editor workflow solved: scene
+camera runtime-only, `EditorOverviewCamera` + Ctrl+0, the freelook
+scroll-wheel speed fix documented in the README.  **D19 locked**: the six
+movement pins (OPEN-RANKS interleaving, column-by-ranks wheeling, column→line
+deployment, facing movements, the drill playbook, movement noise) are a
+binding ordered backlog — `docs/design/movement_pins.md`, plan 05+ homes,
+D14 divergence rules.  Also banked: Godot PackedColorArray is 8-bit (the JS's
+alpha-flag 2.0 clamps; we store 1.0 — the shader branches at 0.5 either way).
+GATE GREEN; heredoc relapse once (empty append, harmless) — editor-only law
+reconfirmed.

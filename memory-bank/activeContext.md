@@ -1,21 +1,23 @@
 # activeContext.md — the working state
 
-**Session (2026-12-10, 02b-fixes)**: the editor-demo slice landed — baked
-terrain meshes (`tools/bake_terrain.sh` → `assets/terrain_default.res`, shown
-in the editor with no runtime code), water guarded for lake-less courses,
-the billboard shader fixed (view-space basis, world-unit sizes — pawns
-grounded and zoom-scaling), the camera rebuilt (D18: exact ramp-chase,
-fps-independent, aspect-aware fit, re-fits on resize), and the smoke tier
-hardened (engine-error grep + the 27-run course cycle + the camera fps
-probe).  Found en route: a usize-underflow JS-ism in the passage cut
-(`want - dd`) that crashed every L3 course run — fixed and now guarded by
-the new tier.  **GATE GREEN** including both smoke tiers.
+**Session (2026-12-10, 02b-fix-2)**: the ground + editor-nav slice landed —
+the black patches were the z-up→y-up normal-flip trap (fixed on the height
+axis in `view_terrain.rs`), the ground now wears the prototype's faithful
+treatment (`terrain.gdshader`: unshaded field tiles + the zoom-scaled
+checker, the in-shader apron sun; vertex alpha carries the JS flag — stored
+as 1.0, Godot colors are 8-bit), water unshaded, meshes re-baked with new
+bake guards (normals up, alpha flags).  Editor navigation: the scene camera
+is runtime-only (`_cam.current = true` in `_ready`), `EditorOverviewCamera`
+frames the field (select + Ctrl+0), the README documents the freelook
+scroll-wheel speed fix.  **D19 locked**: the six movement pins are a binding,
+ordered backlog in `docs/design/movement_pins.md`.  **GATE GREEN.**
 
 **Next in the plan (D17, in order)**: 02c — selection and orders in the 3D
 scene (ray-pick via `pick_formation`, drag-box, R-click move) — then 02d's
 full HUD cards, then plan 03 (combat/morale/charges retires the
 neutralizations).  Parked notes: CROSS L3 behavior verification, release
-.so for heavy courses (`tools/demo.sh --release`).
+.so for heavy courses (`tools/demo.sh --release`).  The movement pins
+execute in plan 05 and the movement-AI plan — not before.
 
 ## Where the project is
 Plan 01 (the movement port) is CLOSED: all 18 scripted course-level pairs run
