@@ -22,6 +22,8 @@ var _box_to := Vector2.ZERO
 @onready var _drag_box: Panel = g.get_node("HUD/DragBox")
 
 var hovered := -1 ## the card the mouse is over — its cohort lights up
+var space_held := false ## Space: the move-preview overlay
+var preview_point := Vector2.INF ## the mouse ground point while previewing
 
 func set_hover(fi: int) -> void:
 	hovered = fi
@@ -39,20 +41,43 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	## UI Controls consume their events first — clicks on the HUD never land here
-	if event is InputEventKey and event.pressed and not event.echo:
-		_key(event.keycode)
+	if event is InputEventKey:
+		if event.pressed and not event.echo:
+			_key(event.keycode)
+		elif not event.pressed and event.keycode == KEY_SPACE:
+			space_held = false
 	elif event is InputEventMouseButton:
 		_mouse_button(event)
-	elif event is InputEventMouseMotion and _box_active:
-		_box_to = event.position
-		_update_drag_box()
+	elif event is InputEventMouseMotion:
+		if _box_active:
+			_box_to = event.position
+			_update_drag_box()
+		if space_held:
+			var gp = g.pick_ground(event.position)
+			if gp != null:
+				preview_point = gp
 
 func _key(k: int) -> void:
 	match k:
 		KEY_ESCAPE:
 			clear_selection()
 		KEY_SPACE:
-			_center_selection()
+			## the move-preview hold (02d-tweaks-3) — arrows + pips for every
+			## ordered cohort, the selected cohorts' hypothetical at half opacity
+			space_held = true
+			var gp = g.pick_ground(g.get_viewport().get_mouse_position())
+			if gp != null:
+				preview_point = gp
+		KEY_BACKSPACE:
+			## the halt order — every selected cohort stops where it stands
+			var any := false
+			for fi in selected:
+				if not g.sim.formation_alive(fi):
+					continue
+				g.sim.order_stop(fi)
+				any = true
+			if any:
+				g.flash("halt")
 		KEY_P:
 			g.set_paused(not g.is_paused())
 		KEY_H:
@@ -148,18 +173,6 @@ func issue_move(wx: float, wy: float) -> void:
 func clear_selection() -> void:
 	selected = {}
 	_update_drag_box()
-
-## JS centerSelection: the mean anchor of the selection; empty falls back to
-## framing the whole field
-func _center_selection() -> void:
-	var rig: Node = g.get_node("CameraRig")
-	if selected.is_empty():
-		rig.fit_field()
-		return
-	var acc := Vector2.ZERO
-	for fi in selected:
-		acc += g.sim.formation_anchor(fi)
-	rig.center_on(acc / selected.size())
 
 ## the smoke's entry points — the real selection/order path without projection
 func select_only(fi: int) -> void:

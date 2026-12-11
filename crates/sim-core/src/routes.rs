@@ -467,7 +467,7 @@ const ASTAR_STEP: [f64; 8] = [
 /// (Float32Array): the search computes in f64 and stores f32 at every write,
 /// and every comparison reads the f32 back — that mixed precision is part of
 /// the observable behaviour and is mirrored exactly.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AstarScratch {
     pub gs: Vec<f32>,
     pub fs: Vec<f32>,

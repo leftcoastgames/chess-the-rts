@@ -47,8 +47,9 @@ var heights := PackedFloat32Array()
 var witnessed := false
 var _flash_epoch := 0
 var _hud_t := 0.0
-var _bands := {} ## fi -> 0 individual / 1 cohort (per-cohort hysteresis state)
+var _band := 0 ## the global LOD band: 0 individual / 1 cohort (zoom-level toggle)
 var _labels := {} ## fi -> Label3D (the strength numbers)
+var _view_key := "" ## the tick|band|hover|selection key gating the per-man pass
 
 func _ready() -> void:
 	## boot the demo course, build the meshes, wire the HUD transport
@@ -74,9 +75,15 @@ func _process(delta: float) -> void:
 	if not witnessed and sim.tick() >= 30:
 		witnessed = true
 		print("HASH ", sim.position_hash())
-	var bands := _update_members()
-	_update_cohort_symbols(bands)
 	_update_checker()
+	## the view reads are tick-gated (02d-tweaks-3): the sim only changes on
+	## ticks — rebuild the per-man pass when the tick, the band, the hover or
+	## the selection changes, not once per render frame
+	var key := "%d|%d|%d|%s" % [sim.tick(), _band, input.hovered, str(input.selected.keys())]
+	if key != _view_key:
+		_view_key = key
+		_update_members()
+		_update_cohort_symbols()
 	_update_readout()
 	_hud_t += delta
 	if _hud_t >= 0.25:
@@ -86,7 +93,9 @@ func _process(delta: float) -> void:
 		hud.refresh_cards(sim)
 
 ## the checker cell follows the camera zoom (05_render.js): pixels-per-world-
-## unit from the viewport height and the rig's distance picks the LOD band
+## unit from the viewport height and the rig's distance picks the LOD band —
+## and the same ppu toggles the global unit band (02d-tweaks-3: all-or-
+## nothing by zoom, ±0.05 hysteresis so it never flickers at the boundary)
 func _update_checker() -> void:
 	var cam: Camera3D = $CameraRig/Camera3D
 	var vp_h := float(get_viewport().get_visible_rect().size.y)
@@ -98,6 +107,10 @@ func _update_checker() -> void:
 		band = 1
 	var mat: ShaderMaterial = terrain.material_override
 	mat.set_shader_parameter("cell", TILE_PX * CELL_TILES[band])
+	if _band == 1:
+		_band = 1 if ppu <= IND_BAND + LOD_HYST else 0
+	else:
+		_band = 1 if ppu <= IND_BAND - LOD_HYST else 0
 
 ## 04_world.js fieldAt — bilinear height at a sim point, diagonal (00-11)
 func _height_at(x: float, y: float) -> float:
@@ -130,10 +143,10 @@ func _setup_members() -> void:
 	## one instance per man; transforms and colours land in _update_members
 	members.multimesh.instance_count = sim.member_count()
 
-func _update_members() -> Dictionary:
+func _update_members() -> void:
 	## per frame: place every man on the terrain, tint by the cohort colour
-	## (the D21 hue-range jitter) and the cohesion curve, hide men whose
-	## cohort is in cohort LOD; returns the band map for the symbol pass
+	## (the D21 hue-range jitter) and the cohesion curve, hide men when the
+	## global zoom band is COHORT (the symbol carries the display)
 	var pts := sim.member_positions()
 	var armies := sim.member_armies()
 	var cohs := sim.member_cohesion()
@@ -142,14 +155,11 @@ func _update_members() -> Dictionary:
 	var cids := sim.member_color_ids()
 	var sel: Dictionary = input.selected
 	var mm := members.multimesh
-	var bands := {}
 	for i in pts.size():
 		var fi: int = fids[i]
-		if not bands.has(fi):
-			bands[fi] = _band_for(fi)
 		var p := pts[i]
 		var t := Transform3D(Basis.IDENTITY, Vector3(p.x, _height_at(p.x, p.y) + 9.0, p.y))
-		if bands[fi] == 1:
+		if _band == 1:
 			## the cohort symbol carries the display — hide the men
 			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
 			mm.set_instance_color(i, Color(0.0, 0.0, 0.0, 0.0))
@@ -166,35 +176,19 @@ func _update_members() -> Dictionary:
 		mm.set_instance_color(i, col)
 		## the unit sprite: the atlas cell of the man's cohort's dominant type
 		mm.set_instance_custom_data(i, Color(float(cells[i]), 0.0, 0.0, 0.0))
-	return bands
 
-## the two-band per-cohort cut (02d-tweaks-2): individuals at ppu >= 1.0
-## (CONFIG LOD_INDIVIDUAL), the cohort symbol below it, with ±0.05
-## hysteresis (CONFIG LOD_HYST) so a band never flickers at the boundary
-func _band_for(fi: int) -> int:
-	var a := sim.formation_anchor(fi)
-	var cam: Camera3D = $CameraRig/Camera3D
-	var d := cam.global_position.distance_to(Vector3(a.x, 0.0, a.y))
-	var vp_h := float(get_viewport().get_visible_rect().size.y)
-	var ppu := vp_h / (2.0 * maxf(d, 1.0) * tan(deg_to_rad(cam.fov) * 0.5))
-	var cur: int = _bands.get(fi, 0)
-	if cur == 1:
-		return 1 if ppu <= IND_BAND + LOD_HYST else 0
-	return 1 if ppu <= IND_BAND - LOD_HYST else 0
-
-func _update_cohort_symbols(bands: Dictionary) -> void:
-	## band-1 cohorts draw ONE symbol at their centroid — the dominant unit's
-	## glyph, darkened by low cohesion — with the strength number beside it
+func _update_cohort_symbols() -> void:
+	## cohort-LOD cohorts draw ONE symbol at their centroid — the dominant
+	## unit's glyph, darkened by low cohesion — with the strength number
 	var mm := cohort_symbols.multimesh
 	var n := sim.formation_count()
 	if mm.instance_count != n:
 		mm.instance_count = n
 	for fi in n:
-		var band: int = bands.get(fi, 0)
 		var a := sim.formation_anchor(fi)
 		var sym_t: Transform3D
 		var col: Color
-		if band == 1:
+		if _band == 1:
 			var base: Color = Palette.cohort_color(sim.formation_army(fi), sim.formation_color_id(fi))
 			var lit: float = lerpf(SYM_DARK, 1.0, sim.formation_cohesion(fi))
 			col = Color(base.r * lit, base.g * lit, base.b * lit, 1.0)
@@ -206,8 +200,8 @@ func _update_cohort_symbols(bands: Dictionary) -> void:
 		mm.set_instance_color(fi, col)
 		mm.set_instance_custom_data(fi, Color(float(sim.formation_cell(fi)), 0.0, 0.0, 0.0))
 		var lbl: Label3D = _label_for(fi)
-		lbl.visible = band == 1
-		if band == 1:
+		lbl.visible = _band == 1
+		if _band == 1:
 			lbl.text = str(sim.formation_men(fi))
 			lbl.position = Vector3(a.x, _height_at(a.x, a.y) + 70.0, a.y)
 
@@ -294,7 +288,9 @@ func pick_ground(mp: Vector2) -> Variant:
 func _step_once() -> void:
 	## a single fixed tick (stepping while paused)
 	sim.step()
-	_update_cohort_symbols(_update_members())
+	_update_checker()
+	_update_members()
+	_update_cohort_symbols()
 	_update_readout()
 
 func _set_speed(idx: int) -> void:
