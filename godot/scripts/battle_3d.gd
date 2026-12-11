@@ -50,6 +50,7 @@ var grid := Vector2i.ZERO
 var heights := PackedFloat32Array()
 var witnessed := false
 var _flash_epoch := 0
+var _hud_t := 0.0
 
 func _ready() -> void:
 	## boot the demo course, build the meshes, wire the HUD transport
@@ -78,6 +79,12 @@ func _process(delta: float) -> void:
 	_update_members()
 	_update_checker()
 	_update_readout()
+	_hud_t += delta
+	if _hud_t >= 0.25:
+		_hud_t = 0.0
+		## the 07_hud tick: army strength + the selected-cohort cards
+		hud.set_strength(sim.army_member_count(0), sim.army_member_count(1))
+		hud.refresh_cards(sim, input.selected)
 
 ## the checker cell follows the camera zoom (05_render.js): pixels-per-world-
 ## unit from the viewport height and the rig's distance picks the LOD band

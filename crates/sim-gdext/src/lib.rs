@@ -8,6 +8,7 @@ use godot::prelude::*;
 use sim_core::battle::Battle;
 use sim_core::courses;
 use sim_core::view_terrain;
+use sim_data::tables;
 
 struct ChessSimExtension;
 
@@ -497,5 +498,101 @@ impl SimHost {
                 !f.removed && !f.members.is_empty()
             }
         })
+    }
+
+    /// The formation's cohesion (0-100 → 0-1) — the card's cohesion bar.
+    #[func]
+    pub fn formation_cohesion(&self, formation: i32) -> f32 {
+        self.battle.as_ref().map_or(0.0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                (b.form(fi).cohesion as f32 / 100.0).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        })
+    }
+
+    /// The formation's morale (0-100 → 0-1) — the card's morale bar.
+    #[func]
+    pub fn formation_morale(&self, formation: i32) -> f32 {
+        self.battle.as_ref().map_or(0.0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                (b.form(fi).morale as f32 / 100.0).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        })
+    }
+
+    /// The morale state ordinal (0 steady / 1 wavering / 2 routing) — the
+    /// card's colored state line (07_hud STATE_LABEL/STATE_COLOR).
+    #[func]
+    pub fn formation_state(&self, formation: i32) -> i32 {
+        use sim_core::battle::MoraleState;
+        self.battle.as_ref().map_or(0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                match b.form(fi).state {
+                    MoraleState::Steady => 0,
+                    MoraleState::Wavering => 1,
+                    MoraleState::Routing => 2,
+                }
+            } else {
+                0
+            }
+        })
+    }
+
+    /// The formation type's chess glyph (♙ ♟ ♖ …) — from the ONE table.
+    #[func]
+    pub fn formation_glyph(&self, formation: i32) -> String {
+        self.battle.as_ref().map_or(String::new(), |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                tables::unit(b.form(fi).dominant).glyph.to_string()
+            } else {
+                String::new()
+            }
+        })
+    }
+
+    /// The cohesion band label (the ONE table's COH_BANDS, JS U.cohLabel).
+    #[func]
+    pub fn formation_coh_label(&self, formation: i32) -> String {
+        self.battle.as_ref().map_or(String::new(), |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                let c = b.form(fi).cohesion;
+                for band in tables::COH_BANDS {
+                    if c >= band.min {
+                        return band.label.to_string();
+                    }
+                }
+                "?".to_string()
+            } else {
+                String::new()
+            }
+        })
+    }
+
+    /// Live member count for one army — the strength line (07_hud tick).
+    #[func]
+    pub fn army_member_count(&self, army: i32) -> i32 {
+        let Some(b) = self.battle.as_ref() else {
+            return 0;
+        };
+        let mut n = 0i32;
+        for i in 0..b.core().members.len() {
+            let m = b.mem(i);
+            if !m.dead {
+                let fi = m.formation;
+                if fi < b.core().formations.len() && b.form(fi).army == army.max(0) as usize {
+                    n += 1;
+                }
+            }
+        }
+        n
     }
 }
