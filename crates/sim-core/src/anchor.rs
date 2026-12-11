@@ -68,14 +68,13 @@ impl UnitBlocker {
         !self.holders(core, world, fi, x, y).is_empty()
     }
 
-    /// every holder has no order in hand
+    /// every holder has no order in hand — D22: diagnostic only, the goal-wait cut that consulted it is retired (the block waits instead); plan 03's attack leg may revive it
     pub fn parked_at(&self, core: &CoreState, world: &World, fi: usize, x: f64, y: f64) -> bool {
         let h = self.holders(core, world, fi, x, y);
         !h.is_empty() && h.iter().all(|&k| self.rects[k].parked)
     }
 
-    /// every holder is parked, or stands still with an order (slower than a
-    /// quarter of its walking pace — a crawling jam is not getting out of the way)
+    /// every holder is parked, or stands still with an order (slower than a quarter of its walking pace — a crawling jam is not getting out of the way) — D22: diagnostic only, see parked_at
     pub fn resting_at(&self, core: &CoreState, world: &World, fi: usize, x: f64, y: f64) -> bool {
         let h = self.holders(core, world, fi, x, y);
         !h.is_empty()
@@ -371,7 +370,7 @@ impl Battle {
             }
         }
 
-        // ---- ground for the order point: a friendly block parked on it is not walked through; a friend merely passing through is waited out (looked at every fifth tick) ----
+        // ---- ground for the order point: a friendly block parked on it is not walked through; a friend merely passing through is waited out (looked at every fifth tick).  D22: a parked or resting friend no longer CUTS the order — the player's target is the single source of truth, the block waits at the wait point and resumes when the way clears.  The cut survives for the attack leg only (plan 03). ----
         let wait_pt: Option<(f64, f64)>;
         {
             let f_id = form(core, world, fi).id;
@@ -387,36 +386,28 @@ impl Battle {
                     None
                 };
                 let p: Option<(f64, f64)> = None;
-                let mut cut = attacking;
+                let cut = attacking;
                 let mut p = p;
                 if let Some(ub) = &avoid
                     && let Some(g) = goal
+                    && ub.blocked(core, world, fi, g.0, g.1)
                 {
-                    if ub.blocked(core, world, fi, g.0, g.1) {
-                        // the nearest tile the parked friend does not cover, measured from the anchor (03_sim 1062)
-                        let ub_owned = ub;
-                        let fi_us = fi;
-                        p = core.field.nearest_open_tile(
-                            g.0,
-                            g.1,
-                            Some(form(core, world, fi).anchor_x),
-                            Some(form(core, world, fi).anchor_y),
-                            Some(&|x: f64, y: f64| ub_owned.blocked(core, world, fi_us, x, y)),
-                        );
-                    }
-                    let gwt = form(core, world, fi)._goal_wait_t;
-                    cut = cut
-                        || ub.parked_at(core, world, fi, g.0, g.1)
-                        || (gwt > cfg::GOAL_WAIT_MAX && ub.resting_at(core, world, fi, g.0, g.1));
+                    // the nearest tile the parked friend does not cover, measured from the anchor (03_sim 1062)
+                    let ub_owned = ub;
+                    let fi_us = fi;
+                    p = core.field.nearest_open_tile(
+                        g.0,
+                        g.1,
+                        Some(form(core, world, fi).anchor_x),
+                        Some(form(core, world, fi).anchor_y),
+                        Some(&|x: f64, y: f64| ub_owned.blocked(core, world, fi_us, x, y)),
+                    );
                 }
                 if probe_ran {
                     if let Some(pp) = p {
                         if cut {
                             form_mut(core, world, fi)._goal_wait_pt = None;
                             goal = Some(pp);
-                            if !attacking {
-                                form_mut(core, world, fi).dest = Some(pp);
-                            }
                         } else {
                             form_mut(core, world, fi)._goal_wait_pt = Some(pp);
                         }

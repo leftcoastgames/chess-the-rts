@@ -109,7 +109,98 @@ fn order_place_slides_onto_ground() {
     );
 }
 
-// __WITNESSES__
+// __D22__
+/// D22: a friend parked on the goal never moves the target.  The cohort walks
+/// to the wait point, stands (the goal physically held), and resumes the
+/// moment the friend leaves — `dest` stays the player's point throughout.
+#[test]
+fn a_parked_friend_never_moves_the_target() {
+    let run = |blocker_leaves: bool| -> Battle {
+        let (mut b, watches) = courses::build_course("GAP-WIDE", 1);
+        for wch in &watches {
+            if let Some((ox, oy)) = wch.order {
+                b.order_move(wch.formation, ox, oy);
+            }
+        }
+        // a cohort parked square on the march's goal (1900, 800)
+        let blocker = b.muster_at(0, "pawnL", 19, 1900.0, 800.0, 0.0, "The Wall".into(), 10);
+        // the march + the wait: the blocker enters overlap range in the final approach, the wait point engages, the block walks to it and settles
+        for _ in 0..1450 {
+            b.update(1.0 / 30.0);
+        }
+        if blocker_leaves {
+            // the escape is perpendicular off the line, so the blocker's own march never drags across the goal corridor again
+            b.order_move(blocker, 1900.0, 350.0);
+            for _ in 1450..1700 {
+                b.update(1.0 / 30.0);
+            }
+        }
+        b
+    };
+    let waiting = run(false);
+    {
+        let f = waiting.form(0);
+        let (dx, dy) = f
+            .dest
+            .expect("the order stands — the target is never relocated");
+        assert!(
+            (dx - 1900.0).abs() + (dy - 800.0).abs() < 0.01,
+            "the target must stay where the player put it: ({}, {})",
+            dx,
+            dy
+        );
+        assert!(
+            f._goal_wait_pt.is_some(),
+            "the block waits at the wait point beside the parked friend"
+        );
+        let off = ((f.anchor_x - 1900.0).powi(2) + (f.anchor_y - 800.0).powi(2)).sqrt();
+        assert!(
+            off > 30.0,
+            "the friend physically holds the goal: {} px",
+            off
+        );
+        assert!(
+            !f.moving,
+            "the block stands at the wait point (moving flag clear)"
+        );
+        let wp = f._goal_wait_pt.expect("the wait point");
+        let woff = ((f.anchor_x - wp.0).powi(2) + (f.anchor_y - wp.1).powi(2)).sqrt();
+        assert!(
+            woff <= 30.0,
+            "the block stands at its wait point: {} px",
+            woff
+        );
+    }
+    // and when the friend leaves, the cohort resumes onto the untouched target
+    let resumed = run(true);
+    {
+        let f = resumed.form(0);
+        assert!(f.dest.is_none(), "the cohort resumed and arrived");
+        let off = ((f.anchor_x - 1900.0).powi(2) + (f.anchor_y - 800.0).powi(2)).sqrt();
+        assert!(
+            off <= 4.0,
+            "the cohort stands on the player's point: {} px",
+            off
+        );
+    }
+    // determinism, and the run differs from an unblocked march
+    assert_eq!(waiting.trace_hash(), run(false).trace_hash());
+    let (mut control, watches) = courses::build_course("GAP-WIDE", 1);
+    for wch in &watches {
+        if let Some((ox, oy)) = wch.order {
+            control.order_move(wch.formation, ox, oy);
+        }
+    }
+    for _ in 0..1450 {
+        control.update(1.0 / 30.0);
+    }
+    assert_ne!(
+        waiting.trace_hash(),
+        control.trace_hash(),
+        "the parked friend must actually matter"
+    );
+}
+
 /// The place order is deterministic, changes the run, and the witness is
 /// pinned (mirrored verbatim by smoke_orders.gd's PLACE leg — its
 /// place_front drag (700,500)->(900,500) lands at this exact order).

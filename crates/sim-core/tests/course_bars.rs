@@ -11,10 +11,10 @@ fn course_bars() {
         ("BOULDERS", 45.0, 1.8),    // ref: 1.27/1.57, 80.8/73.2
         ("CHANNEL", 45.0, 1.3),     // ref: 0.83/1.13, 83.8/77.8
         ("OPEN-RANKS", 45.0, 2.3),  // ref: 2.1/1.8, 55.7/73.3 — close-ranks jam
-        ("OVERTAKE", 45.0, 1.3),    // ref: 0.77/1.13, 85/88.4
+        ("OVERTAKE", 45.0, 1.3), // ref: 0.77/1.23, 94.1/88.3 (D22 re-script: the pawns halt at 1500 — 22.4/26.7 s, no end-game cut)
         ("FRIEND-LINE", 15.0, 3.2), // ref: 1.87/3.0 cap, 16.4/27.7 — crossing
-        ("CONVOY", 45.0, 2.4),      // ref: 0.83/2.2, 53.9/88.6
-        ("CROSS", 45.0, 3.2),       // ref: 3.0 cap both levels, 85.6/73.5
+        ("CONVOY", 45.0, 3.2), // ref: 0.83/3.0 cap, 94.1/60.1 (D22 re-script: halts in depth at 1400/1700/2000 — 31/44.2/24.9 s; the L2 pawn threading rides the stuck cap like FRIEND-LINE's crossings)
+        ("CROSS", 45.0, 3.2),  // ref: 3.0 cap both levels, 85.6/73.5
     ];
     for (course, coh_bar, stuck_bar) in bars {
         for level in [1usize, 2] {
