@@ -10,7 +10,6 @@ render_mode unshaded, cull_disabled, depth_draw_opaque;
 // 05_render's BRIGHT_MIN brightening mixes from it.
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform float size_world = 18.0;
-uniform float bright_min : hint_range(0.0, 1.0) = 0.42;
 uniform float atlas_cells = 10.0;
 uniform float scissor : hint_range(0.0, 1.0) = 0.5;
 
@@ -29,6 +28,7 @@ void fragment() {
 	// spelling (there is no alpha_scissor render_mode; the editor caught it)
 	ALPHA_SCISSOR_THRESHOLD = scissor;
 	ALPHA = tex.a;
-	float lit = mix(bright_min, 1.0, COLOR.a);
-	ALBEDO = COLOR.rgb * lit;
+	// the lit factor arrives finished in COLOR.a (Palette.lit_for — the
+	// cohesion curve is a view law, computed once per man in GDScript)
+	ALBEDO = COLOR.rgb * COLOR.a;
 }

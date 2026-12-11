@@ -239,3 +239,36 @@ are **binding and ordered**, not suggestions — they ride D17's in-order law;
 move deliberately, each behind a recorded decision, verified by bars +
 determinism, with affected plan-01 fixtures re-baselined or retired with a
 note; (3) none starts before the plan that owns it.
+
+## D21 — 2026-12-10 — the palette law: terrain darker, armies brighter
+
+The user ruled the contrast model after the light-red army got lost against
+the light-brown terrain: **terrain is darker hues, armies are brighter
+hues** — the ground reads as background for the units (the demo's dark
+green / deep blue look was the target).  Rulings:
+
+1. **Eight player-army hues, LOCKED** (red #E43B3B, blue #4D78E8, yellow
+   #E8C51E, green #3FBF5A, orange #EE7E2D, magenta #D14FD1, cyan #35C8D8,
+   purple #9A4DE8) — lives in `godot/scripts/palette.gd` (`class_name
+   Palette`), the single source for scene scripts.
+2. **Per-cohort hue-range jitter**: each cohort's colour is its army hue
+   jittered ±8° hue / ±0.06 sat-val by the cohort's `color_id` — adjacent
+   cohorts read apart even in perfect formation.  `Formation.color_id`
+   (u32) = the formation index at muster; **no rng draw** (the battle rng
+   stream is hashed into the frozen trace fixtures); the h2 serializer never
+   emits it.  Forward semantics for 02e: split → fresh id; merge → the
+   larger unit's id, or a fresh one for similar-sized joins.
+3. **The cohesion light curve**: full colour at/above 2/3 cohesion; below,
+   shading towards a still-quite-visible floor (0.65) — keeps "light = low
+   cohesion" without vanishing units.
+4. **The darker terrain palette** (view_terrain.rs, presentation-only — no
+   oracle): plains dark olive, forest deep green, hill dark umber, rock dark
+   slate, lake bed deep blue, apron darker still, water deep blue.
+5. **The REJECTED tier**: the dark-rim / mass-carries-colour shader passes —
+   hard no; the hollow/filled glyph convention stays, contrast comes from
+   the palette law.
+6. **The two-band per-cohort LOD** (the prototype's 3-band ladder, fixed):
+   band **individual** at ppu ≥ 1.0 (CONFIG LOD_INDIVIDUAL) — the glyph
+   billboards; band **cohort** below — ONE symbol per cohort (the dominant
+   unit's glyph, large, army-coloured × cohesion-darkness) with a strength
+   number (Label3D).  Per-cohort ±0.05 hysteresis; sim untouched.

@@ -7,8 +7,11 @@
 ## Consumes: assets/glyph_font.ttf (extract_font.mjs), sim-data TYPES order.
 extends SceneTree
 
-const CELL := 128
-const FONT_SIZE := 96
+const CELL := 256
+const FONT_SIZE := 192
+## the visibility ruling (02d-tweaks-2): ~0.5 embolden fattens every stroke
+## so the outline glyphs read at distance
+const EMBOLDEN := 0.5
 ## sim-data TYPES order — the bridge's formation_cell() indexes the same array
 const GLYPHS := "♙♟♗♝♘♞♖♜♔♛"
 
@@ -17,8 +20,12 @@ var _label: Label
 var _state := -1 ## -1 boot, i = capturing glyph i, -2 abort
 
 func _initialize() -> void:
-	var font := FontFile.new()
-	font.data = FileAccess.get_file_as_bytes("res://assets/glyph_font.ttf")
+	var base := FontFile.new()
+	base.data = FileAccess.get_file_as_bytes("res://assets/glyph_font.ttf")
+	## the embolden lives on the variation wrapper, not the raw FontFile
+	var font := FontVariation.new()
+	font.base_font = base
+	font.variation_embolden = EMBOLDEN
 	_vp = SubViewport.new()
 	_vp.size = Vector2i(CELL * 2, CELL * 2)
 	_vp.transparent_bg = true

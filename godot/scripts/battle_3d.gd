@@ -17,19 +17,13 @@ func _terrain_mesh() -> ArrayMesh:
 
 const STEP := 1.0 / 30.0
 const TILE_PX := 32.0
-const TILE_COLORS := {
-	0: Color(0.47, 0.43, 0.29),
-	1: Color(0.34, 0.50, 0.27),
-	2: Color(0.62, 0.51, 0.31),
-	3: Color(0.55, 0.55, 0.53),
-	4: Color(0.27, 0.39, 0.47),
-}
-const ARMY_COLORS := [Color(0.886, 0.231, 0.231), Color(0.302, 0.471, 0.910)]
-const BRIGHT_MIN := 0.42
+const IND_BAND := 1.0  ## CONFIG LOD_INDIVIDUAL — the individual/cohort cut
+const LOD_HYST := 0.05 ## CONFIG LOD_HYST — no band flicker at the boundary
+const SYM_DARK := 0.4  ## the cohort symbol's cohesion-darkness floor
 ## the checker's zoom bands — 05_render.js: CELL_TILES [2, 4, 8] tiles per
 ## checker cell at the CONFIG ppu thresholds (mirrored presentation constants)
-const LOD_INDIVIDUAL := 1.0
-const LOD_COHORT := 0.42
+const CHECK_LOD_INDIVIDUAL := 1.0
+const CHECK_LOD_COHORT := 0.42
 const CELL_TILES := [2.0, 4.0, 8.0]
 const COURSES := [
 	"PARADE", "GAP-WIDE", "GAP-NARROW", "BOULDERS", "CHANNEL", "OPEN-RANKS",
@@ -39,6 +33,8 @@ const COURSES := [
 @onready var terrain: MeshInstance3D = $Terrain
 @onready var water: MeshInstance3D = $Water
 @onready var members: MultiMeshInstance3D = $Members
+@onready var cohort_symbols: MultiMeshInstance3D = $CohortSymbols
+@onready var cohort_labels: Node3D = $CohortLabels
 @onready var hud: CanvasLayer = $HUD
 @onready var input: Node = $InputController
 
@@ -51,6 +47,8 @@ var heights := PackedFloat32Array()
 var witnessed := false
 var _flash_epoch := 0
 var _hud_t := 0.0
+var _bands := {} ## fi -> 0 individual / 1 cohort (per-cohort hysteresis state)
+var _labels := {} ## fi -> Label3D (the strength numbers)
 
 func _ready() -> void:
 	## boot the demo course, build the meshes, wire the HUD transport
@@ -76,7 +74,8 @@ func _process(delta: float) -> void:
 	if not witnessed and sim.tick() >= 30:
 		witnessed = true
 		print("HASH ", sim.position_hash())
-	_update_members()
+	var bands := _update_members()
+	_update_cohort_symbols(bands)
 	_update_checker()
 	_update_readout()
 	_hud_t += delta
@@ -93,9 +92,9 @@ func _update_checker() -> void:
 	var vp_h := float(get_viewport().get_visible_rect().size.y)
 	var ppu := vp_h / (2.0 * maxf($CameraRig.dist, 1.0) * tan(deg_to_rad(cam.fov) * 0.5))
 	var band := 2
-	if ppu >= LOD_INDIVIDUAL:
+	if ppu >= CHECK_LOD_INDIVIDUAL:
 		band = 0
-	elif ppu >= LOD_COHORT:
+	elif ppu >= CHECK_LOD_COHORT:
 		band = 1
 	var mat: ShaderMaterial = terrain.material_override
 	mat.set_shader_parameter("cell", TILE_PX * CELL_TILES[band])
@@ -131,31 +130,100 @@ func _setup_members() -> void:
 	## one instance per man; transforms and colours land in _update_members
 	members.multimesh.instance_count = sim.member_count()
 
-func _update_members() -> void:
-	## per frame: place every man on the terrain, tint by army and cohesion,
-	## whitening selected and hovered cohorts (05_render's selection read)
+func _update_members() -> Dictionary:
+	## per frame: place every man on the terrain, tint by the cohort colour
+	## (the D21 hue-range jitter) and the cohesion curve, hide men whose
+	## cohort is in cohort LOD; returns the band map for the symbol pass
 	var pts := sim.member_positions()
 	var armies := sim.member_armies()
 	var cohs := sim.member_cohesion()
 	var fids := sim.member_formations()
 	var cells := sim.member_cells()
+	var cids := sim.member_color_ids()
 	var sel: Dictionary = input.selected
 	var mm := members.multimesh
+	var bands := {}
 	for i in pts.size():
+		var fi: int = fids[i]
+		if not bands.has(fi):
+			bands[fi] = _band_for(fi)
 		var p := pts[i]
 		var t := Transform3D(Basis.IDENTITY, Vector3(p.x, _height_at(p.x, p.y) + 9.0, p.y))
+		if bands[fi] == 1:
+			## the cohort symbol carries the display — hide the men
+			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
+			mm.set_instance_color(i, Color(0.0, 0.0, 0.0, 0.0))
+			mm.set_instance_custom_data(i, Color(0.0, 0.0, 0.0, 0.0))
+			continue
 		mm.set_instance_transform(i, t)
-		var base: Color = ARMY_COLORS[armies[i]] if armies[i] < ARMY_COLORS.size() else ARMY_COLORS[0]
-		var coh := clampf(cohs[i], 0.0, 1.0)
-		var lit := BRIGHT_MIN + (1.0 - BRIGHT_MIN) * coh
-		var col := Color(base.r * lit, base.g * lit, base.b * lit)
-		if sel.has(fids[i]):
-			col = col.lerp(Color(1.0, 1.0, 1.0), 0.45)
-		elif fids[i] == input.hovered:
-			col = col.lerp(Color(1.0, 1.0, 1.0), 0.25)
+		var base: Color = Palette.cohort_color(armies[i], cids[i])
+		var lit: float = Palette.lit_for(cohs[i])
+		var col := Color(base.r, base.g, base.b, lit)
+		if sel.has(fi):
+			col = col.lerp(Color(1.0, 1.0, 1.0, lit), 0.45)
+		elif fi == input.hovered:
+			col = col.lerp(Color(1.0, 1.0, 1.0, lit), 0.25)
 		mm.set_instance_color(i, col)
 		## the unit sprite: the atlas cell of the man's cohort's dominant type
 		mm.set_instance_custom_data(i, Color(float(cells[i]), 0.0, 0.0, 0.0))
+	return bands
+
+## the two-band per-cohort cut (02d-tweaks-2): individuals at ppu >= 1.0
+## (CONFIG LOD_INDIVIDUAL), the cohort symbol below it, with ±0.05
+## hysteresis (CONFIG LOD_HYST) so a band never flickers at the boundary
+func _band_for(fi: int) -> int:
+	var a := sim.formation_anchor(fi)
+	var cam: Camera3D = $CameraRig/Camera3D
+	var d := cam.global_position.distance_to(Vector3(a.x, 0.0, a.y))
+	var vp_h := float(get_viewport().get_visible_rect().size.y)
+	var ppu := vp_h / (2.0 * maxf(d, 1.0) * tan(deg_to_rad(cam.fov) * 0.5))
+	var cur: int = _bands.get(fi, 0)
+	if cur == 1:
+		return 1 if ppu <= IND_BAND + LOD_HYST else 0
+	return 1 if ppu <= IND_BAND - LOD_HYST else 0
+
+func _update_cohort_symbols(bands: Dictionary) -> void:
+	## band-1 cohorts draw ONE symbol at their centroid — the dominant unit's
+	## glyph, darkened by low cohesion — with the strength number beside it
+	var mm := cohort_symbols.multimesh
+	var n := sim.formation_count()
+	if mm.instance_count != n:
+		mm.instance_count = n
+	for fi in n:
+		var band: int = bands.get(fi, 0)
+		var a := sim.formation_anchor(fi)
+		var sym_t: Transform3D
+		var col: Color
+		if band == 1:
+			var base: Color = Palette.cohort_color(sim.formation_army(fi), sim.formation_color_id(fi))
+			var lit: float = lerpf(SYM_DARK, 1.0, sim.formation_cohesion(fi))
+			col = Color(base.r * lit, base.g * lit, base.b * lit, 1.0)
+			sym_t = Transform3D(Basis.IDENTITY, Vector3(a.x, _height_at(a.x, a.y) + 22.0, a.y))
+		else:
+			sym_t = Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO)
+			col = Color(0.0, 0.0, 0.0, 0.0)
+		mm.set_instance_transform(fi, sym_t)
+		mm.set_instance_color(fi, col)
+		mm.set_instance_custom_data(fi, Color(float(sim.formation_cell(fi)), 0.0, 0.0, 0.0))
+		var lbl: Label3D = _label_for(fi)
+		lbl.visible = band == 1
+		if band == 1:
+			lbl.text = str(sim.formation_men(fi))
+			lbl.position = Vector3(a.x, _height_at(a.x, a.y) + 70.0, a.y)
+
+## the strength-number label for a cohort — created lazily, one per cohort
+func _label_for(fi: int) -> Label3D:
+	if not _labels.has(fi):
+		var l := Label3D.new()
+		l.billboard = 1
+		l.font_size = 96
+		l.pixel_size = 0.28
+		l.outline_size = 24
+		l.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
+		l.modulate = Color(1, 1, 1)
+		cohort_labels.add_child(l)
+		_labels[fi] = l
+	return _labels[fi]
 
 func _wire_hud() -> void:
 	## populate the pickers and connect the transport signals
@@ -226,7 +294,7 @@ func pick_ground(mp: Vector2) -> Variant:
 func _step_once() -> void:
 	## a single fixed tick (stepping while paused)
 	sim.step()
-	_update_members()
+	_update_cohort_symbols(_update_members())
 	_update_readout()
 
 func _set_speed(idx: int) -> void:

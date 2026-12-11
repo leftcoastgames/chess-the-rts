@@ -15,9 +15,8 @@ const STATE_COLOR := [
 	Color(1.0, 0.357, 0.302), ## routing — red
 ]
 const ATLAS := preload("res://assets/unit_atlas.png")
-const CELL_PX := 128.0
+const CELL_PX := 256.0
 const CARD_SCENE := preload("res://scenes/card.tscn")
-const ARMY_COLORS := [Color(0.886, 0.231, 0.231), Color(0.302, 0.471, 0.910)]
 
 var _cards := {} ## fi -> card node
 var _card_key := ""
@@ -63,16 +62,15 @@ func card_count() -> int:
 func toggle_help() -> void:
 	help.visible = not help.visible
 
-## the JS borderColor = the army color — duplicate the panel stylebox per card
+## the army base hue (the border) and the per-cohort jittered colour
+## (the sprite tint) — D21: the hue range makes neighbours read apart
 func _style_card(card: PanelContainer, army: int) -> void:
-	var col: Color = ARMY_COLORS[army] if army < ARMY_COLORS.size() else ARMY_COLORS[0]
 	var sb: StyleBoxFlat = card.get_theme_stylebox("panel").duplicate()
-	sb.border_color = col
+	sb.border_color = Palette.ARMY[army % Palette.ARMY.size()]
 	card.add_theme_stylebox_override("panel", sb)
 
 func _update_card(card: PanelContainer, sim: SimHost, fi: int) -> void:
-	var army: int = sim.formation_army(fi)
-	var tint: Color = ARMY_COLORS[army] if army < ARMY_COLORS.size() else ARMY_COLORS[0]
+	var tint: Color = Palette.cohort_color(sim.formation_army(fi), sim.formation_color_id(fi))
 	## the big sprite: the dominant type's atlas cell, army-tinted
 	var at := AtlasTexture.new()
 	at.atlas = ATLAS

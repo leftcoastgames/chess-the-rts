@@ -1,5 +1,26 @@
 # Progress
 
+## Working now (02d-tweaks-2 — visibility, 2026-12-10)
+
+- **D21, the palette law**: terrain darker (dark olive / deep green / umber /
+  slate / deep blue in view_terrain.rs + the darker water), armies brighter
+  (8 locked hues in `palette.gd`), the per-cohort hue-range jitter
+  (`Formation.color_id`, no rng draw, serializer-excluded, 02e merge/split
+  semantics recorded).
+- **The cohesion curve**: full colour ≥ 2/3, a 0.65 lit floor below
+  (`Palette.lit_for`); the shader takes the finished factor in COLOR.a.
+- **The two-band per-cohort LOD**: individual glyphs at ppu ≥ 1.0; below,
+  ONE cohort symbol per cohort (dominant glyph, army × cohesion-darkness,
+  64-unit) + a strength-number Label3D; ±0.05 hysteresis; men zero-scaled in
+  cohort band.  Scene nodes: `CohortSymbols` + `CohortLabels`.
+- **The atlas re-baked**: 256 px cells, `variation_embolden = 0.5` (the
+  embolden lives on FontVariation, not FontFile) — thicker strokes, mips on.
+- **The shader scissor fix**: `ALPHA_SCISSOR_THRESHOLD` in fragment (no
+  alpha_scissor render_mode in 4.7); the windowed shader check banked — the
+  headless gate cannot compile shaders.
+- The PARADE showcase (default course) now shows two DF-named pawn cohorts —
+  heavy parked, light overtaking — with the card table + cohort LOD live.
+
 ## Working now (02d — the HUD, 2026-12-10)
 
 - **The strength line** (`♙ n · ♟ m`, live per-army counts via

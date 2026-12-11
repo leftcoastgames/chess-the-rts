@@ -11,7 +11,9 @@ const MeshBuilderScript := preload("res://scripts/mesh_builder.gd")
 func _initialize() -> void:
 	var sim := SimHost.new()
 	root.add_child(sim)
-	sim.reset(20261205)
+	## the editor preview shows the walled showcase field — load it explicitly
+	## (the scene default course is PARADE, a plain field)
+	sim.load_course("GAP-WIDE", 1)
 	var terrain_mesh := MeshBuilderScript.terrain_mesh(sim)
 	var water_mesh := MeshBuilderScript.water_mesh(sim)
 	## mesh-stats guard (the black-quad class): every terrain normal faces up
