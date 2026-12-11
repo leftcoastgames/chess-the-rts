@@ -270,3 +270,54 @@ MERGE/SPLIT/PLACE legs assert through the 3D scene's input controller.
   orders) — 18/18 traces, 27 replays, bars, all fixtures.
 
 GATE GREEN at 2026-12-11.
+
+## Addendum 0.12 — 02e-tweaks: the placement fixes (D22), 2026-12-11
+
+The play pass on the 02e surface found five wrongs, all fixed in one turn
+(and one of them — the goal-wait cut — got its own ruling, D22, with the
+CONVOY/OVERTAKE re-script documented there):
+
+1. **The frontage drag spread every unit onto one spot** (a prototype
+   mistake — 06_input orderPlacement gives every selected cohort the same
+   dest).  Now: the drawn line splits into equal shares, the cohorts
+   ordered left→right along it (minimal crossing), each with files from its
+   share over its spacing, the front rank on the line.  The sim's
+   assignSlotsNearest already does the churn-minimizing slot assignment.
+2. **The drag preview was a yellow line.**  The sim gained
+   `preview_place_shape` (LatticeShape-driven; `lattice_fits_at`/
+   `fit_lattice` delegate to it byte-identically) — the fit slide +
+   computeSlots' static slots + the clearance slide, pure — and the drag
+   overlay draws its per-man pips.  `the_placement_preview_matches_the_
+   real_placement` proves the preview's slots are byte-for-byte the slots
+   the cohort stands in once the placement completes.
+3. **Facing arrows**: at the cohort LOD every alive cohort wears a facing
+   chevron under its symbol (selection_visuals, band 1, always); in the
+   previews the arrowhead stands IN FRONT of the final spot
+   (`half_depth + 10` past the anchor) pointing where the cohort will
+   look — it used to sit on the anchor, overlapping the ranks.
+4. **The placement direction was reversed/drag-dependent**: the facing came
+   from `atan2(dirx, −diry)` — flipped by the drag direction, and a
+   left→right drag faced TOWARD the camera.  D22's rule: the drag is always
+   read left→right ON SCREEN (normalized by the camera's right vector) and
+   the facing points away from the camera.  H_PLACE re-pinned
+   (af7c735a8a9e924e); PLACE2 (the two-cohort spread, driven through
+   place_front itself) added as 6a3cfda733f4008d.
+5. **Targets got shoved by friends** — D22 (the cut retirement, the
+   CONVOY/OVERTAKE re-script, the parked-friend gate).  And multi-select
+   R-clicks now spread the cohorts around the click (each its own spot on a
+   line perpendicular to the march, left→right on screen), so orders don't
+   pile up at one point in the first place.  Plus: the movement prediction
+   always shows every friendly cohort's intent — a standing cohort draws
+   its own lattice and front (it used to vanish the moment `dest` cleared).
+
+Lessons: (a) the GDScript Variant-inference parse errors return wherever a
+bridge call's result is inferred — annotate every new `var` that crosses
+the boundary; (b) gdext 0.5's `Dictionary` is GENERIC (`Dictionary<K, V>`) —
+the untyped one is `VarDictionary`, and packed-array values into it go by
+reference (`out.set("k", &slots_variant)` — `AsArg<Variant>` covers
+ToGodot-ByValue, the macro'd ByRef list, and `&Variant`); (c) shell heredocs
+strip leading tabs — GDScript files are written with the editor tool, never
+heredocs.
+
+GATE GREEN at 2026-12-11 (all fixtures, traces, bars, seven smoke legs).
+
