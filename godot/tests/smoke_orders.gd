@@ -1,9 +1,12 @@
 ## smoke_orders.gd
-## Produces: the plan-02 gate #3 through the VIEW path — the 3D scene's own
-## input controller issues the same mid-march order at the same tick that crates/sim-core/tests/order_roundtrip.rs drives in pure Rust, and the position hashes must match (determinism through view → bridge → sim). Prints ORDER_WITNESS_OK <hash> on success.  Run headless: godot --headless --path godot --script res://tests/smoke_orders.gd Consumes: battle_3d.tscn (the scene's sim + InputController). NOTE: --script runs fire NO _ready during _initialize (the main loop does not exist yet) — the scene work happens in the first _process frame.
+## Produces: the plan-02 gate #3 through the VIEW path — the 3D scene's own input controller issues the same mid-march order at the same tick that crates/sim-core/tests/order_roundtrip.rs drives in pure Rust, and the position hashes must match (determinism through view → bridge → sim).  The 02e legs do the same for the formation orders: MERGE/SPLIT/PLACE mirror crates/sim-core/tests/formation_orders.rs's witnesses through the controller's merge_selected / alt-select+detach / place_front paths. Prints ORDER_WITNESS_OK, HUD_LEG_OK, PREVIEW_LEG_OK, MERGE_LEG_OK, SPLIT_LEG_OK, PLACE_LEG_OK on success.  Run headless: godot --headless --path godot --script res://tests/smoke_orders.gd
+## Consumes: battle_3d.tscn (the scene's sim + InputController).  NOTE: --script runs fire NO _ready during _initialize (the main loop does not exist yet) — the scene work happens in the first _process frame.
 extends SceneTree
 
 const H_ORDER := "748bb1ee5760c5e1"
+const H_MERGE := "bba8009f89951dca"
+const H_SPLIT := "ed8859f6310f0624"
+const H_PLACE := "6647605978d46c3c"
 
 var _scene: Node
 var _ran := false
@@ -110,5 +113,85 @@ func _process(_delta: float) -> bool:
 		quit(1)
 		return true
 	print("PREVIEW_LEG_OK")
+	## ---- the 02e legs: the formation orders through the view path (the
+	## witnesses are pinned by crates/sim-core/tests/formation_orders.rs) ----
+	## the merge leg: both PARADE cohorts pool into one, the sources die
+	input.clear_selection()
+	sim.load_course("PARADE", 1)
+	for _i in 60:
+		sim.step()
+	input.selected = {0: true, 1: true}
+	input.merge_selected()
+	if sim.formation_count() != 3 or sim.formation_alive(0) or sim.formation_alive(1):
+		push_error("merge did not pool the cohorts: count=%d a0=%s a1=%s" % [sim.formation_count(), sim.formation_alive(0), sim.formation_alive(1)])
+		quit(1)
+		return true
+	if sim.formation_men(2) != 38 or sim.formation_army(2) != 0 or sim.army_member_count(0) != 38:
+		push_error("the merged cohort is wrong: men=%d army=%d total=%d" % [sim.formation_men(2), sim.formation_army(2), sim.army_member_count(0)])
+		quit(1)
+		return true
+	if input.selected.keys() != [2]:
+		push_error("the selection did not move to the merged cohort: %s" % str(input.selected.keys()))
+		quit(1)
+		return true
+	for _i in range(60, 300):
+		sim.step()
+	var got_m: String = sim.position_hash()
+	if got_m != H_MERGE:
+		push_error("merge witness mismatch: got %s want %s" % [got_m, H_MERGE])
+		quit(1)
+		return true
+	print("MERGE_LEG_OK ", got_m)
+	## the split leg: alt-select nine men of cohort 0, a move detaches them
+	input.clear_selection()
+	sim.load_course("PARADE", 1)
+	for _i in 60:
+		sim.step()
+	var men: Array = []
+	for i in 9:
+		men.append(i)
+	input.alt_select_members(men)
+	input.issue_move(1900.0, 1000.0)
+	if sim.formation_count() != 3 or sim.formation_men(0) != 10 or sim.formation_men(2) != 9:
+		push_error("split did not detach: count=%d parent=%d new=%d" % [sim.formation_count(), sim.formation_men(0), sim.formation_men(2)])
+		quit(1)
+		return true
+	if input.selected.keys() != [2]:
+		push_error("the detachment did not become the selection: %s" % str(input.selected.keys()))
+		quit(1)
+		return true
+	for _i in range(60, 300):
+		sim.step()
+	var got_s: String = sim.position_hash()
+	if got_s != H_SPLIT:
+		push_error("split witness mismatch: got %s want %s" % [got_s, H_SPLIT])
+		quit(1)
+		return true
+	print("SPLIT_LEG_OK ", got_s)
+	## the place leg: an R-drag front line walks the cohort onto the drawn
+	## frontage and wheels it onto the drawn facing
+	input.clear_selection()
+	sim.load_course("PARADE", 1)
+	for _i in 60:
+		sim.step()
+	input.select_only(0)
+	input.place_front(Vector2(700.0, 500.0), Vector2(900.0, 500.0))
+	var df: float = sim.formation_dest_facing(0)
+	if is_nan(df) or absf(df - PI / 2.0) > 0.001:
+		push_error("the drawn facing did not land: dest_facing=%f" % df)
+		quit(1)
+		return true
+	if sim.formation_files(0) != 15:
+		push_error("the drawn frontage did not land: files=%d want 15" % sim.formation_files(0))
+		quit(1)
+		return true
+	for _i in range(60, 900):
+		sim.step()
+	var got_p: String = sim.position_hash()
+	if got_p != H_PLACE:
+		push_error("place witness mismatch: got %s want %s" % [got_p, H_PLACE])
+		quit(1)
+		return true
+	print("PLACE_LEG_OK ", got_p)
 	quit(0)
 	return true

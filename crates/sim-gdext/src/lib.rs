@@ -1,6 +1,6 @@
 //! sim-gdext
 //! Produces: the GDExtension bridge — the SimHost node, Godot's one door into
-//! the simulation (reset / step / reads).  The bridge depends on sim-core; sim-core never depends on the bridge (boundary law). Consumes: godot (gdext 0.5, API 4.5), sim-core.
+//! the simulation (reset / step / reads / the order entries: move, halt, the route preview, and the 02e place / merge / split).  The bridge depends on sim-core; sim-core never depends on the bridge (boundary law). Consumes: godot (gdext 0.5, API 4.5), sim-core.
 
 use godot::prelude::*;
 use sim_core::battle::Battle;
@@ -130,6 +130,38 @@ impl SimHost {
                     continue;
                 }
                 arr.push(army_of[m.formation]);
+            }
+        }
+        arr
+    }
+
+    /// The battle index of every live member, parallel to member_positions —
+    /// packed arrays speak live order, split orders and alt-selections speak
+    /// battle indices (02e).
+    #[func]
+    pub fn member_indices(&self) -> PackedInt32Array {
+        let mut arr = PackedInt32Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            for (i, _) in b.core().members.iter().enumerate() {
+                if !b.mem(i).dead {
+                    arr.push(i as i32);
+                }
+            }
+        }
+        arr
+    }
+
+    /// Positions for a set of battle indices — the alt-selection's ring read.
+    #[func]
+    pub fn member_positions_of(&self, indices: PackedInt32Array) -> PackedVector2Array {
+        let mut arr = PackedVector2Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            for &i in indices.as_slice() {
+                let idx = i.max(0) as usize;
+                if idx < b.core().members.len() {
+                    let m = b.mem(idx);
+                    arr.push(Vector2::new(m.x as f32, m.y as f32));
+                }
             }
         }
         arr
@@ -323,19 +355,26 @@ impl SimHost {
     }
 
     /// Mean formation mean_dev in px — the slice's health read, for on-screen
-    /// debug.
+    /// debug.  Removed cohorts (merged away) carry stale means and are skipped.
     #[func]
     pub fn mean_slot_dev(&self) -> f64 {
         let Some(b) = self.battle.as_ref() else {
             return 0.0;
         };
-        if b.core().formations.is_empty() {
+        let mut sum = 0.0f64;
+        let mut n = 0usize;
+        for fi in 0..b.core().formations.len() {
+            let f = b.form(fi);
+            if f.removed {
+                continue;
+            }
+            sum += f.mean_dev;
+            n += 1;
+        }
+        if n == 0 {
             return 0.0;
         }
-        let sum: f64 = (0..b.core().formations.len())
-            .map(|fi| b.form(fi).mean_dev)
-            .sum();
-        sum / b.core().formations.len() as f64
+        sum / n as f64
     }
 
     /// The h1 determinism witness (FNV-1a 64 over every member's x/y/vx/vy and
@@ -482,6 +521,33 @@ impl SimHost {
                 b.form(fi).members.len() as i32
             } else {
                 0
+            }
+        })
+    }
+
+    /// The formation's frontage in files (the drag-placement order sets it).
+    #[func]
+    pub fn formation_files(&self, formation: i32) -> i32 {
+        self.battle.as_ref().map_or(0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi).files as i32
+            } else {
+                0
+            }
+        })
+    }
+
+    /// The formation's rank spacing in px (the dominant type's — the 06_input
+    /// drag-frontage math divides the drawn length by it).
+    #[func]
+    pub fn formation_spacing(&self, formation: i32) -> f32 {
+        self.battle.as_ref().map_or(0.0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi).spacing as f32
+            } else {
+                0.0
             }
         })
     }
@@ -681,6 +747,57 @@ impl SimHost {
                 b.order_stop(fi);
             }
         }
+    }
+
+    /// The 02e drag-placement order (03_sim orderPlace): walk to (x, y), then
+    /// dress `files` ranks on the drawn front and wheel onto `facing`; the
+    /// ground check slides the dest to where the whole lattice fits.
+    #[func]
+    pub fn order_place(&mut self, formation: i32, x: f64, y: f64, facing: f64, files: i32) {
+        if let Some(b) = self.battle.as_mut() {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() && files >= 1 {
+                b.order_place(fi, x, y, facing, files as u32);
+            }
+        }
+    }
+
+    /// The 02e merge (03b merge): dissolve the listed player cohorts into one
+    /// at the pooled men's centroid.  Returns the new cohort index, −1 when
+    /// fewer than two sources survive the filter.
+    #[func]
+    pub fn merge(&mut self, list: PackedInt32Array) -> i32 {
+        let Some(b) = self.battle.as_mut() else {
+            return -1;
+        };
+        let srcs: Vec<usize> = list
+            .as_slice()
+            .iter()
+            .map(|&fi| fi.max(0) as usize)
+            .filter(|&fi| fi < b.core().formations.len())
+            .collect();
+        b.merge(&srcs).map_or(-1, |nf| nf as i32)
+    }
+
+    /// The 02e split (03b split): detach the listed men of one cohort into a
+    /// new cohort at their centroid.  Returns the new cohort index, −1 when
+    /// the split is refused (routing parent, everything-or-nothing).
+    #[func]
+    pub fn split(&mut self, formation: i32, members: PackedInt32Array) -> i32 {
+        let Some(b) = self.battle.as_mut() else {
+            return -1;
+        };
+        let fi = formation.max(0) as usize;
+        if fi >= b.core().formations.len() {
+            return -1;
+        }
+        let chosen: Vec<usize> = members
+            .as_slice()
+            .iter()
+            .map(|&mi| mi.max(0) as usize)
+            .filter(|&mi| mi < b.core().members.len())
+            .collect();
+        b.split(fi, &chosen).map_or(-1, |nf| nf as i32)
     }
 
     /// The route-honest move preview: what route WOULD this cohort plan to
