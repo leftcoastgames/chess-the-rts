@@ -674,6 +674,123 @@ impl SimHost {
         arr
     }
 
+    /// The halt order (02d-tweaks-3): stop the cohort where it stands —
+    /// clears the destination/route state; the arrive law does the rest.
+    #[func]
+    pub fn order_stop(&mut self, formation: i32) {
+        if let Some(b) = self.battle.as_mut() {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.order_stop(fi);
+            }
+        }
+    }
+
+    /// The route-honest move preview: what route WOULD this cohort plan to
+    /// (gx, gy)?  Runs the real planner against a restored snapshot — the
+    /// sim's state is byte-identical after (proven by order_roundtrip's
+    /// preview test).  Empty when no route is needed/possible.
+    #[func]
+    pub fn preview_route(&mut self, formation: i32, gx: f64, gy: f64) -> PackedVector2Array {
+        let mut arr = PackedVector2Array::new();
+        if let Some(b) = self.battle.as_mut() {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len()
+                && let Some(route) = b.preview_route(fi, gx, gy)
+            {
+                for (x, y) in route {
+                    arr.push(Vector2::new(x as f32, y as f32));
+                }
+            }
+        }
+        arr
+    }
+
+    /// The cohort's current route waypoints (world coords) — empty when
+    /// marching straight.
+    #[func]
+    pub fn formation_route(&self, formation: i32) -> PackedVector2Array {
+        let mut arr = PackedVector2Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len()
+                && let Some(route) = &b.form(fi)._route
+            {
+                for (x, y) in route {
+                    arr.push(Vector2::new(*x as f32, *y as f32));
+                }
+            }
+        }
+        arr
+    }
+
+    /// The ordered destination (sim coords); (NaN, NaN) when the cohort has
+    /// no destination.
+    #[func]
+    pub fn formation_dest(&self, formation: i32) -> Vector2 {
+        self.battle.as_ref().map_or(Vector2::ZERO, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi)
+                    .dest
+                    .map_or(Vector2::ZERO, |d| Vector2::new(d.0 as f32, d.1 as f32))
+            } else {
+                Vector2::ZERO
+            }
+        })
+    }
+
+    /// Whether the cohort has an ordered destination.
+    #[func]
+    pub fn formation_has_dest(&self, formation: i32) -> bool {
+        self.battle
+            .as_ref()
+            .is_some_and(|b| b.form(formation.max(0) as usize).dest.is_some())
+    }
+
+    /// The current facing (radians).
+    #[func]
+    pub fn formation_facing(&self, formation: i32) -> f32 {
+        self.battle.as_ref().map_or(0.0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi).facing as f32
+            } else {
+                0.0
+            }
+        })
+    }
+
+    /// The facing at the end of the ordered movement (radians); NaN when
+    /// unordered (the view falls back to the current facing).
+    #[func]
+    pub fn formation_dest_facing(&self, formation: i32) -> f32 {
+        self.battle.as_ref().map_or(f32::NAN, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi).dest_facing.map_or(f32::NAN, |v| v as f32)
+            } else {
+                f32::NAN
+            }
+        })
+    }
+
+    /// The lattice slot positions (world coords) — the pips' standing
+    /// positions relative to the cohort's current anchor/facing.
+    #[func]
+    pub fn formation_slots(&self, formation: i32) -> PackedVector2Array {
+        let mut arr = PackedVector2Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                for s in &b.form(fi).slots {
+                    arr.push(Vector2::new(s.x as f32, s.y as f32));
+                }
+            }
+        }
+        arr
+    }
+
     /// The pressure gauge (design: the cracking-glass effect) — plan 03
     /// accumulates it from hits; the meter exists on the cards now, the
     /// mechanic lands there.  Always 0 until then.

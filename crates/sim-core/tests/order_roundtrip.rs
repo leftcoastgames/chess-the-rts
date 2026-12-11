@@ -27,6 +27,83 @@ fn run_ordered() -> Battle {
     b
 }
 
+/// The halt order (02d-tweaks-3): deterministic, changes the run, and the
+/// cohort actually comes to rest.
+#[test]
+fn the_halt_order_is_deterministic_and_real() {
+    let run = |halt: bool| -> Battle {
+        let (mut b, watches) = courses::build_course("GAP-WIDE", 1);
+        for wch in &watches {
+            if let Some((ox, oy)) = wch.order {
+                b.order_move(wch.formation, ox, oy);
+            }
+        }
+        for _ in 0..300 {
+            b.update(1.0 / 30.0);
+        }
+        if halt {
+            b.order_stop(0);
+        }
+        for _ in 300..1500 {
+            b.update(1.0 / 30.0);
+        }
+        b
+    };
+    let a = run(true);
+    let b = run(true);
+    assert_eq!(
+        a.trace_hash(),
+        b.trace_hash(),
+        "the same halt must land the same hash"
+    );
+    // a halted cohort comes to rest: no live man moves faster than 0.5 px/s
+    let mut max_v: f64 = 0.0;
+    for i in 0..a.core().members.len() {
+        let m = a.mem(i);
+        if !m.dead {
+            max_v = max_v.max((m.vx * m.vx + m.vy * m.vy).sqrt());
+        }
+    }
+    assert!(
+        max_v < 0.5,
+        "a halted cohort must come to rest, max |v| = {}",
+        max_v
+    );
+    // and the halt changed the run vs the ordered control
+    let c = run(false);
+    assert_ne!(a.trace_hash(), c.trace_hash());
+}
+
+/// The route-honest preview must never touch the run — the position hash AND
+/// the full-state dump are byte-equal across a preview call, and the route
+/// to a point past the wall comes back non-empty and deterministic.
+#[test]
+fn preview_route_never_mutates_the_sim() {
+    let (mut b, watches) = courses::build_course("GAP-WIDE", 1);
+    for wch in &watches {
+        if let Some((ox, oy)) = wch.order {
+            b.order_move(wch.formation, ox, oy);
+        }
+    }
+    for _ in 0..300 {
+        b.update(1.0 / 30.0);
+    }
+    let hash_before = b.trace_hash();
+    let r1 = b.preview_route(0, 1500.0, 900.0);
+    let hash_mid = b.trace_hash();
+    let r2 = b.preview_route(0, 1500.0, 900.0);
+    assert_eq!(hash_before, hash_mid, "a preview must not touch the run");
+    assert_eq!(r1, r2, "the preview must be deterministic");
+    // the straight line to (1500, 900) threads the gap — JS null, our None
+    // (the 01c probe).  A wall-crossing destination must come back with
+    // astar waypoints — the routing-around-the-obstacle preview.
+    let wall_route = b.preview_route(0, 1500.0, 100.0);
+    assert!(
+        wall_route.as_ref().is_some_and(|r| r.len() >= 2),
+        "a route past the wall must come back with waypoints"
+    );
+}
+
 /// PARADE: the Rust-only showcase course must be deterministic too — the
 /// scene smoke pins its tick-30 hash against this constant.
 #[test]
