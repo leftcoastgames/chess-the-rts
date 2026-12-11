@@ -22,7 +22,7 @@ fn state_str(s: MoraleState) -> &'static str {
 }
 
 pub fn battle_state_value(b: &Battle) -> Value {
-    let formations: Vec<Value> = (0..b.core.formations.len())
+    let formations: Vec<Value> = (0..b.core().formations.len())
         .map(|fi| {
             let f = b.form(fi);
             let holdback = f
@@ -140,7 +140,7 @@ pub fn battle_state_value(b: &Battle) -> Value {
 }
 
 fn state_rest(b: &Battle, formations: Vec<Value>) -> Value {
-    let members: Vec<Value> = (0..b.core.members.len())
+    let members: Vec<Value> = (0..b.core().members.len())
         .map(|i| {
             let m = b.mem(i);
             json!({
@@ -184,12 +184,12 @@ fn state_rest(b: &Battle, formations: Vec<Value>) -> Value {
         })
         .collect();
     json!({
-        "time": b.core.time,
-        "tick": b.core.tick,
-        "work": b.core.work,
-        "plan_work": b.core.plan_work,
-        "plan_tick": b.core.plan_tick,
-        "_traffic_t": b.core._traffic_t,
+        "time": b.core().time,
+        "tick": b.core().tick,
+        "work": b.core().work,
+        "plan_work": b.core().plan_work,
+        "plan_tick": b.core().plan_tick,
+        "_traffic_t": b.core()._traffic_t,
         "formations": formations,
         "members": members,
     })

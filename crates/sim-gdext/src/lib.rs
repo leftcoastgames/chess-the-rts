@@ -63,7 +63,7 @@ impl SimHost {
     /// Ticks simulated so far.
     #[func]
     pub fn tick(&self) -> i64 {
-        self.battle.as_ref().map_or(0, |b| b.core.tick as i64)
+        self.battle.as_ref().map_or(0, |b| b.core().tick as i64)
     }
 
     /// Live member count.
@@ -71,7 +71,7 @@ impl SimHost {
     pub fn member_count(&self) -> i32 {
         self.battle
             .as_ref()
-            .map_or(0, |b| b.core.members.len() as i32)
+            .map_or(0, |b| b.core().members.len() as i32)
     }
 
     /// Formation count.
@@ -79,7 +79,7 @@ impl SimHost {
     pub fn formation_count(&self) -> i32 {
         self.battle
             .as_ref()
-            .map_or(0, |b| b.core.formations.len() as i32)
+            .map_or(0, |b| b.core().formations.len() as i32)
     }
 
     /// Every live member's position as Vector2s (f64 → f32 at the boundary).
@@ -87,7 +87,7 @@ impl SimHost {
     pub fn member_positions(&self) -> PackedVector2Array {
         let mut arr = PackedVector2Array::new();
         if let Some(b) = self.battle.as_ref() {
-            for (i, _) in b.core.members.iter().enumerate() {
+            for (i, _) in b.core().members.iter().enumerate() {
                 let m = b.mem(i);
                 if m.dead {
                     continue;
@@ -103,7 +103,7 @@ impl SimHost {
     pub fn member_formations(&self) -> PackedInt32Array {
         let mut arr = PackedInt32Array::new();
         if let Some(b) = self.battle.as_ref() {
-            for (i, _) in b.core.members.iter().enumerate() {
+            for (i, _) in b.core().members.iter().enumerate() {
                 let m = b.mem(i);
                 if m.dead {
                     continue;
@@ -120,10 +120,10 @@ impl SimHost {
     pub fn member_armies(&self) -> PackedInt32Array {
         let mut arr = PackedInt32Array::new();
         if let Some(b) = self.battle.as_ref() {
-            let army_of: Vec<i32> = (0..b.core.formations.len())
+            let army_of: Vec<i32> = (0..b.core().formations.len())
                 .map(|fi| b.form(fi).army as i32)
                 .collect();
-            for (i, _) in b.core.members.iter().enumerate() {
+            for (i, _) in b.core().members.iter().enumerate() {
                 let m = b.mem(i);
                 if m.dead {
                     continue;
@@ -137,12 +137,16 @@ impl SimHost {
     /// The painted terrain dimensions — pair with field_tiles().
     #[func]
     pub fn field_cols(&self) -> i32 {
-        self.battle.as_ref().map_or(0, |b| b.core.field.cols as i32)
+        self.battle
+            .as_ref()
+            .map_or(0, |b| b.core().field.cols as i32)
     }
 
     #[func]
     pub fn field_rows(&self) -> i32 {
-        self.battle.as_ref().map_or(0, |b| b.core.field.rows as i32)
+        self.battle
+            .as_ref()
+            .map_or(0, |b| b.core().field.rows as i32)
     }
 
     /// The terrain tiles, row-major, cols × rows — 04_world.js TILE_COLOR
@@ -151,7 +155,7 @@ impl SimHost {
     pub fn field_tiles(&self) -> PackedByteArray {
         let mut tiles = PackedByteArray::new();
         if let Some(b) = self.battle.as_ref() {
-            for &t in &b.core.field.tiles {
+            for &t in &b.core().field.tiles {
                 tiles.push(t);
             }
         }
@@ -165,13 +169,13 @@ impl SimHost {
         let Some(b) = self.battle.as_ref() else {
             return 0.0;
         };
-        if b.core.formations.is_empty() {
+        if b.core().formations.is_empty() {
             return 0.0;
         }
-        let sum: f64 = (0..b.core.formations.len())
+        let sum: f64 = (0..b.core().formations.len())
             .map(|fi| b.form(fi).mean_dev)
             .sum();
-        sum / b.core.formations.len() as f64
+        sum / b.core().formations.len() as f64
     }
 
     /// The h1 determinism witness (FNV-1a 64 over every member's x/y/vx/vy and
@@ -188,7 +192,7 @@ impl SimHost {
     pub fn order_move(&mut self, formation: i32, x: f64, y: f64) {
         if let Some(b) = self.battle.as_mut() {
             let fi = formation.max(0) as usize;
-            if fi < b.core.formations.len() {
+            if fi < b.core().formations.len() {
                 b.order_move(fi, x, y);
             }
         }

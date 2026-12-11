@@ -33,7 +33,9 @@
    honest reverts keep their numbers (the turn-4 way).
 4. **The gate** — nothing lands that doesn't pass `./tools/check.sh` (fmt,
    clippy `-D warnings`, tests, boundary audit, headless Godot smoke).
-5. **The view reads, never writes** — Godot draws snapshots and sends orders
+5. **In-order execution (D17)** — plans execute in order; the next work item
+   is the next item in the plan.  No cherry-picking ahead.
+6. **The view reads, never writes** — Godot draws snapshots and sends orders
    through `SimHost`; it never mutates simulation state by any other path.
 
 ## 3. Comment standards

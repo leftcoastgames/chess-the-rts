@@ -399,6 +399,13 @@ pub fn integrate(
     }
     m.moved = m.vx.abs() + m.vy.abs() > 8.0;
     // stuck detection by net progress: two alternating checkpoints ~0.5 s apart
+    let hl_debug = std::env::var("HL_DEBUG").ok() == Some(m.id.to_string());
+    if hl_debug {
+        eprintln!(
+            "HL enter t={:.4} id={} h_t={:?} h_flip={:?} moved={}",
+            time, m.id, m.h_t, m.h_flip, m.moved
+        );
+    }
     if m.h_t.is_none() || time >= m.h_t.unwrap() {
         m.h_t = Some(time + 0.5);
         m.h_flip = Some(!m.h_flip.unwrap_or(false));
