@@ -186,3 +186,20 @@ D14 divergence rules.  Also banked: Godot PackedColorArray is 8-bit (the JS's
 alpha-flag 2.0 clamps; we store 1.0 — the shader branches at 0.5 either way).
 GATE GREEN; heredoc relapse once (empty append, harmless) — editor-only law
 reconfirmed.
+
+## Addendum 0.9 — D20: the doctrine and the march-first restructure (2026-12-10)
+
+The user ruled the movement system's end state and restructured plan 02's
+tail around it: the doctrine is **chunky formations operated by competent
+commanders with a playbook of close-order drills — no slippery modern-RTS
+movement**, and the bar is measured (dense urban/fortified marching as
+smooth as open field).  The order of march is now **02d (HUD) → 02e (R-drag
+frontage/merge/split, with the un-ported orderPlace/merge/split sim
+mechanics) → 02f (the drill handbook: playbook + scheduler + training mask +
+the URBAN course) → 02g (the movement batteries)** — and only then plan 03.
+Training manifests as a physical force: poor training disables plays, and
+the missing play IS the jam.  The plan-01 engine is canonically the
+untrained baseline — nothing built is discarded.  The D19 pins re-homed
+plan 05 → 02f; the controls table (every 06_input control → its home) is in
+the plan doc; the design pass opened at `docs/design/drill_handbook.md`,
+awaiting the research agent's play catalog.

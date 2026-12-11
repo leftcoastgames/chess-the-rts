@@ -17,7 +17,7 @@ Combat behavior lives in [01-battlefield-combat.md](01-battlefield-combat.md); s
 | **Rook** | ♖ / ♜ | Heavy infantry; the **designated anti-cavalry unit** — pikemen, the timeless answer to cavalry (→ 00) | **Straight bonus** effective against **all momentum-using units** — queens, cataphracts, flying artillery, all of them ("a cavalry bonus is a cavalry bonus"). Slow speed makes rooks vulnerable to bishops locking them down. **Castle** stance → infantry square (→ 01 §8); note the cannon-vs-square weakness |
 | **Knight** | ♘ / ♞ | Cavalry — timeless by nature (→ 00) | **Momentum** pressure and shoving (→ 01 §3); no cohesion benefit |
 | **Bishop** | ♗ / ♝ | **The skirmisher**; ranged — **arquebusiers**, whose firearms make the LOS requirement and each shot visually legible (→ 00) | Direct **line of sight** required to shoot; **cannot push** without melee support (→ 01 §5); explicitly a member of the **cohesion club** |
-| **King** | ♔ / ♚ | The **general the whole fight hangs on**; his death flips morale for his **wing** (→ 01 §6) | His regiment's units are **heavy-pawn/light-rook equivalents**; can shelter inside a castled rook; **fielded in command regiments, never generated** — a side needs a king present to initiate a battle (→ 03 §5); the melee benchmark ("roughly as good as a king in melee" describes the grenadier) |
+| **King** | ♔ / ♚ | The **general the whole fight hangs on**; his death flips morale for his **wing** (→ 01 §6) | His regiment's units are **heavy-pawn/light-rook equivalents**; can shelter inside a castled rook; **fielded in command regiments, never generated** — a side needs a king present to initiate a battle (→ 03 §5); the melee benchmark ("roughly as good as a king in melee" describes the grenadier). **Two kings may share one command regiment** — each loyal only to itself, neither breaks if the other does (→ 01 §6). A king cohort costs **size 8** of a regiment's budget (→ 03 §2) |
 | **Queen** | ♕ / ♛ | **Elite cavalry** commander; "a regiment that can dominate the field" | Momentum user; a max-veterancy queen converts into an **Amazon** (§4) |
 
 ## 3. Artillery
@@ -32,12 +32,12 @@ Combat behavior lives in [01-battlefield-combat.md](01-battlefield-combat.md); s
 | **Knight-rook** | 🩏 / 🩒 | **Cataphracts** | Very heavy cavalry | Slower than other cavalry; a half step between knights and elephants; **anti-cavalry bonus like rooks**. Hard to tell from regular knights at a glance → custom sprite (§7) |
 | **Knight-bishop** | 🩐 / 🩓 | **Dragoons** | Ranged cavalry; the ultimate skirmisher | Same constraint as bishops: cannot push enemy units without melee support (→ 01 §5). On the ranged cadence ladder (→ 01 §1). Hard to distinguish from knights at a glance → custom sprite (§7) |
 | **Knight-queen** | 🩎 / 🩑 | **Amazons** | Superelite cavalry — the best single unit in the game | **Cannot be built.** Earned only by **maxing out veterancy on a queen** |
-| **Rook-bishop** | *(none — custom graphic required)* | **Grenadiers** | The ultimate **"flex" infantry** | Roughly **as good as a king in melee**, can also **shoot** — the only unit on both the melee and ranged cadence ladders (→ 01 §1) — and has an **anti-cavalry bonus**. **Deals extra pressure on its first melee attack of a battle** (shock training and bomb-throwing), giving it a **"cavalry-lite" capability to shove enemies and exploit openings** (→ 01 §2) |
+| **Rook-bishop** | *(none — custom graphic required)* | **Grenadiers** | The ultimate **"flex" infantry** | Roughly **as good as a king in melee**, can also **shoot** — the only unit on both the melee and ranged cadence ladders (→ 01 §1) — and has an **anti-cavalry bonus**. **Deals extra pressure on its first melee attack of a battle** (shock training and bomb-throwing), giving it a **one-per-battle momentum shock** where cavalry's is all-game (→ 01 §2). **Matchups:** **outright beats cavalry**, but **loses in a straight fight to a specialist** — better than pawns in melee yet weaker than equivalent-weight rooks, and **less range than bishops** — unless it uses its flexibility: **it beats bishops in melee and rooks at range** |
 | **Knight-cannon** | *(none — custom graphic required)* | **Flying Artillery** | Mobile light artillery | See §3 |
 
 - **Naming note.** The notes read: "*bishop-knights* are Dragoons, *bishop-rooks* are Grenadiers… Queen-Knights remain 'Amazons', Bishop-Knights remain 'Cataphracts', and Cannon-Knights switch to 'Flying Artillery'." The second "Bishop-Knights" is read as **Rook-Knights** — bishop-knights are Dragoons in the same sentence, and Cataphracts were already the knight-rook ("remain"). **[OPEN → 07]** if the literal reading is intended.
 
-- **Elephant** 𓃰 — a unit in some chess variants; **definitely on the short list** for inclusion. Role and mechanics unspecified **[OPEN → 07]** (cataphracts being "a half step between knights and elephants" implies elephants sit above them in weight).
+- **Elephant** 𓃰 — a unit in some chess variants; **definitely on the short list** for inclusion. Revision 3 gives it a place in the structure: **size 4** in the regiment budget (→ 03 §2) and **movement 5 (light) / 4 (heavy)** under the working reading — the speed lists name elephants in both the 5 and 4 cavalry bands (§9). Role and mechanics otherwise unspecified **[OPEN → 07]** (cataphracts being "a half step between knights and elephants" implies elephants sit above them in weight).
 
 ## 5. Relays
 
@@ -63,7 +63,8 @@ Combat behavior lives in [01-battlefield-combat.md](01-battlefield-combat.md); s
 - **Ranged → nothing alone.** No ranged unit can push; ranged fire needs a melee partner (→ 01 §5).
 - **Cavalry → formation lines, briefly.** Momentum shoves a line, then cavalry must be supported (hammer and anvil) or it gets pushed back (→ 01 §3).
 - **Cataphracts and grenadiers** carry anti-cavalry bonuses like rooks.
-- **Grenadiers → openings.** Their first melee attack of a battle deals extra pressure and can shove — the cavalry-lite exploit (→ 01 §2).
+- **Grenadiers → openings.** Their first melee attack of a battle deals extra pressure and can shove — the cavalry-lite exploit, once per battle (→ 01 §2).
+- **Grenadiers vs specialists.** Straight fights favor the specialist: grenadiers beat pawns in melee but lose to equivalent-weight rooks, and have less range than bishops. The flex wins the indirect fights: **bishops fall to grenadiers in melee, rooks to grenadiers at range** — and cavalry they beat outright.
 - **Relays push nobody.** Negligible weight, negligible shove (§5).
 
 ## 8. Art debts (custom graphics needed)
@@ -73,3 +74,16 @@ Combat behavior lives in [01-battlefield-combat.md](01-battlefield-combat.md); s
 - **Cataphracts** (knight-rook, 🩏/🩒) and **dragoons** (knight-bishop, 🩐/🩓) — too easy to confuse with regular knights at a glance.
 - **Grenadiers** (rook-bishop, no suitable glyph exists; "have to make my own graphic") — shock training and bomb-throwing are on the table for the silhouette (→ 00, 01 §2).
 - **[OPEN → 07]** Faction tint palettes; glyph legibility at gameplay zoom.
+
+## 9. Movement ratings
+
+- Per-unit battlefield speeds, exactly as **bumped** in the revision-3 notes. These feed momentum derivation (→ 01 §3) and the regiment move rating, which is set by the **slowest member** (→ 03 §2):
+
+  | Class | Move 6 | Move 5 | Move 4 | Move 3 |
+  | --- | --- | --- | --- | --- |
+  | **Cavalry** | light knights, relays, dragoons, queens, amazons | heavy knights, relays, dragoons, queens, amazons; light cataphracts; elephants | heavy cataphracts; elephants | — |
+  | **Infantry** | — | — | light pawns, light rooks | heavy pawns, heavy rooks |
+  | **Cannons** | — | light flying artillery | heavy flying artillery; light foot cannons | heavy foot cannons |
+
+- Stated intent: **artillery keeps up with the infantry it supports** (light foot cannons match light infantry at 4, heavy foot cannons match heavy infantry at 3), and **flying artillery can be deployed alongside cavalry** (5 and 4 bands).
+- **Elephants appear in both the 5 and 4 cavalry bands** — the working reading is light elephants at 5, heavy at 4, matching the light/heavy convention everywhere else **[OPEN → 07]**. **Kings are absent from the lists** — also **[OPEN → 07]**.

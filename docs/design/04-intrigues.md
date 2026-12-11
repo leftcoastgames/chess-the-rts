@@ -5,7 +5,7 @@ The strategy layer's unique gameplay hook: board-game mini-games played for camp
 ## 1. Concept
 
 - An **intrigue** plays out as a **short screen** where the player must solve **a capture puzzle or some other board-game-inspired action** in order to get a bonus on the campaign map.
-- **Skippable by delegation:** the player may **delegate** any intrigue, which gives a **lesser result than actually playing it**. Players who learn every contributing game get better results than those that don't.
+- **Skippable by delegation:** the player may **delegate** any intrigue — the revision-3 notes call it **autoresolve** — which gives a **lesser result than actually playing it**: roughly **1/3 of what the player would have gotten from successful manual play**. Players who learn every contributing game get better results than those that don't.
 - Intrigues are the game's entire "special content" layer — **no spells, no auras, no tech trees** (→ 00); the bonuses they grant are the only such lever, and they are board games, not magic.
 
 ## 2. Tokens on the map
@@ -43,3 +43,10 @@ These four are explicitly designed examples; the full catalog is open **[OPEN �
 
 - **Short and skilful:** intrigues are intended to be short (the notes budget ~5 minutes for playing all active tokens); mastery of the contributing games is rewarded, delegation keeps them optional.
 - **Readable stakes:** critical intrigues announce their setback before expiry; ordinary intrigues failing costs only the missed opportunity.
+
+## 6. Difficulty tuning (ELO)
+
+- The intent: balance intrigues by **generating (or borrowing) puzzles tuned to specific ELOs**.
+- Difficulty **scales up with the scenario, the intrigue's reward, and the turn number in the scenario**.
+- **Onboarding arc:** players get onboarded by **easy puzzles in campaign 1**, and by **campaign 5** have advanced to harder ones (→ 05 §2).
+- **[OPEN → 07]** Puzzle sources (generated vs borrowed) and the ELO pool; the reward-to-difficulty mapping. Whether "autoresolve" is exactly the delegate mechanic (they are read as the same here, §1) is unconfirmed.
