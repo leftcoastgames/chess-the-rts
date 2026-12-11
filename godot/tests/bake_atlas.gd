@@ -17,6 +17,7 @@ const GLYPHS := "♙♟♗♝♘♞♖♜♔♛"
 
 var _vp: SubViewport
 var _label: Label
+var _atlas: Image
 var _state := -1 ## -1 boot, i = capturing glyph i, -2 abort
 
 func _initialize() -> void:
@@ -26,6 +27,9 @@ func _initialize() -> void:
 	var font := FontVariation.new()
 	font.base_font = base
 	font.variation_embolden = EMBOLDEN
+	## ALWAYS a fresh atlas — blitting into a leftover png from a previous
+	## bake (different CELL size) is exactly how the half-sprite bug happened
+	_atlas = Image.create(CELL * GLYPHS.length(), CELL, false, Image.FORMAT_RGBA8)
 	_vp = SubViewport.new()
 	_vp.size = Vector2i(CELL * 2, CELL * 2)
 	_vp.transparent_bg = true
@@ -81,6 +85,13 @@ func _store_cell(i: int, full: Image) -> void:
 		push_error("glyph %d rendered empty" % i)
 		_state = -2
 		return
+	## the trim must not touch the viewport bounds — a glyph clipped by the
+	## render target means the font overflowed the capture (raise FONT_SIZE
+	## room or shrink the embolden)
+	if minx <= 0 || miny <= 0 || maxx >= full.get_width() || maxy >= full.get_height():
+		push_error("glyph %d is clipped by the viewport (bbox %d,%d..%d,%d of %dx%d)" % [i, minx, miny, maxx, maxy, full.get_width(), full.get_height()])
+		_state = -2
+		return
 	var gimg := full.get_region(Rect2i(minx, miny, maxx - minx, maxy - miny))
 	var w := gimg.get_width()
 	var h := gimg.get_height()
@@ -95,28 +106,36 @@ func _store_cell(i: int, full: Image) -> void:
 		for x in dw:
 			var a := gimg.get_pixel(x, y).a
 			cell_img.set_pixel(at.x + x, at.y + y, Color(1, 1, 1, a))
-	var atlas := Image.load_from_file("res://assets/unit_atlas.png")
-	if atlas == null:
-		atlas = Image.create(CELL * GLYPHS.length(), CELL, false, Image.FORMAT_RGBA8)
-	atlas.blit_rect(cell_img, Rect2i(0, 0, CELL, CELL), Vector2i(i * CELL, 0))
-	var err := atlas.save_png("res://assets/unit_atlas.png")
+	_atlas.blit_rect(cell_img, Rect2i(0, 0, CELL, CELL), Vector2i(i * CELL, 0))
+	var err := _atlas.save_png("res://assets/unit_atlas.png")
 	if err != OK:
 		push_error("atlas save failed: %d" % err)
 		_state = -2
 		return
-	print("ATLAS_CELL %d px=%d" % [i, dw * dh])
+	print("ATLAS_CELL %d size=%dx%d" % [i, dw, dh])
 
 func _finish() -> void:
-	var atlas := Image.load_from_file("res://assets/unit_atlas.png")
+	## per-cell alpha bounding-box guard: every glyph must sit inside its
+	## cell (a blit into a stale atlas clips content — the half-sprite bug)
 	for i in GLYPHS.length():
+		var minx := CELL
+		var miny := CELL
+		var maxx := 0
+		var maxy := 0
 		var count := 0
 		for y in CELL:
 			for x in CELL:
-				if atlas.get_pixel(i * CELL + x, y).a > 0.05:
+				if _atlas.get_pixel(i * CELL + x, y).a > 0.05:
+					minx = mini(minx, x)
+					maxx = maxi(maxx, x + 1)
+					miny = mini(miny, y)
+					maxy = maxi(maxy, y + 1)
 					count += 1
 		if count < 20:
 			push_error("atlas cell %d is nearly empty (%d px)" % [i, count])
 			quit(1)
 			return
-	print("ATLAS_OK cells=%d" % GLYPHS.length())
+		print("ATLAS_BBOX %d count=%d bbox=(%d,%d)..(%d,%d)" % [i, count, minx, miny, maxx, maxy])
+	print("ATLAS_OK cells=%d size=%dx%d" % [GLYPHS.length(), _atlas.get_width(), _atlas.get_height()])
 	quit(0)
+

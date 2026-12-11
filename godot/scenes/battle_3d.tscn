@@ -7,10 +7,11 @@
 [ext_resource type="Material" path="res://materials/member_material.tres" id="5_mem"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="6_hud"]
 [ext_resource type="ArrayMesh" path="res://assets/terrain_default.res" id="7_terr_mesh"]
-[ext_resource type="Script" path="res://scripts/input_controller.gd" id="8_inp"]
-[ext_resource type="Script" path="res://scripts/selection_visuals.gd" id="9_sel"]
+[ext_resource type="Script" uid="uid://cy5jgyf5yv67r" path="res://scripts/input_controller.gd" id="8_inp"]
+[ext_resource type="Script" uid="uid://bclpqywweomd8" path="res://scripts/selection_visuals.gd" id="9_sel"]
 [ext_resource type="Material" path="res://materials/ring_material.tres" id="10_ring"]
 [ext_resource type="Material" path="res://materials/cohort_material.tres" id="11_csym"]
+[ext_resource type="Script" path="res://scripts/preview_visuals.gd" id="12_prev"]
 
 [sub_resource type="Sky" id="Sky_1"]
 
@@ -63,6 +64,10 @@ multimesh = SubResource("MM_2")
 
 [node name="CohortLabels" type="Node3D" parent="." unique_id=1900000007]
 
+[node name="PreviewVisuals" type="MeshInstance3D" parent="." unique_id=1900000008]
+material_override = ExtResource("10_ring")
+script = ExtResource("12_prev")
+
 [node name="CameraRig" type="Node3D" parent="." unique_id=1241858778]
 script = ExtResource("2_rig")
 
@@ -71,7 +76,7 @@ transform = Transform3D(1, 0, 0, 0, 0.871, -0.4923, 0, 0.4923, 0.871, 1200, 700,
 fov = 55.0
 
 [node name="EditorOverviewCamera" type="Camera3D" parent="." unique_id=1900000001]
-transform = Transform3D(0.87553626, 0.31026936, -0.3703635, 0, 0.7665563, 0.64217705, 0.48315236, -0.5622493, 0.6711479, 594.0654, 770.0314, 1684.4629)
+transform = Transform3D(0.8349296, 0.3384875, -0.43395713, 0, 0.78850144, 0.61503285, 0.5503568, -0.5135091, 0.6583432, 577.35095, 653.9373, 1550.4481)
 fov = 55.0
 
 [node name="SelectionVisuals" type="MeshInstance3D" parent="." unique_id=1900000002]

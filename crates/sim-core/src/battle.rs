@@ -13,7 +13,7 @@ use crate::field::Field;
 use crate::grid::SpatialGrid;
 use crate::layout::{DeployBlock, SideMuster, deploy_layout};
 use crate::rng::Mulberry32;
-use crate::routes::LastPlan;
+use crate::routes::{LastPlan, PlanOutcome};
 use crate::terrain::{build_clearance, gen_terrain};
 
 use bevy_ecs::change_detection::Mut;
@@ -1053,6 +1053,36 @@ impl Battle {
 // (01_util.js makeName; oracle: tests/reference/names.json)
 
 impl Battle {
+    /// The route-honest preview: run the REAL planner for `fi` to (gx, gy)
+    /// against the real state, then restore every byte the planner touched
+    /// (work, the plan budget, lastPlan, the fee cache, the astar scratch).
+    /// Determinism is proven by order_roundtrip's preview test — the position
+    /// hash and the full-state dump are byte-equal across a preview call.
+    pub fn preview_route(&mut self, fi: usize, gx: f64, gy: f64) -> Option<Vec<(f64, f64)>> {
+        let mut core = self
+            .world
+            .remove_resource::<CoreState>()
+            .expect("core resource");
+        let work0 = core.work;
+        let plan_work0 = core.plan_work;
+        let plan_tick0 = core.plan_tick;
+        let last_plan0 = core.last_plan.clone();
+        let fc0 = core.fc.clone();
+        let scratch0 = core.astar_scratch.clone();
+        let out = match Battle::plan_route(&mut core, &mut self.world, fi, gx, gy) {
+            PlanOutcome::Route(r) => Some(r),
+            _ => None,
+        };
+        core.work = work0;
+        core.plan_work = plan_work0;
+        core.plan_tick = plan_tick0;
+        core.last_plan = last_plan0;
+        core.fc = fc0;
+        core.astar_scratch = scratch0;
+        self.world.insert_resource(core);
+        out
+    }
+
     /// The h1 determinism witness: FNV-1a 64 over every member's (x, y, vx, vy)
     /// then every anchor's (x, y), f64 little-endian — byte-identical to the
     /// harness's per-tick trace hash and the Godot smoke's assertion.

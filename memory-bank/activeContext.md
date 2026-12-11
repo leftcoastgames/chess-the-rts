@@ -1,24 +1,25 @@
 # activeContext.md — the working state
 
-**Session (2026-12-10, 02d-tweaks-2)**: the visibility slice landed — the
-**D21 palette law** (terrain darker hues: dark olive/deep green/umber/slate/
-deep blue; armies brighter: **8 locked player hues** in `palette.gd`), the
-**per-cohort hue-range jitter** (`Formation.color_id`, no rng draw,
-serializer-excluded; 02e merge/split semantics recorded), the **cohesion
-curve** (full colour ≥ 2/3, floor 0.65), the **two-band per-cohort LOD**
-(individual glyphs at ppu ≥ 1.0; below, ONE cohort symbol = the dominant
-unit's glyph, army-coloured × cohesion-darkness, with a strength-number
-Label3D; ±0.05 hysteresis), the **emboldened 256-cell atlas re-bake**, and
-the **shader scissor fix** (the 4.7 spelling is
-`ALPHA_SCISSOR_THRESHOLD` in fragment; the headless gate cannot catch shader
-errors — windowed check banked).  **GATE GREEN.**
+**Session (2026-12-10, 02d-tweaks-3)**: the bake fix (a leftover 128-px atlas
+was blitted with 256-px cells — half sprites; the baker now always creates a
+fresh atlas and guards every cell's alpha bbox), the **global zoom band**
+(all-or-nothing individual/cohort LOD from the camera's ppu, ±0.05
+hysteresis — no more half-and-half screens), the **Backspace halt**
+(`order_stop` — Rust-native, determinism + come-to-rest tests), the
+**route-honest move preview** (Space hold: route polyline + lattice pips +
+the curved facing arrowhead per ordered cohort; the selected cohorts'
+hypothetical at half opacity — `preview_route` runs the REAL planner against
+a snapshot and restores every byte, proven by the preview test in
+order_roundtrip.rs), and the **tick-gated view rebuild** (the per-man pass
+runs on tick/band/hover/selection changes, not per render frame).  The jam
+probe: PARADE's overtake costs 0.02 ms/tick in release — the demo dive was
+the debug .so + the old per-frame rebuild.  **GATE GREEN.**
 
 **Next in the plan (D17, in order)**: **02e — the remaining formation
-orders** (the orderPlace/merge/split sim ports + R-drag frontage / G merge /
-Alt-split in the view) — then 02f (the drill handbook + URBAN course) and
-02g (the batteries), then plan 03.  The 02f design pass is open at
-`docs/design/drill_handbook.md` (research agent feeds the play catalog).
-Parked notes: CROSS L3 behavior verification, release .so for heavy courses.
+orders** (orderPlace/merge/split sim ports + R-drag frontage / G merge /
+Alt-split; merge takes the larger's color_id per D21) — then 02f (the drill
+handbook + URBAN course) and 02g (the batteries), then plan 03.  The 02f
+design pass is open at `docs/design/drill_handbook.md`.
 
 ## Where the project is
 Plan 01 (the movement port) is CLOSED: all 18 scripted course-level pairs run

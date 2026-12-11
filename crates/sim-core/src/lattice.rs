@@ -555,6 +555,43 @@ impl Battle {
         self.world.insert_resource(core);
     }
 
+    /// 02d-tweaks-3: the halt order — Rust-native (no JS oracle): reset the
+    /// order state to the fresh-muster values; the goal-less anchor lets the
+    /// arrive law bring the body to rest where it stands, keeping its
+    /// current lattice and facing.
+    pub fn order_stop(&mut self, fi: usize) {
+        let mut core = self
+            .world
+            .remove_resource::<CoreState>()
+            .expect("core resource");
+        Self::order_stop_inner(&mut core, &mut self.world, fi);
+        self.world.insert_resource(core);
+    }
+
+    fn order_stop_inner(core: &mut CoreState, world: &mut World, fi: usize) {
+        let f = form_mut(core, world, fi);
+        f.dest = None;
+        f.dest_facing = None;
+        f.dest_facing_hold = false;
+        f.keep_facing = false;
+        f.attack_target = None;
+        f._stall_y = None;
+        f.path = None;
+        f.path_idx = 0;
+        f._path_key = None;
+        f._path_time = -99.0;
+        f._prev_goal = None;
+        f._order_t = None;
+        f._goal_wait_pt = None;
+        f._goal_wait_t = 0.0;
+        f._route = None;
+        f._route_len = None;
+        f._route_s = 0.0;
+        f._look = (0.0, 0.0);
+        f._replan = false;
+        f._settle_t = 0.0;
+    }
+
     fn order_move_inner(core: &mut CoreState, world: &mut World, fi: usize, x: f64, y: f64) {
         let (ax, ay, bound_radius, files, spacing, lattice_ranks, depth, facing) = {
             let f = form(core, world, fi);
