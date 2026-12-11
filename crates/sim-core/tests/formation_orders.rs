@@ -259,8 +259,8 @@ fn the_placement_preview_matches_the_real_placement() {
 fn order_place_is_deterministic_and_real() {
     let run = || {
         let mut b = parade(60);
-        // the drag defines the front: facing = atan2(1, -0) = π/2, files = round(200 px / 13 spacing) = 15, ranks = ceil(19/15) = 2, and the front-rank anchor shift leaves the dest at (800, 490.25)
-        b.order_place(0, 800.0, 490.25, std::f64::consts::FRAC_PI_2, 15);
+        // D22's rule: the drag reads left→right on screen (the camera looks from +y, so left→right is +x) and the facing points AWAY from the camera — the perpendicular pointing up-screen is −π/2.  files = round(200 px / 13 spacing) = 15, ranks = ceil(19/15) = 2, and the front-rank anchor shift leaves the dest at (800, 509.75).
+        b.order_place(0, 800.0, 509.75, -std::f64::consts::FRAC_PI_2, 15);
         for _ in 60..900 {
             b.update(1.0 / 30.0);
         }
@@ -276,13 +276,13 @@ fn order_place_is_deterministic_and_real() {
         f.dest.is_none() && f.dest_facing.is_none(),
         "the placed cohort arrived and wheeled"
     );
-    let off = ((f.anchor_x - 800.0).powi(2) + (f.anchor_y - 490.25).powi(2)).sqrt();
+    let off = ((f.anchor_x - 800.0).powi(2) + (f.anchor_y - 509.75).powi(2)).sqrt();
     assert!(
         off <= 4.0,
         "the anchor stands on the drawn front: {} px off",
         off
     );
-    let diff = norm_a(f.facing - std::f64::consts::FRAC_PI_2).abs();
+    let diff = norm_a(f.facing - -std::f64::consts::FRAC_PI_2).abs();
     assert!(
         diff < 0.02,
         "the body faces the drawn line: {} rad off",
@@ -292,7 +292,51 @@ fn order_place_is_deterministic_and_real() {
     let c = parade(900);
     assert_ne!(ha, c.trace_hash(), "the place order must change the run");
     // H_PLACE — mirrored verbatim in godot/tests/smoke_orders.gd
-    assert_eq!(ha, "6647605978d46c3c", "committed witness constant");
+    assert_eq!(ha, "af7c735a8a9e924e", "committed witness constant");
+}
+
+/// The two-cohort place (D22): the drag splits into equal shares, ordered
+/// left→right along the line — the left cohort takes the left share (mirrored
+/// by smoke_orders.gd's PLACE2 leg through place_front itself).
+#[test]
+fn place_front_spreads_two_cohorts() {
+    let run = || {
+        let mut b = parade(60);
+        // the drag (600,500)->(1000,500): shares of 200 px, files 15 each; the light cohort (west) takes the left share, the heavy the right
+        b.order_place(1, 700.0, 509.75, -std::f64::consts::FRAC_PI_2, 15);
+        b.order_place(0, 900.0, 509.75, -std::f64::consts::FRAC_PI_2, 15);
+        for _ in 60..900 {
+            b.update(1.0 / 30.0);
+        }
+        b
+    };
+    let a = run();
+    let b = run();
+    let (ha, hb) = (a.trace_hash(), b.trace_hash());
+    assert_eq!(ha, hb, "the same spread must land the same hash");
+    // both cohorts stand on their shares, facing away from the camera
+    for (fi, want_x) in [(1usize, 700.0), (0usize, 900.0)] {
+        let f = a.form(fi);
+        let off = ((f.anchor_x - want_x).powi(2) + (f.anchor_y - 509.75).powi(2)).sqrt();
+        assert!(
+            off <= 4.0,
+            "cohort {fi} stands on its share: {} px off",
+            off
+        );
+        let diff = norm_a(f.facing - -std::f64::consts::FRAC_PI_2).abs();
+        assert!(diff < 0.02, "cohort {fi} faces away: {} rad off", diff);
+    }
+    // a gap between them: the lattices never touch
+    let spread = (a.form(0).anchor_x - a.form(1).anchor_x).abs();
+    assert!(
+        spread > 150.0,
+        "the shares hold the cohorts apart: {} px",
+        spread
+    );
+    let c = parade(900);
+    assert_ne!(ha, c.trace_hash(), "the spread must change the run");
+    // H_PLACE2 — mirrored verbatim in godot/tests/smoke_orders.gd
+    assert_eq!(ha, "6a3cfda733f4008d", "committed witness constant");
 }
 
 /// The merge pools the sources into one cohort at the men's centroid: the
