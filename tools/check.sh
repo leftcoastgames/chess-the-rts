@@ -41,6 +41,9 @@ if grep -Eiq 'SCRIPT ERROR|GDExtension.*not (found|valid)|Error loading extensio
   echo "extension errors on import:"; grep -Ei 'error|failed' /tmp/cts_import.log | head -10; exit 1
 fi
 
+# NOTE: this smoke CANNOT catch shader compile errors (--headless uses a
+# dummy RenderingServer that never compiles shaders) — shader edits are
+# verified in the editor or a windowed run.  See techContext 02d-tweaks.
 "$GODOT" --headless --path godot --quit-after 3000 > /tmp/cts_smoke.log 2>&1 || true
 if ! grep -q 'Initialize godot-rust' /tmp/cts_smoke.log; then
   echo "the chess_sim extension did not load in the smoke run; log tail:"; tail -15 /tmp/cts_smoke.log; exit 1
