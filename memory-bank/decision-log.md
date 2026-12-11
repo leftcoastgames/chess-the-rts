@@ -195,6 +195,36 @@ the ramp if the gap is taken to the *post*-advance target — the gap is to
 the pre-advance target; the ramp term carries the motion.  Sim logic stays
 on the fixed 30 Hz accumulator (never sees frame delta).
 
+## D20 — 2026-12-10 — the doctrine, and the 02e/02f/02g restructure
+
+The user ruled on what "done" means for the movement system, and restructured
+plan 02's tail to deliver it **in order**: (1) the command surface must feel
+perfect *before* combat — "move my army by itself" precedes "move my army
+under fire"; (2) the doctrine: **no slippery modern-RTS movement — chunky
+formations operated by competent commanders who navigate traffic jams, tight
+corners, and dense terrain with a playbook of orders based on actual
+close-order drill**; (3) the bar is measured — dense urban/fortified marching
+as smooth as an open field (02g's batteries), not vibes.
+
+The structure: **02e** — the remaining formation orders (R-drag frontage via
+`orderPlace`, G merge, Alt-split) with Rust-native gates (no JS oracle — the
+courses never exercise them); **02f** — the drill handbook: the playbook +
+the scheduler + the training mask, opened by a design pass
+(`docs/design/drill_handbook.md`) that a separate research agent feeds; plus
+the **URBAN test course** (dense streets/plazas — the proving ground); **02g**
+— the movement optimization batteries (jams, corners, passages, dense-muster
+perf, smoothness-vs-training-mask).  **02d (HUD) stays next, in order.**
+
+Rulings folded in: (a) the **D19 movement pins re-home from plan 05 to 02f**
+— they are the playbook's first tranche; plan 05 keeps FIELD's
+arrival/deployment work; (b) **today's plan-01 engine is canonically the
+untrained baseline** — the prototype's measured jams are what an empty
+playbook looks like, and the playbook adds plays on top (nothing built is
+discarded); (c) **training manifests physically** — poor training disables
+plays, and the missing play IS the jam/botched corner/disordered arrival (no
+stat multipliers); (d) the R-drag frontage (02e) is the *manual* counterpart
+of the column→line drill (02f's automatic play).
+
 ## D19 — 2026-12-10 — the movement pins are a binding backlog
 
 The user pinned six movement-design items (smooth OPEN-RANKS interleaving by
@@ -202,7 +232,8 @@ individual spacing; column movement by wheeling one rank at a time; column →
 battle-line deployment preserving rank order end-to-end; in-place facing
 movements; the marching-drill playbook umbrella; movement noise for feel).
 All six live in `docs/design/movement_pins.md` with their specs and homes
-(plan 05 and the movement-AI plan that follows it).  Rulings: (1) the pins
+(**re-homed to 02f by D20** — the playbook's first tranche; plan 05 keeps
+FIELD's arrival work).  Rulings: (1) the pins
 are **binding and ordered**, not suggestions — they ride D17's in-order law;
 (2) they are **post-port design changes** under D14 — behavior expectations
 move deliberately, each behind a recorded decision, verified by bars +

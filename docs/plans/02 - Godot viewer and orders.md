@@ -57,16 +57,72 @@ billboards + the billboard shader, the Camera3D rig (pan/zoom/orbit/pitch —
 on the camera's ppu; band 2 = cohort rectangles only), cohesion brightening
 (BRIGHT_MIN), the course/level UI, Play/Pause/Step/speed.
 
-## 02c — selection and orders (D12)
+## 02c — selection and orders (D12) — DONE
 
 Ray-pick via SimHost.pick_formation (pickRadius: 14 screen px → world,
 clamped 10..60 — 06_input's rule), selection + highlight, drag-box, R-click
-→ order_move per selected formation.
+→ order_move per selected formation.  The order round-trip is a mechanical
+gate: H_ORDER `748bb1ee5760c5e1` pinned in `order_roundtrip.rs` (pure Rust)
+and asserted through the scene's input path by `smoke_orders.gd`.
 
 ## 02d — HUD
 
 Army strength, selected-cohort cards (name, men, cohesion bar, morale via
-the coh bands), course/phase banner, the keys line, live watch readouts.
+the coh bands), course/phase banner, live watch readouts, **H help toggle**
+(the 06_input help overlay at watch scope).
+
+## 02e — the remaining formation orders (D20)
+
+The sim ports (no JS oracle — the courses never exercise them; Rust-native
+gates per D14: determinism + behavioral tests, the 18 course traces must
+stay green):
+- `orderPlace(dest, facing, files)` — 03_sim:621: sets filesOrdered/files/
+  slotCount, recompute + assign, the latticeFitsAt/fitLattice ground check,
+  destFacing + hold, clears path/attack/goal-wait, computeSlots.
+- `Battle.merge(list)` (03b:206) and `Battle.split(f, chosen)` (03b:229).
+The bridge: `order_place(fi, x, y, facing, files)`, `merge(list) → new fi`,
+`split(fi, members) → new fi`.
+The view (06_input flows): **R-drag sets a front line** (orderPlacement: the
+drag defines the front — facing perpendicular, files = length/spacing,
+front rank anchored on the line; gated to individual LOD like the JS),
+**G merge**, **Alt+L-drag split-select → R-click detaches and orders**.
+
+## 02f — the drill handbook + the URBAN course (D20)
+
+**Opens with the design pass** (`docs/design/drill_handbook.md` — done; a
+separate research agent feeds the play catalog) reviewed before engine work.
+Then: the play interface + the scheduler skeleton + the **training mask** in
+`sim-data` (poor training disables plays — the missing play IS the jam, the
+botched corner, the disordered arrival; today's engine is canonically the
+untrained baseline) + the first drill tranche (the D19 pins: interleaving,
+wheel-by-ranks, column→line, facing movements, passage of lines, movement
+noise) + the **URBAN test course** (dense streets/plazas/fortified corners —
+no JS oracle: bars + determinism per D14).
+
+## 02g — the movement batteries (D20)
+
+The optimization pass, measured: jam scenarios (N cohorts converging),
+corner drills (90°/180° in corridors), passage drills (crossing streams in
+streets), dense-muster perf (L3-class numbers in urban density), and the
+smoothness-vs-training-mask plot.  **The bar: dense urban/fortified marching
+as smooth as open field.**  Chunky formations, competent commanders — no
+slippery modern-RTS movement.
+
+## The controls table (every 06_input control, and its home)
+
+| control | JS | home |
+|---|---|---|
+| WASD/arrows pan · wheel zoom · Q/E turn · Z/X tilt | cam | ✅ 02b |
+| L-drag select · L-click select | boxSelect/clickSelect | ✅ 02c |
+| R-click move | orderMoveAttack (move leg) | ✅ 02c |
+| Esc clear · Space center · P pause | keys | ✅ 02c |
+| H help toggle | hud.toggleHelp | 02d |
+| **R-drag sets a front line** | orderPlacement → orderPlace | **02e** |
+| **G merge** | mergeSelected → Battle.merge | **02e** |
+| **Alt+L-drag split-select → detach** | altSelect → Battle.split | **02e** |
+| R-click attack | orderMoveAttack (attack leg) | 03 |
+| Deploy drags · Enter start · R restart · 1/2/3 | deploy phase | 04 |
+| Minimap click · middle-drag orbit | mmCanvas / cam | 04 |
 
 ## Gates
 
@@ -76,11 +132,14 @@ the coh bands), course/phase banner, the keys line, live watch readouts.
    step — a refactor should change nothing.
 2. The headless smoke asserts the position hash through the view path.
 3. The order round-trip: the same order at the same tick through SimHost
-   lands the same hash as the harness expectation.
+   lands the same hash as the harness expectation (H_ORDER — DONE in 02c).
 4. The boundary audit + the D13 bench, tracked not blocking.
+5. 02e adds its own: the orderPlace/merge/split determinism + behavioral
+   tests; the trace net stays green.
+6. 02f/02g add theirs: the urban bars + the smoothness-vs-mask batteries.
 
 ## Out of scope
 
-Facing/merge/split orders (03/04) · attack orders + enemies (03) ·
-deployment/menu/audio (04) · view interpolation + the sim worker thread
-(04).
+Attack orders + enemies, morale flow, deaths (03) · deployment/menu/audio,
+minimap, view interpolation + the sim worker thread (04) · FIELD's
+arrival/deployment work (05).

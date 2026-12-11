@@ -1,24 +1,25 @@
 # activeContext.md — the working state
 
-**Session (2026-12-10, 02c)**: selection and orders landed — the 06_input
-flow at D12 scope in the 3D scene: L-click/drag-box selects player cohorts
-(`pick_formation` sim-side per D11 — nearest-member-wins, centroid fallback),
-R-click issues move orders through the controller's one order path, Esc
-clears, Space centers on the selection (falls back to the field fit), P
-pauses (button + key share one state).  Visuals: whitened men on selected
-cohorts, selection rings, fading order pings (one ImmediateMesh).  **Gate #3
-is mechanical**: H_ORDER `748bb1ee5760c5e1` pinned in `order_roundtrip.rs`
-(pure Rust) and asserted through the scene's input path by
-`smoke_orders.gd` (ORDER_WITNESS_OK, wired into check.sh).  Found en route:
-the `--script` `_ready`-never-fires quirk (scene work belongs in the
-`_process` hook) — banked.  **GATE GREEN.**
+**Session (2026-12-10, docs — D20)**: the movement doctrine and the plan-02
+tail restructured.  **D20 locked**: the doctrine ("chunky formations,
+competent commanders, close-order drill playbook — no slippery modern-RTS
+movement"; the bar = dense urban/fortified marching as smooth as open field,
+measured), and the slice order **02d (HUD) → 02e (R-drag frontage/merge/
+split + the sim ports orderPlace/merge/split) → 02f (the drill handbook:
+playbook + scheduler + training mask + the URBAN course) → 02g (the movement
+batteries)** — all before plan 03 (combat starts only on a perfect march).
+The design pass is OPEN: `docs/design/drill_handbook.md` (three-layer model:
+actuator / playbook / scheduler; **training-as-mask** — poor training
+disables plays and the missing play IS the jam; **today's plan-01 engine is
+canonically the untrained baseline**).  A separate research agent feeds the
+play catalog.  The D19 pins re-homed plan 05 → 02f.  The controls table
+(every 06_input control → its named home) landed in the plan doc.
 
-**Next in the plan (D17, in order)**: 02d — the HUD (army strength,
-selected-cohort cards with name/men/cohesion/morale, the keys line is done,
-watch readouts) — then plan 03 (combat/morale/charges retires the
-neutralizations).  Parked notes: CROSS L3 behavior verification, release
-.so for heavy courses (`tools/demo.sh --release`).  The movement pins
-execute in plan 05 and the movement-AI plan — not before.
+**Next in the plan (D17, in order)**: **02d — the HUD** (army strength,
+selected-cohort cards with name/men/cohesion/morale, watch readouts, H help
+toggle) — this session stops before it.  Then 02e, 02f, 02g, then plan 03.
+Parked notes: CROSS L3 behavior verification, release .so for heavy courses
+(`tools/demo.sh --release`).
 
 ## Where the project is
 Plan 01 (the movement port) is CLOSED: all 18 scripted course-level pairs run

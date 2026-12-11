@@ -1,5 +1,26 @@
 # Progress
 
+## Working now (docs — D20, the movement doctrine + plan-02 restructure, 2026-12-10)
+
+- **D20 locked**: the doctrine (chunky formations + competent commanders +
+  close-order drill playbook; no slippery modern-RTS movement; the bar =
+  dense urban marching as smooth as open field, measured) and the slice
+  order **02d → 02e → 02f → 02g → plan 03**.
+- **`docs/design/drill_handbook.md` opened** (the 02f design pass): the
+  three-layer model (actuator / playbook / scheduler), the play catalog
+  skeleton awaiting the research agent's pass, the scheduler's decision
+  inputs, the training model.  Key framing: **the plan-01 engine is the
+  untrained baseline** — the prototype's measured jams are what an empty
+  playbook looks like; plays add competence on top, nothing discarded.
+- **02e scoped**: orderPlace/merge/split sim ports (no JS oracle — Rust-native
+  gates) + R-drag frontage / G merge / Alt-split in the view.
+- **02f scoped**: playbook + scheduler + training mask + first drill tranche
+  (the D19 pins, re-homed from plan 05) + the URBAN course.
+- **02g scoped**: the movement batteries (jams, corners, passages, dense
+  perf, smoothness-vs-mask).
+- The controls table (every 06_input control → its named home) landed in
+  `docs/plans/02`.
+
 ## Working now (02c — selection and orders, 2026-12-10)
 
 - **Selection**: L-click picks (sim-side `pick_formation` — the 06_input
