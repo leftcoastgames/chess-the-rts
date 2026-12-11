@@ -6,7 +6,8 @@ extends SceneTree
 const H_ORDER := "748bb1ee5760c5e1"
 const H_MERGE := "bba8009f89951dca"
 const H_SPLIT := "ed8859f6310f0624"
-const H_PLACE := "6647605978d46c3c"
+const H_PLACE := "af7c735a8a9e924e"
+const H_PLACE2 := "6a3cfda733f4008d"
 
 var _scene: Node
 var _ran := false
@@ -177,8 +178,8 @@ func _process(_delta: float) -> bool:
 	input.select_only(0)
 	input.place_front(Vector2(700.0, 500.0), Vector2(900.0, 500.0))
 	var df: float = sim.formation_dest_facing(0)
-	if is_nan(df) or absf(df - PI / 2.0) > 0.001:
-		push_error("the drawn facing did not land: dest_facing=%f" % df)
+	if is_nan(df) or absf(df + PI / 2.0) > 0.001:
+		push_error("the drawn facing did not land (away from the camera): dest_facing=%f" % df)
 		quit(1)
 		return true
 	if sim.formation_files(0) != 15:
@@ -193,5 +194,31 @@ func _process(_delta: float) -> bool:
 		quit(1)
 		return true
 	print("PLACE_LEG_OK ", got_p)
+	## the PLACE2 leg (D22): two selected cohorts spread into equal shares
+	## along the drawn line — the left cohort takes the left share
+	input.clear_selection()
+	sim.load_course("PARADE", 1)
+	for _i in 60:
+		sim.step()
+	input.selected = {0: true, 1: true}
+	input.place_front(Vector2(600.0, 500.0), Vector2(1000.0, 500.0))
+	var d1: Vector2 = sim.formation_dest(1)
+	var d0: Vector2 = sim.formation_dest(0)
+	if absf(d1.x - 700.0) > 1.0 or absf(d0.x - 900.0) > 1.0:
+		push_error("the shares did not spread left→right: c1=%s c0=%s" % [d1, d0])
+		quit(1)
+		return true
+	if sim.formation_files(0) != 15 or sim.formation_files(1) != 15:
+		push_error("the shares did not set the frontages: f0=%d f1=%d want 15" % [sim.formation_files(0), sim.formation_files(1)])
+		quit(1)
+		return true
+	for _i in range(60, 900):
+		sim.step()
+	var got_2: String = sim.position_hash()
+	if got_2 != H_PLACE2:
+		push_error("place2 witness mismatch: got %s want %s" % [got_2, H_PLACE2])
+		quit(1)
+		return true
+	print("PLACE2_LEG_OK ", got_2)
 	quit(0)
 	return true

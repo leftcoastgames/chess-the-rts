@@ -56,13 +56,14 @@ func _process(delta: float) -> void:
 	_pings = alive
 	_draw_place_drag(ctrl)
 	_draw_alt_selection(ctrl)
+	_draw_cohort_facing()
 	if any:
 		mm.surface_end()
 	else:
 		mm.clear_surfaces()
 
-## The R-drag front line: the yellow line is the front, one dot per file at
-## the first selected cohort's spacing (05_render:730-740)
+## The R-drag front line: the drawn input itself, in the front's yellow
+## (05_render:732) — the predicted slots ride the preview overlay instead
 func _draw_place_drag(ctrl: Node) -> void:
 	if not ctrl._place_active:
 		return
@@ -72,21 +73,30 @@ func _draw_place_drag(ctrl: Node) -> void:
 		return
 	var a: Vector2 = pg0
 	var b: Vector2 = pg1
-	var col := Color(1.0, 0.824, 0.302) ## #ffd24d
 	var va := Vector3(a.x, g._height_at(a.x, a.y) + 6.0, a.y)
 	var vb := Vector3(b.x, g._height_at(b.x, b.y) + 6.0, b.y)
-	_segment(va, vb, Color(col.r, col.g, col.b, 0.9))
-	var sp := 14.0
-	if not ctrl.selected.is_empty():
-		var f0: int = ctrl.selected.keys()[0]
-		if g.sim.formation_alive(f0):
-			sp = g.sim.formation_spacing(f0)
-	var files := clampi(roundi(a.distance_to(b) / sp), 1, 60)
-	for i in files + 1:
-		var t := float(i) / maxf(1.0, float(files))
-		var p := a.lerp(b, t)
-		_ring(Vector3(p.x, g._height_at(p.x, p.y) + 6.0, p.y), 2.5,
-			Color(col.r, col.g, col.b, 0.6), 8)
+	_segment(va, vb, Color(1.0, 0.824, 0.302, 0.9))
+
+## D22: at the cohort LOD every alive cohort wears its facing — a small
+## chevron under the symbol, pointing where the cohort looks
+func _draw_cohort_facing() -> void:
+	if g._band != 1:
+		return
+	var sim: SimHost = g.sim
+	var col := Color(1.0, 1.0, 1.0, 0.7)
+	for fi in sim.formation_count():
+		if not sim.formation_alive(fi):
+			continue
+		var a: Vector2 = sim.formation_anchor(fi)
+		var f: float = sim.formation_facing(fi)
+		var fwd := Vector2(cos(f), sin(f))
+		var right := Vector2(-fwd.y, fwd.x)
+		var lift: float = g._height_at(a.x, a.y) + 6.0
+		var tip := Vector3(a.x + fwd.x * 26.0, lift, a.y + fwd.y * 26.0)
+		var w1 := Vector3(a.x + fwd.x * 10.0 + right.x * 13.0, lift, a.y + fwd.y * 10.0 + right.y * 13.0)
+		var w2 := Vector3(a.x + fwd.x * 10.0 - right.x * 13.0, lift, a.y + fwd.y * 10.0 - right.y * 13.0)
+		_segment(w1, tip, col)
+		_segment(tip, w2, col)
 
 ## The alt-selection: faint rings on the parent cohorts, one small green ring
 ## per chosen man (05_render:695-704, capped at 400 like the JS)
