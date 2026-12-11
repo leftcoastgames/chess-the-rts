@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://shaders/billboard.gdshader" id="1_billboard"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_billboard")
+shader_parameter/size_px = 9.0
+shader_parameter/bright_min = 0.42

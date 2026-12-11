@@ -1,0 +1,171 @@
+## battle_3d.gd
+## Produces: the 3D watch scene — builds the terrain/water meshes from the
+## sim snapshot, drives the member MultiMesh, wires the HUD transport.
+## Consumes: the chess_sim GDExtension (SimHost), hud.tscn, camera_rig.gd.
+extends Node3D
+
+const STEP := 1.0 / 30.0
+const TILE_PX := 32.0
+const TILE_COLORS := {
+	0: Color(0.47, 0.43, 0.29),
+	1: Color(0.34, 0.50, 0.27),
+	2: Color(0.62, 0.51, 0.31),
+	3: Color(0.55, 0.55, 0.53),
+	4: Color(0.27, 0.39, 0.47),
+}
+const ARMY_COLORS := [Color(0.886, 0.231, 0.231), Color(0.302, 0.471, 0.910)]
+const BRIGHT_MIN := 0.42
+const COURSES := [
+	"GAP-WIDE", "GAP-NARROW", "BOULDERS", "CHANNEL", "OPEN-RANKS",
+	"OVERTAKE", "FRIEND-LINE", "CONVOY", "CROSS",
+]
+
+@onready var terrain: MeshInstance3D = $Terrain
+@onready var water: MeshInstance3D = $Water
+@onready var members: MultiMeshInstance3D = $Members
+@onready var hud: CanvasLayer = $HUD
+
+var sim: SimHost
+var playing := true
+var speed := 1.0
+var acc := 0.0
+var grid := Vector2i.ZERO
+var heights := PackedFloat32Array()
+var witnessed := false
+
+func _ready() -> void:
+	## boot the demo course, build the meshes, wire the HUD transport
+	sim = SimHost.new()
+	add_child(sim)
+	sim.reset(20261205)
+	grid = sim.field_grid()
+	heights = sim.field_heights()
+	_build_terrain()
+	_build_water()
+	_setup_members()
+	_wire_hud()
+
+func _process(delta: float) -> void:
+	## fixed-timestep stepping at the chosen speed — the sim never sees a
+	## variable dt; tick 30 prints the h1 witness (the smoke's grep)
+	if playing:
+		acc += delta * speed
+	while acc >= STEP:
+		sim.step()
+		acc -= STEP
+	if not witnessed and sim.tick() >= 30:
+		witnessed = true
+		print("HASH ", sim.position_hash())
+	_update_members()
+	_update_readout()
+
+## 04_world.js fieldAt — bilinear height at a sim point, diagonal (00-11)
+func _height_at(x: float, y: float) -> float:
+	var nx := float(grid.x)
+	var t := TILE_PX
+	var gx := clampf(x / t, 0.0, float(grid.x - 1) - 0.001)
+	var gy := clampf(y / t, 0.0, float(grid.y - 1) - 0.001)
+	var i := int(gx)
+	var j := int(gy)
+	var u := gx - float(i)
+	var v := gy - float(j)
+	var k := j * nx + i
+	var h00 := heights[k]
+	var h10 := heights[k + 1]
+	var h01 := heights[k + nx]
+	var h11 := heights[k + nx + 1]
+	if u >= v:
+		return h00 + (h10 - h00) * u + (h11 - h10) * v
+	return h00 + (h11 - h01) * u + (h01 - h00) * v
+
+func _build_terrain() -> void:
+	## the terrain ArrayMesh straight from the sim arrays (vertex colours)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = sim.terrain_positions()
+	arr[Mesh.ARRAY_NORMAL] = sim.terrain_normals()
+	arr[Mesh.ARRAY_COLOR] = sim.terrain_colors()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	terrain.mesh = mesh
+
+func _build_water() -> void:
+	## the water decal at sea level (positions + vertex colours)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = sim.water_positions()
+	arr[Mesh.ARRAY_COLOR] = sim.water_colors()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	water.mesh = mesh
+
+func _setup_members() -> void:
+	## one instance per man; transforms and colours land in _update_members
+	members.multimesh.instance_count = sim.member_count()
+
+func _update_members() -> void:
+	## per frame: place every man on the terrain, tint by army and cohesion
+	var pts := sim.member_positions()
+	var armies := sim.member_armies()
+	var cohs := sim.member_cohesion()
+	var mm := members.multimesh
+	for i in pts.size():
+		var p := pts[i]
+		var t := Transform3D(Basis.IDENTITY, Vector3(p.x, _height_at(p.x, p.y) + 6.0, p.y))
+		mm.set_instance_transform(i, t)
+		var base: Color = ARMY_COLORS[armies[i]] if armies[i] < ARMY_COLORS.size() else ARMY_COLORS[0]
+		var coh := clampf(cohs[i], 0.0, 1.0)
+		var lit := BRIGHT_MIN + (1.0 - BRIGHT_MIN) * coh
+		mm.set_instance_color(i, Color(base.r * lit, base.g * lit, base.b * lit))
+
+func _wire_hud() -> void:
+	## populate the pickers and connect the transport signals
+	var pick: OptionButton = $HUD/TopBar/CoursePick
+	for c in COURSES:
+		pick.add_item(c)
+	pick.select(0)
+	var lvl: OptionButton = $HUD/TopBar/LevelPick
+	for l in [1, 2, 3]:
+		lvl.add_item("level %d" % l)
+	lvl.select(0)
+	$HUD/TopBar/PlayPause.pressed.connect(_toggle_play)
+	$HUD/TopBar/Step.pressed.connect(_step_once)
+	$HUD/TopBar/Speed.item_selected.connect(_set_speed)
+	for s in [0.5, 1.0, 2.0, 4.0]:
+		$HUD/TopBar/Speed.add_item(str(s) + "x")
+	$HUD/TopBar/Speed.select(1)
+	pick.item_selected.connect(_load)
+	lvl.item_selected.connect(_load)
+
+func _toggle_play() -> void:
+	## pause / resume the stepping
+	playing = not playing
+	$HUD/TopBar/PlayPause.text = "▶" if not playing else "⏸"
+
+func _step_once() -> void:
+	## a single fixed tick (stepping while paused)
+	sim.step()
+	_update_members()
+	_update_readout()
+
+func _set_speed(idx: int) -> void:
+	## the speed multiplier for the fixed-step accumulator
+	speed = [0.5, 1.0, 2.0, 4.0][idx]
+
+func _load(_idx: int) -> void:
+	## switch course/level: reload the sim and rebuild the meshes
+	var course: String = $HUD/TopBar/CoursePick.get_item_text($HUD/TopBar/CoursePick.selected)
+	var level: int = $HUD/TopBar/LevelPick.selected + 1
+	sim.load_course(course, level)
+	grid = sim.field_grid()
+	heights = sim.field_heights()
+	_build_terrain()
+	_build_water()
+	_setup_members()
+	_update_members()
+
+func _update_readout() -> void:
+	## the live readout: tick, men, formations, mean slot deviation
+	$HUD/TopBar/Readout.text = "t=%d  men=%d  mean_dev=%.1f px" % [
+		sim.tick(), sim.member_count(), sim.mean_slot_dev()
+	]

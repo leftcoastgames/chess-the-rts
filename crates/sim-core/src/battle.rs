@@ -522,6 +522,8 @@ pub struct ScenarioSpec {
 /// or through `Res`/`ResMut` params once a phase goes param-shaped).
 #[derive(Resource)]
 pub struct CoreState {
+    /// the scenario seed — the view-side terrain derives its noise from it
+    pub seed: u32,
     pub field: Field,
     pub armies: [Army; 2],
     /// one Entity per cohort (D10.1), in muster order
@@ -654,6 +656,7 @@ impl Battle {
         let pair_q = world.query::<&mut Member>();
         let form2_q = world.query::<(Option<&mut Formation>, Option<&mut Member>)>();
         let core = CoreState {
+            seed: scenario.seed,
             field,
             armies: [
                 Army {

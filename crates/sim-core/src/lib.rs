@@ -22,6 +22,7 @@ pub mod routes;
 pub mod terrain;
 pub mod traffic;
 pub mod v8_trig;
+pub mod view_terrain;
 
 pub use battle::MoraleState;
 pub use math::F64x2;
