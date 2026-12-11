@@ -527,3 +527,24 @@ as long as its neutralizations stay maintainable.
   L1, 300 steps, cohort 0 ordered to (1500, 900), through to 1500.  Pinned in
   BOTH `order_roundtrip.rs` (pure Rust) and `smoke_orders.gd` (through the
   scene's input path); check.sh asserts the smoke + zero engine errors.
+
+### 02d lessons (the HUD, 2026-12-10)
+
+- **The card line diverges from the JS by design (D14)**: the JS card showed
+  vet chevrons + stamina% — the REVISED design canon removed stamina
+  ("readable at a glance: no hidden decay stat", pillar 7) and vet is
+  plan-03 recordkeeping.  Cards show: glyph · name · ×men, the colored state
+  line (`STATE_LABEL · cohLabel`), the morale bar, the cohesion bar.
+- **Bridge reads came from the ONE table**: `formation_glyph` via
+  `tables::unit(f.dominant).glyph` (the Formation carries `dominant`, not
+  `type_key` — that's the MEMBER's field), `formation_coh_label` via
+  `tables::COH_BANDS`.  sim-gdext now depends on sim-data directly (legal:
+  a downward read of the ONE table for presentation labels).
+- **The 0.25 s HUD throttle + the card-key trick** (07_hud): cards rebuild
+  only when `fi:men` membership changes; per-tick updates touch only
+  bars/labels.  Display-only — the view-reads law holds; no sim writes.
+- **Cards exist only for the selection** (pillar 7: exact meters on
+  select/hover, the field itself carries the at-a-glance reads — the 02b
+  cohesion brightening).  Strength line (`♙ n · ♟ m`) is the standing read.
+- The HUD smoke leg lives in `smoke_orders.gd` (1 card, strength 19, H
+  flips Help) — `HUD_LEG_OK` in check.sh.

@@ -81,5 +81,8 @@ fi
 if grep -Eq 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_orders.log; then
   echo "errors in the order round-trip smoke:"; grep -E 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_orders.log | head -10; exit 1
 fi
+if ! grep -q 'HUD_LEG_OK' /tmp/cts_orders.log; then
+  echo "the HUD leg failed (cards/strength/help); log:"; tail -20 /tmp/cts_orders.log; exit 1
+fi
 
 echo "GATE GREEN"

@@ -1,25 +1,22 @@
 # activeContext.md — the working state
 
-**Session (2026-12-10, docs — D20)**: the movement doctrine and the plan-02
-tail restructured.  **D20 locked**: the doctrine ("chunky formations,
-competent commanders, close-order drill playbook — no slippery modern-RTS
-movement"; the bar = dense urban/fortified marching as smooth as open field,
-measured), and the slice order **02d (HUD) → 02e (R-drag frontage/merge/
-split + the sim ports orderPlace/merge/split) → 02f (the drill handbook:
-playbook + scheduler + training mask + the URBAN course) → 02g (the movement
-batteries)** — all before plan 03 (combat starts only on a perfect march).
-The design pass is OPEN: `docs/design/drill_handbook.md` (three-layer model:
-actuator / playbook / scheduler; **training-as-mask** — poor training
-disables plays and the missing play IS the jam; **today's plan-01 engine is
-canonically the untrained baseline**).  A separate research agent feeds the
-play catalog.  The D19 pins re-homed plan 05 → 02f.  The controls table
-(every 06_input control → its named home) landed in the plan doc.
+**Session (2026-12-10, 02d)**: the HUD landed — the strength line (`♙ n ·
+♟ m`), the selected-cohort cards (glyph · name · ×men, the colored
+`STATE · coh-band` line, the morale + cohesion bars — the exact meters on
+select, per design pillar 7; the JS card's stamina/vet dropped by the revised
+canon), and the H help overlay.  The card SET rebuilds only on membership
+change (the 07_hud card-key trick), bars update on the 0.25 s tick.  Bridge
+reads: cohesion/morale/state/glyph/coh-label/army counts (glyph + coh label
+from the ONE table; sim-gdext now reads sim-data directly).  The smoke grew
+the HUD leg (`HUD_LEG_OK` in check.sh: 1 card, strength 19, H flips Help).
+**GATE GREEN.**
 
-**Next in the plan (D17, in order)**: **02d — the HUD** (army strength,
-selected-cohort cards with name/men/cohesion/morale, watch readouts, H help
-toggle) — this session stops before it.  Then 02e, 02f, 02g, then plan 03.
-Parked notes: CROSS L3 behavior verification, release .so for heavy courses
-(`tools/demo.sh --release`).
+**Next in the plan (D17, in order)**: **02e — the remaining formation
+orders** (the orderPlace/merge/split sim ports + R-drag frontage / G merge /
+Alt-split in the view) — then 02f (the drill handbook + URBAN course) and
+02g (the batteries), then plan 03.  The 02f design pass is already open at
+`docs/design/drill_handbook.md` (research agent feeds the play catalog).
+Parked notes: CROSS L3 behavior verification, release .so for heavy courses.
 
 ## Where the project is
 Plan 01 (the movement port) is CLOSED: all 18 scripted course-level pairs run
