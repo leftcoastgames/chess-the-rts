@@ -15,9 +15,13 @@ use crate::layout::{DeployBlock, SideMuster, deploy_layout};
 use crate::rng::Mulberry32;
 use crate::routes::LastPlan;
 use crate::terrain::{build_clearance, gen_terrain};
+
+use bevy_ecs::change_detection::Mut;
 use bevy_ecs::component::Component;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::query::QueryState;
+use bevy_ecs::resource::Resource;
+use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
 use bevy_ecs::world::World;
 use sim_data::config::cfg;
 use sim_data::tables;
@@ -513,9 +517,10 @@ pub struct ScenarioSpec {
 }
 
 /// The simulation's plain state — everything that is NOT an entity component
-/// and NOT the world itself.  In 02a-2 this becomes a Resource inside the
-/// world, and the phase pipeline becomes systems over `(CoreState, World)` —
-/// disjoint borrows, no method-on-self conflicts.
+/// and NOT the world itself.  Lives in the world as a Resource; the phase
+/// systems borrow it (exclusively, via remove/insert in the exclusive gates,
+/// or through `Res`/`ResMut` params once a phase goes param-shaped).
+#[derive(Resource)]
 pub struct CoreState {
     pub field: Field,
     pub armies: [Army; 2],
@@ -558,12 +563,44 @@ pub struct CoreState {
     pub member_seq: u32,
 }
 
+/// One frame's fixed step, handed in by the view (`update(dt)`) and read by
+/// the schedule's first system.
+#[derive(Resource)]
+pub struct FrameInput {
+    pub dt: f64,
+}
+
+/// D13's per-phase bench stamps (`BENCH_PHASES=1`): the gates write, the
+/// frame prints.
+#[derive(Resource)]
+pub struct Bench {
+    pub on: bool,
+    pub ph: [std::time::Instant; 7],
+}
+
 pub struct Battle {
-    /// the simulation's plain state (a Resource once 02a-2 schedules it)
-    pub core: CoreState,
-    /// the bevy World owning the member entities (and, in 02a-2+, formation
-    /// entities).  Walk order is the `members` list, never query iteration.
+    /// the bevy World owning the CoreState/FrameInput resources and the
+    /// Member + Formation entities.  Walk order is the `members` list, never
+    /// query iteration.
     pub world: World,
+    /// the JS phase pipeline as a bevy Schedule — .chain()ed in the exact
+    /// prototype order, single-threaded executor (the §6.1/§6.2 laws).
+    schedule: Schedule,
+}
+
+impl Battle {
+    /// read access to the plain sim state (the Resource inside the world)
+    #[inline]
+    pub fn core(&self) -> &CoreState {
+        self.world.resource::<CoreState>()
+    }
+
+    /// mutable access — the setup methods (muster/orders/loader) use the
+    /// remove/insert idiom instead when they also touch the world's entities
+    #[inline]
+    pub fn core_mut(&mut self) -> Mut<'_, CoreState> {
+        self.world.resource_mut::<CoreState>()
+    }
 }
 
 impl Battle {
@@ -610,59 +647,159 @@ impl Battle {
             border,
             band,
         };
-        // placeholders on the empty world — replaced by the post-muster states
-        // below (get_many_mut needs an up-to-date archetype match, and both
-        // archetypes only exist after spawn)
+        // CoreState + FrameInput + Bench live IN the world as resources (02a-2
+        // stage B) — the schedule's systems borrow them, and the phase
+        // functions take `(core, world)` as disjoint parts.
         let mut world = World::new();
         let pair_q = world.query::<&mut Member>();
         let form2_q = world.query::<(Option<&mut Formation>, Option<&mut Member>)>();
-        let mut b = Self {
-            core: CoreState {
-                field,
-                armies: [
-                    Army {
-                        id: 0,
-                        color: cfg::RED,
-                        is_player: true,
-                        formations: Vec::new(),
-                        defeated: false,
-                    },
-                    Army {
-                        id: 1,
-                        color: cfg::BLUE,
-                        is_player: false,
-                        formations: Vec::new(),
-                        defeated: false,
-                    },
-                ],
-                formations: Vec::new(),
-                members: Vec::new(),
-                pair_q,
-                form2_q,
-                grid: SpatialGrid::new(-40.0, -40.0, w + 40.0, h + 40.0, 32.0),
-                last_plan: None,
-                fc: Vec::new(),
-                astar_scratch: crate::routes::AstarScratch::default(),
-                rng,
-                time: 0.0,
-                tick: 0,
-                _traffic_t: None,
-                work: 0.0,
-                plan_work: 0.0,
-                plan_tick: -1,
-                winner: None,
-                member_seq: 0,
-            },
-            world,
+        let core = CoreState {
+            field,
+            armies: [
+                Army {
+                    id: 0,
+                    color: cfg::RED,
+                    is_player: true,
+                    formations: Vec::new(),
+                    defeated: false,
+                },
+                Army {
+                    id: 1,
+                    color: cfg::BLUE,
+                    is_player: false,
+                    formations: Vec::new(),
+                    defeated: false,
+                },
+            ],
+            formations: Vec::new(),
+            members: Vec::new(),
+            pair_q,
+            form2_q,
+            grid: SpatialGrid::new(-40.0, -40.0, w + 40.0, h + 40.0, 32.0),
+            last_plan: None,
+            fc: Vec::new(),
+            astar_scratch: crate::routes::AstarScratch::default(),
+            rng,
+            time: 0.0,
+            tick: 0,
+            _traffic_t: None,
+            work: 0.0,
+            plan_work: 0.0,
+            plan_tick: -1,
+            winner: None,
+            member_seq: 0,
         };
-        b.spawn(&red_blocks, &blue_blocks);
+        world.insert_resource(core);
+        world.insert_resource(FrameInput { dt: 1.0 / 30.0 });
+        world.insert_resource(Bench {
+            on: std::env::var("BENCH_PHASES").is_ok(),
+            ph: [std::time::Instant::now(); 7],
+        });
+        let mut b = Self {
+            world,
+            schedule: Self::build_schedule(),
+        };
+        // spawn with core OUT of the world (the muster mutates core + spawns)
+        let mut core = b
+            .world
+            .remove_resource::<CoreState>()
+            .expect("core resource");
+        Battle::spawn(&mut core, &mut b.world, &red_blocks, &blue_blocks);
         // the fetch states are built AFTER the muster: both archetypes now
         // exist and cannot go stale (no component add/remove mid-battle, §6.5)
-        b.core.pair_q = b.world.query::<&mut Member>();
-        b.core.form2_q = b
+        core.pair_q = b.world.query::<&mut Member>();
+        core.form2_q = b
             .world
             .query::<(Option<&mut Formation>, Option<&mut Member>)>();
+        b.world.insert_resource(core);
         b
+    }
+
+    /// the JS phase pipeline as ONE exclusive system — deterministic by
+    /// construction (no scheduling-order dependence): CoreState pops out of the
+    /// world, the phases run inline in the exact prototype order (§6.1), core
+    /// goes back.  02a-3 parallelizes the movement section inside this function
+    /// (D16: per-member-independent ⇒ bit-identical).
+    fn build_schedule() -> Schedule {
+        let mut s = Schedule::default();
+        s.add_systems(Self::frame_gate);
+        s.set_executor(SingleThreadedExecutor::new());
+        s
+    }
+}
+
+// __SYSTEMS__
+impl Battle {
+    /// the frame — every phase, in the JS order, under one exclusive borrow
+    fn frame_gate(world: &mut World) {
+        let dt = world.resource::<FrameInput>().dt;
+        let bench_on = world.resource::<Bench>().on;
+        let mut core = world.remove_resource::<CoreState>().expect("core resource");
+
+        core.time += dt;
+        core.tick += 1;
+
+        // AI (blue) every 2 s — none in the courses (plan 03/04)
+
+        // 0. traffic between friendly blocks: lanes held open, right of way
+        if core.tick.is_multiple_of(5) {
+            Battle::update_traffic(&mut core, world);
+        }
+        if bench_on {
+            stamp(world, 1);
+        }
+
+        // 1. formation anchors, slots — LIVE (plan 01c)
+        for fi in 0..core.formations.len() {
+            if !form(&core, world, fi).removed {
+                Battle::update_anchor(&mut core, world, fi, dt);
+            }
+        }
+        if bench_on {
+            stamp(world, 2);
+        }
+
+        // 2. rebuild spatial grid
+        Battle::grid_rebuild(&mut core, world);
+        for fi in 0..core.formations.len() {
+            form_mut(&mut core, world, fi).charging_count = 0;
+        }
+        if bench_on {
+            stamp(world, 3);
+        }
+
+        // 3. charging decisions + movement + stamina
+        Battle::movement_phase(&mut core, world, dt);
+        if bench_on {
+            stamp(world, 4);
+        }
+
+        // 3b. hard collisions on the positions everyone has just moved to
+        Battle::grid_rebuild(&mut core, world);
+        Battle::resolve_contacts(&mut core, world);
+        if bench_on {
+            stamp(world, 5);
+        }
+
+        // 4. target acquisition + attacks — plan 03
+        // 5. projectiles — plan 03
+        // 6. deaths cleanup — none in the movement slice
+        // 6b. inspiration — no generals in the courses
+
+        // 7. formation-level systems (staggered every 2nd tick per formation)
+        Battle::formation_systems(&mut core, world, dt);
+
+        // 8. prune empty formations + victory — stub (no deaths in the slice)
+
+        world.insert_resource(core);
+    }
+}
+
+/// stamp a D13 bench boundary (`BENCH_PHASES=1`)
+fn stamp(world: &mut World, k: usize) {
+    let mut bench = world.resource_mut::<Bench>();
+    if bench.on {
+        bench.ph[k] = std::time::Instant::now();
     }
 }
 // __ENTITY__
@@ -715,13 +852,13 @@ impl Battle {
     #[inline]
     pub fn mem(&self, i: usize) -> &Member {
         self.world
-            .get::<Member>(self.core.members[i])
+            .get::<Member>(self.core().members[i])
             .expect("member entity alive")
     }
     #[inline]
     pub fn mem_mut(&mut self, i: usize) -> &mut Member {
         self.world
-            .get_mut::<Member>(self.core.members[i])
+            .get_mut::<Member>(self.core().members[i])
             .expect("member entity alive")
             .into_inner()
     }
@@ -743,8 +880,8 @@ impl Battle {
     }
     /// positions of every live member, in battle order (grid rebuilds)
     pub fn member_poses(&self) -> Vec<(f64, f64)> {
-        self.core
-            .members
+        let members = &self.core().members;
+        members
             .iter()
             .map(|&e| {
                 let m = self.world.get::<Member>(e).expect("member entity alive");
@@ -755,13 +892,13 @@ impl Battle {
     #[inline]
     pub fn form(&self, fi: usize) -> &Formation {
         self.world
-            .get::<Formation>(self.core.formations[fi])
+            .get::<Formation>(self.core().formations[fi])
             .expect("formation entity alive")
     }
     #[inline]
     pub fn form_mut(&mut self, fi: usize) -> &mut Formation {
         self.world
-            .get_mut::<Formation>(self.core.formations[fi])
+            .get_mut::<Formation>(self.core().formations[fi])
             .expect("formation entity alive")
             .into_inner()
     }
@@ -770,10 +907,12 @@ impl Battle {
 // __SPAWN__
 impl Battle {
     /// 03b_battle.js spawn — muster both armies from the layout blocks.
-    fn spawn(&mut self, red: &[DeployBlock], blue: &[DeployBlock]) {
+    fn spawn(core: &mut CoreState, world: &mut World, red: &[DeployBlock], blue: &[DeployBlock]) {
         for (army_idx, blocks) in [(0usize, red), (1usize, blue)] {
             for block in blocks {
-                let fi = self.muster_at(
+                let fi = Battle::muster_at_inner(
+                    core,
+                    world,
                     army_idx,
                     block.key,
                     block.men,
@@ -783,15 +922,13 @@ impl Battle {
                     block.name.clone(),
                     block.files,
                 );
-                self.core.armies[army_idx].formations.push(fi);
+                core.armies[army_idx].formations.push(fi);
             }
         }
     }
 
-    /// Muster one cohort at a pose — the shared inner body of spawn and the
-    /// course builders (09_courses.js `cohort()`).  `files` > 0 pins the
-    /// muster frontage; 0 leaves it to autoFiles.  Members deploy directly
-    /// into ranks, not stacked on the anchor.
+    /// Muster one cohort at a pose — the view/course entry (the wrapper pops core
+    /// for the inner body, which mutates core + spawns into the world).
     pub fn muster_at(
         &mut self,
         army_idx: usize,
@@ -803,8 +940,41 @@ impl Battle {
         name: String,
         files: u32,
     ) -> usize {
+        let mut core = self
+            .world
+            .remove_resource::<CoreState>()
+            .expect("core resource");
+        let fi = Battle::muster_at_inner(
+            &mut core,
+            &mut self.world,
+            army_idx,
+            key,
+            men,
+            x,
+            y,
+            facing,
+            name,
+            files,
+        );
+        self.world.insert_resource(core);
+        fi
+    }
+
+    /// 09_courses.js `cohort()` inner body — `(core, world)` parts.
+    pub fn muster_at_inner(
+        core: &mut CoreState,
+        world: &mut World,
+        army_idx: usize,
+        key: &'static str,
+        men: u32,
+        x: f64,
+        y: f64,
+        facing: f64,
+        name: String,
+        files: u32,
+    ) -> usize {
         let name = if name.is_empty() {
-            make_name(&mut self.core.rng)
+            make_name(&mut core.rng)
         } else {
             name
         };
@@ -814,55 +984,55 @@ impl Battle {
             y,
             facing,
             name,
-            self.core.formations.len() as u32 + 1,
+            core.formations.len() as u32 + 1,
         );
         let mut members = Vec::with_capacity(men as usize);
         for _ in 0..men {
-            members.push(self.core.members.len());
-            let m = Member::new(key, x, y, self.core.member_seq + 1);
-            self.core.member_seq += 1;
-            let e = self.world.spawn(m).id();
-            self.core.members.push(e);
+            members.push(core.members.len());
+            let m = Member::new(key, x, y, core.member_seq + 1);
+            core.member_seq += 1;
+            let e = world.spawn(m).id();
+            core.members.push(e);
         }
-        let fi = self.core.formations.len();
+        let fi = core.formations.len();
         for &mi in &members {
-            self.mem_mut(mi).formation = fi;
+            mem_mut(core, world, mi).formation = fi;
         }
         f.members = members.clone();
         f.slot_count = members.len();
-        let fe = self.world.spawn(f).id();
-        self.core.formations.push(fe);
-        self.adopt_members(fi, &members);
+        let fe = world.spawn(f).id();
+        core.formations.push(fe);
+        Self::adopt_members(core, world, fi, &members);
         {
-            let f = self.form_mut(fi);
+            let f = form_mut(core, world, fi);
             f.morale = f.morale_base;
             f.initial_count = men;
         }
         // the muster frontage is the cohort's own: keep it through moves
         if files > 0 {
             {
-                let f = self.form_mut(fi);
+                let f = form_mut(core, world, fi);
                 f.files = files.min(men);
                 f.files_ordered = true;
             }
-            Battle::recompute_stats(&mut self.core, &mut self.world, fi);
-            Battle::assign_slots_nearest(&mut self.core, &mut self.world, fi);
-            Battle::compute_slots(&mut self.core, &mut self.world, fi);
+            Battle::recompute_stats(core, world, fi);
+            Battle::assign_slots_nearest(core, world, fi);
+            Battle::compute_slots(core, world, fi);
         }
         // deploy directly into ranks, not stacked on the anchor
         let places: Vec<(f64, f64)> = members
             .iter()
             .map(|&mi| {
-                let f = self.form(fi);
-                let s = &f.slots[self.mem(mi).slot as usize];
+                let f = form(core, world, fi);
+                let s = &f.slots[mem(core, world, mi).slot as usize];
                 (s.x, s.y)
             })
             .collect();
         for (&mi, place) in members.iter().zip(places) {
-            self.mem_mut(mi).x = place.0;
-            self.mem_mut(mi).y = place.1;
+            mem_mut(core, world, mi).x = place.0;
+            mem_mut(core, world, mi).y = place.1;
         }
-        self.core.armies[army_idx].formations.push(fi);
+        core.armies[army_idx].formations.push(fi);
         fi
     }
 }
@@ -929,7 +1099,7 @@ impl Battle {
         const OFFSET: u64 = 0xcbf29ce484222325;
         const PRIME: u64 = 0x100000001b3;
         let mut h = OFFSET;
-        for (i, _) in self.core.members.iter().enumerate() {
+        for (i, _) in self.core().members.iter().enumerate() {
             let m = self.mem(i);
             for v in [m.x, m.y, m.vx, m.vy] {
                 for byte in v.to_le_bytes() {
@@ -937,7 +1107,7 @@ impl Battle {
                 }
             }
         }
-        for (fi, _f) in self.core.formations.iter().enumerate() {
+        for (fi, _f) in self.core().formations.iter().enumerate() {
             let f = self.form(fi);
             for v in [f.anchor_x, f.anchor_y] {
                 for byte in v.to_le_bytes() {
@@ -1112,84 +1282,22 @@ impl Battle {
     }
 
     pub fn update(&mut self, dt: f64) {
-        // D13: the opt-in per-phase timers (BENCH_PHASES=1) — one env lookup
-        // per update, Instant::now() only at phase boundaries when enabled;
-        // deltas emitted at the end of update().
-        let bench = std::env::var("BENCH_PHASES").is_ok();
-        let mut ph = [std::time::Instant::now(); 7];
-        self.core.time += dt;
-        self.core.tick += 1;
-        if bench {
-            ph[0] = std::time::Instant::now();
-        }
-
-        // AI (blue) every 2 s — none in the courses
-        if self.core.tick.is_multiple_of(60) {
-            // updateAI() — plan 03/04
-        }
-
-        // 0. traffic between friendly blocks: lanes held open, right of way
-        if self.core.tick.is_multiple_of(5) {
-            Battle::update_traffic(&mut self.core, &mut self.world);
-        }
-        if bench {
-            ph[1] = std::time::Instant::now();
-        }
-
-        // 1. formation anchors, slots — LIVE (plan 01c)
-        for fi in 0..self.core.formations.len() {
-            if !self.form(fi).removed {
-                Battle::update_anchor(&mut self.core, &mut self.world, fi, dt);
-            }
-        }
-        if bench {
-            ph[2] = std::time::Instant::now();
-        }
-
-        // 2. rebuild spatial grid
-        Self::grid_rebuild(&mut self.core, &self.world);
-        for fi in 0..self.core.formations.len() {
-            self.form_mut(fi).charging_count = 0;
-        }
-        if bench {
-            ph[3] = std::time::Instant::now();
-        }
-
-        // 3. charging decisions + movement (each man steers toward where he
-        // should be) + stamina (a man pays for the ground he covers at a hurry)
-        Battle::movement_phase(&mut self.core, &mut self.world, dt);
-        if bench {
-            ph[4] = std::time::Instant::now();
-        }
-
-        // 3b. hard collisions on the positions everyone has just moved to
-        Self::grid_rebuild(&mut self.core, &self.world);
-        Battle::resolve_contacts(&mut self.core, &mut self.world);
-        if bench {
-            ph[5] = std::time::Instant::now();
-        }
-
-        // 4. target acquisition + attacks — plan 03
-        // 5. projectiles — plan 03
-        // 6. deaths cleanup — none in the movement slice
-        // 6b. inspiration — no generals in the courses
-
-        // 7. formation-level systems (staggered every 2nd tick per formation)
-        Battle::formation_systems(&mut self.core, &mut self.world, dt);
-
-        // 8. prune empty formations + victory — stub (no deaths in the slice)
-
-        if bench {
-            ph[6] = std::time::Instant::now();
+        self.world.resource_mut::<FrameInput>().dt = dt;
+        self.schedule.run(&mut self.world);
+        // D13 bench print — the gates stamped Bench.ph during the run
+        let bench_on = self.world.resource::<Bench>().on;
+        if bench_on {
+            let bench = self.world.resource::<Bench>();
+            let core = self.world.resource::<CoreState>();
             eprintln!(
                 "phases t={} traffic={:?} anchors={:?} grid={:?} movement={:?} contacts={:?} cohesion={:?}",
-                self.core.tick,
-                ph[1] - ph[0],
-                ph[2] - ph[1],
-                ph[3] - ph[2],
-                ph[4] - ph[3],
-                ph[5] - ph[4],
-                ph[6] - ph[5]
+                core.tick,
+                bench.ph[1].duration_since(bench.ph[0]),
+                bench.ph[2].duration_since(bench.ph[1]),
+                bench.ph[3].duration_since(bench.ph[2]),
+                bench.ph[4].duration_since(bench.ph[3]),
+                bench.ph[5].duration_since(bench.ph[4]),
+                bench.ph[6].duration_since(bench.ph[5])
             );
         }
     }

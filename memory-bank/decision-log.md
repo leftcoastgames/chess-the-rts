@@ -174,3 +174,9 @@ divergence and re-baseline/retire the fixture.
 Lever hierarchy when the 30k dream needs it: cohort-graduation (2) →
 contract-preserving caching (e.g. the position mirror — changes no semantics,
 so legal under (3), but second) → parallelism (02a-3) → never unsafe.
+
+## D17 — in-order execution (standing directive)
+Plans execute **in order**.  No cherry-picking slices ahead, no "while we're
+in this file, also…" — jumping around from the plan is how things get missed.
+A slice may be deferred or split, but the next work item is always the next
+item *in the plan*.  The user's words, standing rule as of 2026-12-09.

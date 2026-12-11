@@ -22,9 +22,9 @@ fn auto_files(n: u32) -> u32 {
 
 impl Battle {
     /// 03_sim.js adoptMembers.
-    pub fn adopt_members(&mut self, fi: usize, list: &[usize]) {
+    pub fn adopt_members(core: &mut CoreState, world: &mut World, fi: usize, list: &[usize]) {
         {
-            let f = self.form_mut(fi);
+            let f = form_mut(core, world, fi);
             f.members = list.to_vec();
             f.slot_count = list.len();
             f.slots.clear();
@@ -32,22 +32,22 @@ impl Battle {
                 f.files = 0;
             }
         }
-        Battle::recompute_stats(&mut self.core, &mut self.world, fi);
-        Battle::assign_slots_nearest(&mut self.core, &mut self.world, fi);
+        Battle::recompute_stats(core, world, fi);
+        Battle::assign_slots_nearest(core, world, fi);
         {
             // phase 1: the member reads (no formation borrow held — both live
             // in `world` now)
             let msum: f64 = list
                 .iter()
-                .map(|&mi| tables::unit(self.mem(mi).type_key).morale_base)
+                .map(|&mi| tables::unit(mem(core, world, mi).type_key).morale_base)
                 .sum();
             // phase 2: the formation writes
-            let f = self.form_mut(fi);
+            let f = form_mut(core, world, fi);
             f.initial_count = f.initial_count.max(list.len() as u32);
             f.morale_base = msum / list.len() as f64;
             f.morale = f.morale.clamp(1.0, f.morale_base);
         }
-        Battle::compute_slots(&mut self.core, &mut self.world, fi);
+        Battle::compute_slots(core, world, fi);
     }
 
     /// 03_sim.js recomputeStats — dominant type, block stats, frontage rules.
@@ -547,8 +547,17 @@ impl Battle {
     /// block stays on the field; ground for the ranks is taken at the nearest
     /// spot where the block can stand as it will face on arrival.
     pub fn order_move(&mut self, fi: usize, x: f64, y: f64) {
+        let mut core = self
+            .world
+            .remove_resource::<CoreState>()
+            .expect("core resource");
+        Self::order_move_inner(&mut core, &mut self.world, fi, x, y);
+        self.world.insert_resource(core);
+    }
+
+    fn order_move_inner(core: &mut CoreState, world: &mut World, fi: usize, x: f64, y: f64) {
         let (ax, ay, bound_radius, files, spacing, lattice_ranks, depth, facing) = {
-            let f = self.form(fi);
+            let f = form(core, world, fi);
             (
                 f.anchor_x,
                 f.anchor_y,
@@ -574,27 +583,27 @@ impl Battle {
             let hd = lattice_ranks as f64 * depth / 2.0;
             let c = v8_trig::cos(fa).abs();
             let s = v8_trig::sin(fa).abs();
-            let mx = (c * hd + s * hw + 8.0).min(self.core.field.w / 2.0);
-            let my = (s * hd + c * hw + 8.0).min(self.core.field.h / 2.0);
-            dx = dx.clamp(mx, self.core.field.w - mx);
-            dy = dy.clamp(my, self.core.field.h - my);
+            let mx = (c * hd + s * hw + 8.0).min(core.field.w / 2.0);
+            let my = (s * hd + c * hw + 8.0).min(core.field.h / 2.0);
+            dx = dx.clamp(mx, core.field.w - mx);
+            dy = dy.clamp(my, core.field.h - my);
             // ground for the ranks: an order onto water, rock or a shore is
             // taken at the nearest spot where the whole block can stand
-            if !self.core.field.passable(dx, dy)
-                && let Some(p) = self.core.field.nearest_open_tile(dx, dy, None, None, None)
+            if !core.field.passable(dx, dy)
+                && let Some(p) = core.field.nearest_open_tile(dx, dy, None, None, None)
             {
                 dx = p.0;
                 dy = p.1;
             }
-            if !Battle::lattice_fits_at(&self.core, &self.world, fi, dx, dy, fa)
-                && let Some(p) = Battle::fit_lattice(&self.core, &self.world, fi, dx, dy, fa)
+            if !Battle::lattice_fits_at(core, world, fi, dx, dy, fa)
+                && let Some(p) = Battle::fit_lattice(core, world, fi, dx, dy, fa)
             {
                 dx = p.0;
                 dy = p.1;
             }
         }
-        let now = self.core.time;
-        let f = self.form_mut(fi);
+        let now = core.time;
+        let f = form_mut(core, world, fi);
         f.dest = Some((dx, dy));
         f.attack_target = None;
         f.dest_facing = None;

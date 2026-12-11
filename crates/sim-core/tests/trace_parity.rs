@@ -68,14 +68,14 @@ fn eat(mut h: u64, v: f64) -> u64 {
 
 fn fnv_state(b: &Battle) -> String {
     let mut h = FNV_OFFSET;
-    for (i, _) in b.core.members.iter().enumerate() {
+    for (i, _) in b.core().members.iter().enumerate() {
         let m = b.mem(i);
         h = eat(h, m.x);
         h = eat(h, m.y);
         h = eat(h, m.vx);
         h = eat(h, m.vy);
     }
-    for (fi, _) in b.core.formations.iter().enumerate() {
+    for (fi, _) in b.core().formations.iter().enumerate() {
         let f = b.form(fi);
         h = eat(h, f.anchor_x);
         h = eat(h, f.anchor_y);
@@ -360,8 +360,8 @@ fn field_trace_matches_reference() {
             red: None,
             blue: None,
         });
-        let mut coh_min = vec![100.0f64; b.core.formations.len()];
-        let mut stuck_max = vec![0.0f64; b.core.formations.len()];
+        let mut coh_min = vec![100.0f64; b.core().formations.len()];
+        let mut stuck_max = vec![0.0f64; b.core().formations.len()];
         let mut expect: Vec<(usize, String, String)> = Vec::new();
         let mut report: Option<serde_json::Value> = None;
         for line in file.lines() {
@@ -384,7 +384,7 @@ fn field_trace_matches_reference() {
         let start = std::time::Instant::now();
         for (i, (tick, want_h, want_h2)) in expect.iter().enumerate() {
             b.update(dt);
-            assert_eq!(b.core.tick as usize, *tick, "FIELD L{level}: tick index");
+            assert_eq!(b.core().tick as usize, *tick, "FIELD L{level}: tick index");
             assert_eq!(
                 fnv_state(&b),
                 *want_h,
@@ -397,7 +397,7 @@ fn field_trace_matches_reference() {
                 "FIELD L{level}: full-state hash at tick {}",
                 i + 1
             );
-            for (fi, _) in b.core.formations.iter().enumerate() {
+            for (fi, _) in b.core().formations.iter().enumerate() {
                 let f = b.form(fi);
                 if f.cohesion < coh_min[fi] {
                     coh_min[fi] = f.cohesion;
@@ -418,7 +418,7 @@ fn field_trace_matches_reference() {
         if let Some(rep) = report {
             for wj in rep["watches"].as_array().unwrap() {
                 let name = wj["name"].as_str().unwrap();
-                let fi = (0..b.core.formations.len())
+                let fi = (0..b.core().formations.len())
                     .find(|&k| b.form(k).name == name)
                     .unwrap_or_else(|| panic!("FIELD L{level}: watch {name} has no formation"));
                 assert_eq!(
