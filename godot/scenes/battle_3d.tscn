@@ -25,6 +25,7 @@ ambient_light_energy = 0.9
 [sub_resource type="MultiMesh" id="MM_1"]
 transform_format = 1
 use_colors = true
+use_custom_data = true
 mesh = SubResource("Quad_1")
 
 [node name="Battle3D" type="Node3D" unique_id=110018950]

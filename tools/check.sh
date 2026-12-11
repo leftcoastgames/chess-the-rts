@@ -63,10 +63,12 @@ if grep -Eq 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_courses.log; then
 fi
 
 # the determinism witness through the 3D view path: the 3D scene's tick-30
-# h1 must match the harness fixture exactly (battle_3d.gd prints it)
-WANT=$(grep -o '"h":"[0-9a-f]*"' crates/sim-core/tests/reference/trace/GAP-WIDE-L1-1500.jsonl | sed -n '30p' | grep -o '[0-9a-f]*$')
+# h1 must match the PARADE_T30 constant (the scene's default showcase course;
+# pinned by order_roundtrip.rs::parade_is_deterministic — battle_3d.gd prints
+# it at tick 30).  GAP-WIDE's JS-fixture coverage lives in the trace suite.
+WANT="8893bb964ac08944"
 if ! grep -q "HASH $WANT" /tmp/cts_smoke.log; then
-  echo "the 3D scene's tick-30 hash did not match the fixture (want $WANT)"
+  echo "the 3D scene's tick-30 hash did not match PARADE_T30 (want $WANT)"
   grep 'HASH' /tmp/cts_smoke.log | head -3
   exit 1
 fi

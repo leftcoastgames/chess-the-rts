@@ -548,3 +548,45 @@ as long as its neutralizations stay maintainable.
   cohesion brightening).  Strength line (`♙ n · ♟ m`) is the standing read.
 - The HUD smoke leg lives in `smoke_orders.gd` (1 card, strength 19, H
   flips Help) — `HUD_LEG_OK` in check.sh.
+
+### 02d-tweaks lessons (the card table + the sprite atlas, 2026-12-10)
+
+- **The atlas bake**: glyph pixels are only reachable through a real render
+  pass — `--headless` has a dummy RenderingServer and there is no
+  `texture_get_image` in 4.7 — so `bake_atlas.gd` runs WINDOWED and captures
+  a SubViewport (transparent bg, white modulate), one render frame per glyph,
+  a `_process` state machine driving it (same pattern as smoke_orders).
+- **The roster is TEN types** (pawn/bishop/knight/rook light+heavy + king +
+  queen — king/queen have no variants), in chess-value order: pawnL, pawnH,
+  bishopL, bishopH, knightL, knightH, rookL, rookH, king, queen.  The atlas
+  bake's GLYPHS string and the bridge's `member_cells`/`formation_cell`
+  (TYPES position of `f.dominant`) must stay in that exact order.
+- **`pawnH` (31 px/s) vs `pawnL` (34 px/s) is already canon** in the ONE
+  table — the overtake scenarios lean on it; `heavy_pawn_is_slower` pins it.
+  A bigger demo delta would be a decision-ruled ONE-table change.
+- **makeName ported verbatim** (01_util:35 — ADJ/NOUN/OF + the 55/30/15
+  shape draws), oracle = JS-generated name vectors (`names.json`, regenerate
+  via `tools/gen_name_fixture.mjs`).  "The Cheeses of Hunger" is canon.
+- **Course formations keep their scripted names** — the replay comparator
+  maps by `watch.name`; DF names serve scenario/demo musters (PARADE).
+- **The PARADE course** (Rust-only, no JS oracle): heavy cohort parked
+  mid-road at (560, 800) → (1300, 800); light cohort at (240, 800) →
+  (2000, 800) — the natural overtake showcase.  It is now the SCENE DEFAULT;
+  `PARADE_T30 = 8893bb964ac08944` (pinned in order_roundtrip.rs, asserted by
+  check.sh's 3D-scene witness).  `smoke_orders.gd` loads GAP-WIDE explicitly
+  so H_ORDER stays GAP-WIDE's.
+- **The cards are ALWAYS-ON** (one per cohort, bottom-centred table,
+  playing-card proportions: DF name top, big atlas sprite, ×men, state ·
+  coh-band line, labeled PRESSURE (0 until plan 03 — bridge stub documented)
+  and COHESION bars).  Hovering a card sets `input.hovered` → amber ring +
+  a lighter whitening on that cohort's men.
+- **MultiMesh per-instance sprite cells**: `use_custom_data = true` +
+  `set_instance_custom_data(i, Color(cell, 0, 0, 0))`; the shader remaps
+  `UV = vec2((INSTANCE_CUSTOM.x + UV.x) / atlas_cells, UV.y)` and cuts with
+  `alpha_scissor` (opaque pipeline — no transparency sorting for thousands
+  of quads).
+- **A stale node path survives its own runtime error silently in one leg**:
+  the renamed `V/Morale` → `V/Press` threw "null instance" in _update_card
+  while the leg's own assertions still passed — the gate's SCRIPT ERROR grep
+  is what catches it.  Law: a SCRIPT ERROR anywhere fails the gate, no
+  matter what printed OK.

@@ -17,6 +17,7 @@ pub mod lattice;
 pub mod layout;
 pub mod math;
 pub mod movement;
+pub mod names;
 pub mod rng;
 pub mod routes;
 pub mod terrain;

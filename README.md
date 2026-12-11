@@ -44,8 +44,10 @@ never on Godot.  The bridge is one-way.  Enforced by `tools/check.sh`.
 
 The editor loads `godot/bin/libchess_sim.so`, a symlink into `target/debug` —
 so the editor always runs the latest build without any copying.  The demo
-(GAP-WIDE level I) shows one red cohort of 19 pawns marching left-to-right
-through the gap in the wall field; the terrain paints under it.
+(PARADE) shows two Dwarf-Flavored-named pawn cohorts — heavy pawns parked on
+the road, light pawns marching past them — as chess-glyph sprites on the
+terrain, with every cohort's always-on card along the bottom of the screen
+(hover a card to light its cohort up on the field).
 
 ## The Godot editor
 
