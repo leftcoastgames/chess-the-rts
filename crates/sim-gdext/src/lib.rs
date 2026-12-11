@@ -640,6 +640,40 @@ impl SimHost {
         })
     }
 
+    /// The per-cohort colour id — the view jitters the army hue within its
+    /// range by this (D21: adjacent cohorts read apart; 02e merge/split copy
+    /// the larger's id or draw a fresh one).
+    #[func]
+    pub fn formation_color_id(&self, formation: i32) -> i32 {
+        self.battle.as_ref().map_or(0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi).color_id as i32
+            } else {
+                0
+            }
+        })
+    }
+
+    /// The per-member cohort colour ids, parallel to member_positions.
+    #[func]
+    pub fn member_color_ids(&self) -> PackedInt32Array {
+        let mut arr = PackedInt32Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            let ids: Vec<i32> = (0..b.core().formations.len())
+                .map(|fi| b.form(fi).color_id as i32)
+                .collect();
+            for i in 0..b.core().members.len() {
+                let m = b.mem(i);
+                if m.dead {
+                    continue;
+                }
+                arr.push(ids.get(m.formation).copied().unwrap_or(0));
+            }
+        }
+        arr
+    }
+
     /// The pressure gauge (design: the cracking-glass effect) — plan 03
     /// accumulates it from hits; the meter exists on the cards now, the
     /// mechanic lands there.  Always 0 until then.

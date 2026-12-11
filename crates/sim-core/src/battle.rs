@@ -209,6 +209,11 @@ pub struct Formation {
     pub id: u32,
     pub army: usize,
     pub name: String,
+    /// the per-cohort colour id — the view jitters the army hue within its
+    /// range by this (D21: adjacent cohorts read apart).  Serializer-EXCLUDED
+    /// (the frozen h2 shape never carries it); set to the formation index at
+    /// muster, copied by merges / redrawn by splits in 02e.
+    pub color_id: u32,
     pub anchor_x: f64,
     pub anchor_y: f64,
     pub facing: f64,
@@ -365,6 +370,7 @@ impl Formation {
             id,
             army,
             name,
+            color_id: id, // the muster id doubles as the colour id (02e may copy/redraw it)
             anchor_x: x,
             anchor_y: y,
             facing: norm_a(facing),
@@ -960,6 +966,7 @@ impl Battle {
             files,
         );
         self.world.insert_resource(core);
+        self.form_mut(fi).color_id = fi as u32; // the D21 per-cohort colour id
         fi
     }
 
@@ -977,7 +984,7 @@ impl Battle {
         files: u32,
     ) -> usize {
         let name = if name.is_empty() {
-            make_name(&mut core.rng)
+            crate::names::make_name(&mut core.rng)
         } else {
             name
         };
@@ -1042,57 +1049,8 @@ impl Battle {
 
 // Dwarf-Flavored formation names (01_util.js makeName port — the fallback when
 // a muster block carries no name).
-const ADJ: [&str; 16] = [
-    "Gilded",
-    "Sorrowful",
-    "Bronze",
-    "Ashen",
-    "Grim",
-    "Verdant",
-    "Hollow",
-    "Ivory",
-    "Salted",
-    "Broken",
-    "Iron",
-    "Silent",
-    "Bleak",
-    "Amber",
-    "Feral",
-    "Molten",
-];
-const NOUN: [&str; 16] = [
-    "Cheeses", "Wells", "Wolves", "Oaths", "Banners", "Antlers", "Lanterns", "Bells", "Moors",
-    "Comets", "Anvils", "Goblets", "Thorns", "Pilgrims", "Hinges", "Vultures",
-];
-const OF: [&str; 10] = [
-    "Wells",
-    "Sorrow",
-    "Ash",
-    "Salt",
-    "Bone",
-    "Hunger",
-    "Moors",
-    "Old Rust",
-    "Vale",
-    "Molten Gold",
-];
-
-pub fn make_name(rng: &mut Mulberry32) -> String {
-    let r = rng.f64();
-    if r < 0.55 {
-        let a = ADJ[(rng.f64() * ADJ.len() as f64) as usize];
-        let n = NOUN[(rng.f64() * NOUN.len() as f64) as usize];
-        format!("The {a} {n}")
-    } else if r < 0.85 {
-        let n = NOUN[(rng.f64() * NOUN.len() as f64) as usize];
-        let o = OF[(rng.f64() * OF.len() as f64) as usize];
-        format!("The {n} of {o}")
-    } else {
-        let a = ADJ[(rng.f64() * ADJ.len() as f64) as usize];
-        let o = OF[(rng.f64() * OF.len() as f64) as usize];
-        format!("The {a} {o}")
-    }
-}
+// the Dwarf-Flavored formation names live in names.rs — the single source
+// (01_util.js makeName; oracle: tests/reference/names.json)
 
 impl Battle {
     /// The h1 determinism witness: FNV-1a 64 over every member's (x, y, vx, vy)

@@ -16,13 +16,13 @@ use sim_data::config::cfg;
 const SEA: f64 = -14.0; // water surface height (px)
 const LOW: f64 = -264.0; // the lowland the apron rolls down to
 const APRON_TILES: i64 = 12; // apron width, in tiles
-const APRON_COLOR: [f64; 3] = [0.40, 0.39, 0.30]; // the land outside the field
+const APRON_COLOR: [f64; 3] = [0.13, 0.14, 0.10]; // the land outside the field: darker still
 const TILE_COLOR: [[f64; 3]; 5] = [
-    [0.47, 0.43, 0.29], // 0: plains — dry grass
-    [0.34, 0.50, 0.27], // 1: forest floor
-    [0.62, 0.51, 0.31], // 2: hill
-    [0.55, 0.55, 0.53], // 3: rock
-    [0.27, 0.39, 0.47], // 4: lake bed
+    [0.16, 0.20, 0.12], // 0: plains — dark olive-green
+    [0.10, 0.17, 0.10], // 1: forest floor — deep green
+    [0.20, 0.17, 0.11], // 2: hill — dark umber
+    [0.17, 0.17, 0.20], // 3: rock — dark slate
+    [0.07, 0.12, 0.21], // 4: lake bed — deep blue
 ];
 
 /// deterministic hash in [0, 1) — 04_world.js hash2 (Math.imul semantics)
@@ -436,9 +436,9 @@ pub fn water_mesh(tiles: &[u8], cols: usize, rows: usize) -> (Vec<f32>, Vec<f32>
                 pos.push((x0 + dx * t) as f32);
                 pos.push(SEA as f32);
                 pos.push((y0 + dy * t) as f32);
-                col.push(0.30);
-                col.push(0.50);
-                col.push(0.68);
+                col.push(0.16);
+                col.push(0.26);
+                col.push(0.42);
                 col.push(1.0);
             }
         }
