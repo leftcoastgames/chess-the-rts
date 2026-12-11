@@ -42,10 +42,10 @@ const FIXTURES: &[(&str, usize, u64)] = &[
     ("GAP-WIDE", 1, 1470),
     // the OPEN-RANKS divergence tick itself: h2 proved the after-103 states identical, so this fixture tests the 104th tick from a matching input
     ("OPEN-RANKS", 1, 103),
-    // the h2 net pinned OVERTAKE L1's first full-state divergence at tick 1012
-    ("OVERTAKE", 1, 1011),
-    // the h2 net pinned OVERTAKE L2 at tick 630 (the || 1 fix landed L1)
-    ("OVERTAKE", 2, 629),
+    // D22 re-script (distinct goals): the K moved to the overtake's midpoint — the knights cross the pawn line between ticks 260 and 300 (the old K1011 pinned the pre-D22 cut state)
+    ("OVERTAKE", 1, 280),
+    // D22 re-script: the K moved to the L2 threading midpoint — the crossing sits between ticks 280 and 320 (the old K629 pinned the pre-D22 cut state)
+    ("OVERTAKE", 2, 300),
     // the h2 net pinned CONVOY L2 at tick 603
     ("CONVOY", 2, 602),
 ];

@@ -14,16 +14,16 @@ and goal-wait politics, route planning and pursuit, the body vote, the march wit
 - `struct UnitRect` — blocksOverlap, exactly as the JS does. — crates/sim-core/src/anchor.rs:42
 - `struct UnitBlocker` — block's order point.  Routing friends and enemies are not obstacles. — crates/sim-core/src/anchor.rs:51
 - `fn blocked` — some friend's ground, grown by the mover, holds the point — crates/sim-core/src/anchor.rs:67
-- `fn parked_at` — every holder has no order in hand — crates/sim-core/src/anchor.rs:72
-- `fn resting_at` — quarter of its walking pace — a crawling jam is not getting out of the way) — crates/sim-core/src/anchor.rs:79
-- `fn blocks_overlap` — column it is in just now). — crates/sim-core/src/anchor.rs:97
-- `fn blocks_overlap_shape` — traffic pass builds a ghost presser shape (facing + lattice metrics). — crates/sim-core/src/anchor.rs:116
-- `fn unit_blocker` — block's order point.  Routing friends and enemies are not obstacles. — crates/sim-core/src/anchor.rs:161
-- `fn set_route` — 03_sim.js _setRoute — install the waypoints and their arc lengths. — crates/sim-core/src/anchor.rs:195
-- `fn pursue` — returns the distance still to travel along the route. — crates/sim-core/src/anchor.rs:233
-- `fn route_point` — (clamped), with the zero-segment fallback. — crates/sim-core/src/anchor.rs:294
-- `fn update_anchor` — attack_target is None on every course. — crates/sim-core/src/anchor.rs:330
-- `fn update_passage` — attack_target is None on every course, so the look falls to `dest`). — crates/sim-core/src/anchor.rs:1066
+- `fn parked_at` — every holder has no order in hand — D22: diagnostic only, the goal-wait cut that consulted it is retired (the block waits instead); plan 03's attack leg may revive it — crates/sim-core/src/anchor.rs:72
+- `fn resting_at` — every holder is parked, or stands still with an order (slower than a quarter of its walking pace — a crawling jam is not getting out of the way) — D22: diagnostic only, see parked_at — crates/sim-core/src/anchor.rs:78
+- `fn blocks_overlap` — column it is in just now). — crates/sim-core/src/anchor.rs:96
+- `fn blocks_overlap_shape` — traffic pass builds a ghost presser shape (facing + lattice metrics). — crates/sim-core/src/anchor.rs:115
+- `fn unit_blocker` — block's order point.  Routing friends and enemies are not obstacles. — crates/sim-core/src/anchor.rs:160
+- `fn set_route` — 03_sim.js _setRoute — install the waypoints and their arc lengths. — crates/sim-core/src/anchor.rs:194
+- `fn pursue` — returns the distance still to travel along the route. — crates/sim-core/src/anchor.rs:232
+- `fn route_point` — (clamped), with the zero-segment fallback. — crates/sim-core/src/anchor.rs:293
+- `fn update_anchor` — attack_target is None on every course. — crates/sim-core/src/anchor.rs:329
+- `fn update_passage` — attack_target is None on every course, so the look falls to `dest`). — crates/sim-core/src/anchor.rs:1058
 
 ## crates/sim-core/src/battle.rs
 
@@ -89,7 +89,7 @@ Produces: the course builders — verbatim twins of docs/reference/js-prototype/
 
 - `struct Watch` — a watch: the cohort, its display name, its order — crates/sim-core/src/courses.rs:10
 - `fn build_course` — the prototype's Run). — crates/sim-core/src/courses.rs:91
-- `fn run_setup` — Build + apply the orders (the Run's full setup), ready to tick. — crates/sim-core/src/courses.rs:426
+- `fn run_setup` — Build + apply the orders (the Run's full setup), ready to tick. — crates/sim-core/src/courses.rs:428
 
 ## crates/sim-core/src/dress.rs
 

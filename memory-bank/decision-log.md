@@ -272,3 +272,41 @@ green / deep blue look was the target).  Rulings:
    billboards; band **cohort** below — ONE symbol per cohort (the dominant
    unit's glyph, large, army-coloured × cohesion-darkness) with a strength
    number (Label3D).  Per-cohort ±0.05 hysteresis; sim untouched.
+
+## D22 — 2026-12-11 — the player's target is the single source of truth
+
+The 02e play pass surfaced it: a cohort ordered onto ground held by a parked
+friend had its order **cut** — the goal-wait probe (03_sim ~1050-1075) rewrote
+`dest` to the nearest tile the friend does not cover (immediately when every
+holder was parked, after GOAL_WAIT_MAX = 8 s when they were merely resting),
+and the player watched their marker slide.  Ruled: **the player's input is
+the single source of truth for a target.  Physical blocking is a reality of
+the move — the block walks to the wait point, stands, and resumes the moment
+the way clears; the target never moves.**  The cut is retired (it survives
+for plan 03's attack leg only, dormant); `parked_at`/`resting_at` are
+diagnostic-only.
+
+Probe (env-gated, 1500-tick runs over all 18 course pairs): the cut fired 8
+times, in OVERTAKE L1 (tick 785), OVERTAKE L2 (746) and CONVOY L1 (1115,
+1187) / L2 (1017, 1022, 1172, 1493) — always the followers ordered onto the
+fast cohort's parked spot (e.g. OVERTAKE L1 → (1904, 784)); never elsewhere.
+
+The certificates: rather than retire JS parity for those courses, **CONVOY
+and OVERTAKE were re-scripted** so no order point is ever parked on —
+OVERTAKE's pawns halt at (1500, 800), CONVOY halts in depth at
+1400/1700/2000 (the fastest cohort takes the farthest spot) — in BOTH the
+Rust builder (`courses.rs`) and the JS harness twin (`run_course.mjs`);
+traces and replays re-dumped from the live JS engine, bars re-derived
+(CONVOY's stuck bar 2.4 → 3.2: the L2 pawn threading rides the cap like
+FRIEND-LINE's crossings; OVERTAKE unchanged at 1.3).  The self-check held:
+trace/replay/bars green **with the cut in place** on the new scripts, then
+the cut removed and green **again** — byte-neutral on the whole net.  New
+behavioral gate: `a_parked_friend_never_moves_the_target` (GAP-WIDE: walk to
+the wait point, stand, resume onto the untouched target once the friend
+leaves; `dest` asserted unmoved on every check).
+
+Related rulings in the same pass (the 02e-tweaks turn): multi-select orders
+spread shoulder to shoulder (drag shares / R-click spots, ordered left→right
+along the line); the frontage drag is always read left→right on screen with
+the facing away from the camera — perfectly predictable placement; the
+placement preview draws every predicted slot at the individual level.
