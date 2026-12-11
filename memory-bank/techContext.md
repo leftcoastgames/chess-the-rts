@@ -637,3 +637,32 @@ as long as its neutralizations stay maintainable.
 - **The alt-selection speaks battle indices, packed arrays speak live
   order**: `member_indices()` bridges the two; the split takes battle
   indices (stable), the rings read `member_positions_of(indices)`.
+
+### 02e-tweaks lessons (the placement fixes, 2026-12-11)
+
+- **The two slot-layout formulas in the port are NOT associatively equal**:
+  `assign_slots_nearest` computes `rx * (col − half) * sp`, computeSlots/
+  latticeFitsAt compute `(col − half) * sp` then `rx * along` — a 1-ulp
+  difference.  Shared helpers must copy one formula per call-site family;
+  the shape preview uses the fits/computeSlots form and the parity test
+  proves the finished placement byte-matches.
+- **The slots hang off the pose**: compute_slots after an order lays the
+  lattice at the CURRENT anchor/facing — the body carries it to the dest.
+  A "predicted places" preview must therefore lay the shape out at the
+  DESTINATION itself (that is what preview_place_shape does, and the parity
+  test checks it at arrival, byte for byte).
+- **The goal-wait wait-point machinery tolerates indefinite waits** (the
+  D22 probe stood a cohort at the wait point for hundreds of ticks with no
+  drift; the 5-tick probe re-checks, the 6 px hold decays av) — the cut was
+  the only escape hatch and it is gone.
+- **The drag's facing is camera-relative by design** (D22): normalize the
+  drag by the camera's right vector, face away (up-screen).  The smoke legs
+  pin the yaw-0 witnesses; an orbited camera rotates the convention with
+  the screen, which is the point.
+- **gdext 0.5**: `Dictionary` is generic (`Dictionary<K, V>`); the untyped
+  one is `VarDictionary`.  Values into a Variant position need
+  ToGodot-ByValue, the ByRef macro list, or an explicit `&Variant`
+  (`out.set("k", &slots_variant)`); `PackedArray` passes ByRef.
+- **Shell heredocs strip leading tabs** — a GDScript file written through a
+  bash heredoc arrives unindented and unparseable.  GDScript files go
+  through the editor tool; heredocs only for flat text.

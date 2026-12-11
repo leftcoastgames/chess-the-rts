@@ -88,13 +88,27 @@ front rank anchored on the line; gated to individual LOD like the JS),
 **G merge**, **Alt+L-drag split-select → R-click detaches and orders**.
 
 Landed 2026-12-11: gates in `tests/formation_orders.rs` (behavioral bars +
-H_PLACE `6647605978d46c3c` / H_MERGE `bba8009f89951dca` / H_SPLIT
-`ed8859f6310f0624`, mirrored through the scene's input path by
-smoke_orders.gd's MERGE/SPLIT/PLACE legs in check.sh); the anchor's
-settle-then-wheel destFacing path (01c, dormant until now) went live under
-orderPlace and is test-barred; the trace net stayed green untouched.
-Removed sources stay index-stable in `core.formations` (`removed` +
-an army-roster splice); `adopt_members` gained the JS's `m.f = this` line.
+H_PLACE `af7c735a8a9e924e` / H_PLACE2 `6a3cfda733f4008d` / H_MERGE
+`bba8009f89951dca` / H_SPLIT `ed8859f6310f0624`, mirrored through the
+scene's input path by smoke_orders.gd's MERGE/SPLIT/PLACE/PLACE2 legs in
+check.sh); the anchor's settle-then-wheel destFacing path (01c, dormant
+until now) went live under orderPlace and is test-barred; the trace net
+stayed green untouched.  Removed sources stay index-stable in
+`core.formations` (`removed` + an army-roster splice); `adopt_members`
+gained the JS's `m.f = this` line.
+
+Tweaked same-day (02e-tweaks, D22 — see the decision log + dev log 0.12):
+the drag spreads the selected cohorts into equal shares left→right along it
+(the drag is normalized to screen left→right, the facing away from the
+camera — H_PLACE re-pinned, PLACE2 added for the two-cohort spread); the
+drag preview draws the sim's own predicted slots (`preview_place_shape`,
+parity-tested against the completed placement); the movement preview's
+arrows stand in front of the final spot and every friendly cohort's intent
+is always visible (standing cohorts draw their own lattice); cohort-LOD
+symbols wear facing chevrons; multi-select R-clicks spread their cohorts
+around the click; and the goal-wait cut is retired — the player's target is
+the single source of truth (CONVOY/OVERTAKE re-scripted in both twins,
+fixtures re-dumped, bars re-derived, the parked-friend gate added).
 
 ## 02f — the drill handbook + the URBAN course (D20)
 

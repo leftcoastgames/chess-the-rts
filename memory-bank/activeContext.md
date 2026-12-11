@@ -1,17 +1,21 @@
 # activeContext.md — the working state
 
-**Session (2026-12-11, 02e)**: the remaining formation orders landed —
-`order_place` (03_sim:621), `merge`/`split` (03b:206/229) in sim-core; the
-bridge grew `order_place`/`merge`/`split` plus the reads they need
-(`formation_files/spacing`, `member_indices`, `member_positions_of`); the
-view grew the 06_input flows — R-drag front line (yellow line + per-file
-dots, individual-zoom gated), G merge, Alt+L-drag split-select → an order
-detaches — with dead cohorts leaving cards/symbols/labels.  Gates:
-`tests/formation_orders.rs` (behavioral bars + H_PLACE/H_MERGE/H_SPLIT
-witnesses) mirrored through the scene's controller by smoke_orders.gd's
-MERGE/SPLIT/PLACE legs in check.sh.  The anchor's settle-then-wheel
-destFacing path (dormant since 01c) went live under orderPlace and is
-test-barred.  The trace net stayed green untouched.  **GATE GREEN.**
+**Session (2026-12-11, 02e-tweaks — D22)**: the placement pass fixed five
+wrongs in the 02e surface.  **D22 ruled the player's target the single
+source of truth**: the goal-wait cut is retired (a cohort walks to the wait
+point, stands, resumes — `dest` never moves; CONVOY/OVERTAKE re-scripted in
+both twins so the JS oracle stays meaningful for 18/18, fixtures
+re-dumped, bars re-derived, the probe numbers in the dev log).  The
+frontage drag now spreads the selected cohorts into equal shares left→right
+along the drawn line (read left→right on screen, facing away from the
+camera), the drag preview draws the sim's own predicted slots
+(`preview_place_shape`, parity-tested byte-for-byte against the completed
+placement), the movement preview's arrows stand in front of the final spot,
+every friendly cohort's intent is always visible (standing cohorts draw
+their own lattice), cohort-LOD symbols wear facing chevrons, and
+multi-select R-clicks spread their cohorts around the click.  Witnesses:
+H_PLACE `af7c735a8a9e924e`, H_PLACE2 `6a3cfda733f4008d` (+ H_MERGE/H_SPLIT
+unchanged), all seven smoke legs green.  **GATE GREEN.**
 
 **Next in the plan (D17, in order)**: **02f — the drill handbook** (the
 playbook + scheduler + training mask + the first drill tranche — the D19
