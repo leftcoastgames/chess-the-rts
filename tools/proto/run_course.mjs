@@ -108,7 +108,8 @@ const W = (f, name, order) => ({ f, name, order, t0: null, arriveT: null, cohMin
 
 const openRanks = (moving) => (level, b) => {
   b.tiles.fill(0);
-  const ws = W(cohort(b, level, "pawnL", moving ? 900 : 1250, 800, 0), "pawns (slower)", moving ? [2000, 800] : null);
+  // D22: the goals are distinct (the pawns halt short of the knights') — no order point is ever parked on by a friend, so the goal-wait cut never fires
+  const ws = W(cohort(b, level, "pawnL", moving ? 900 : 1250, 800, 0), "pawns (slower)", moving ? [1500, 800] : null);
   const wf = W(cohort(b, level, "knightL", moving ? 480 : 560, 800, 0), "knights (faster)", [2000, 800]);
   wf.f.facing0 = 0;
   return [ws, wf];
@@ -192,8 +193,9 @@ const SCENES = {
     build(level, b) {
       b.tiles.fill(0);
       tileRect(b, 37, 0, 38, 20, 3); tileRect(b, 37, 29, 38, b.rows - 1, 3);
-      const rk = W(cohort(b, level, "rookH", 820, 800, 0), "rooks", [2000, 800]);
-      const pw = W(cohort(b, level, "pawnL", 600, 800, 0), "pawns", [2000, 800]);
+      // D22: distinct halts in depth after the gap — the fastest cohort takes the farthest spot, so no order point is ever parked on by a friend
+      const rk = W(cohort(b, level, "rookH", 820, 800, 0), "rooks", [1400, 800]);
+      const pw = W(cohort(b, level, "pawnL", 600, 800, 0), "pawns", [1700, 800]);
       const kn = W(cohort(b, level, "knightL", 380, 800, 0), "knights", [2000, 800]);
       for (const w of [rk, pw, kn]) w.f.facing0 = 0;
       return [rk, pw, kn];
