@@ -114,6 +114,50 @@ impl SimHost {
         arr
     }
 
+    /// The per-member army index (0 red / 1 blue), parallel to
+    /// member_positions — the view colors men by their army, never by index.
+    #[func]
+    pub fn member_armies(&self) -> PackedInt32Array {
+        let mut arr = PackedInt32Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            let army_of: Vec<i32> = (0..b.core.formations.len())
+                .map(|fi| b.form(fi).army as i32)
+                .collect();
+            for (i, _) in b.core.members.iter().enumerate() {
+                let m = b.mem(i);
+                if m.dead {
+                    continue;
+                }
+                arr.push(army_of[m.formation]);
+            }
+        }
+        arr
+    }
+
+    /// The painted terrain dimensions — pair with field_tiles().
+    #[func]
+    pub fn field_cols(&self) -> i32 {
+        self.battle.as_ref().map_or(0, |b| b.core.field.cols as i32)
+    }
+
+    #[func]
+    pub fn field_rows(&self) -> i32 {
+        self.battle.as_ref().map_or(0, |b| b.core.field.rows as i32)
+    }
+
+    /// The terrain tiles, row-major, cols × rows — 04_world.js TILE_COLOR
+    /// gives the palette; the view paints the field under the men.
+    #[func]
+    pub fn field_tiles(&self) -> PackedByteArray {
+        let mut tiles = PackedByteArray::new();
+        if let Some(b) = self.battle.as_ref() {
+            for &t in &b.core.field.tiles {
+                tiles.push(t);
+            }
+        }
+        tiles
+    }
+
     /// Mean formation mean_dev in px — the slice's health read, for on-screen
     /// debug.
     #[func]
