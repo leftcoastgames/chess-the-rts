@@ -1,5 +1,26 @@
 # Progress
 
+## Working now (02b-fix-2 — ground + editor nav, 2026-12-10)
+
+- **The black patches fixed**: 04_world is z-up; its normal flip (`nz < 0`)
+  ported verbatim points normals sideways/down in Godot's y-up world.  The
+  flip now rides the height axis (`ny < 0` in `view_terrain.rs push_tri`).
+- **The prototype's ground treatment, faithful**: `terrain.gdshader` —
+  unshaded field tiles + the zoom-scaled checker (cell = TILE·[2/4/8] by the
+  camera's ppu band, driven per frame in `battle_3d.gd`), the in-shader sun
+  on the apron only; vertex alpha carries the JS flag (field 0 / apron 1 —
+  Godot colors are 8-bit; the JS's 2.0 would clamp).  Water unshaded.
+- **Bake guards**: `bake_terrain.gd` fails on any down-facing normal or
+  non-flag alpha (this bug class is gate-caught now); meshes re-baked.
+- **Editor navigation**: the scene camera claims the view at runtime only;
+  `EditorOverviewCamera` (scene data) frames the field via select + Ctrl+0;
+  README's "The Godot editor" section documents the freelook scroll-wheel
+  speed fix and all of it.
+- **D19 locked**: the six movement pins (interleaving, column-by-ranks,
+  column→line, facing movements, the drill playbook, movement noise) are a
+  binding ordered backlog in `docs/design/movement_pins.md`; they execute in
+  plan 05+ under D14's deliberate-divergence rules.
+
 ## Working now (plan 01b — men move, 2026-12-07)
 
 - **State-replay parity GREEN**: 9 fixtures (GAP-WIDE/NARROW × L1/L2 ×

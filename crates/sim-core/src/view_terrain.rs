@@ -277,6 +277,13 @@ pub fn build_heightmap(tiles: &[u8], cols: usize, rows: usize, seed: u32) -> Hei
 // __MESH__
 /// One flat-shaded triangle with a per-tile colour — 04_world.js pushTri.
 /// The world mapping: sim (x, y) → world (x, height, z).
+/// Godot adaptations: the JS world was z-up (height on z) and flipped normals
+/// on `nz < 0`; here height rides Godot's Y, so the flip is on the height
+/// axis (`ny < 0`) — same intent (normals face the sky).  `al` carries the
+/// JS vertex-alpha flag (0 = field tile: flat colour + checker; ≥ 0.5 =
+/// apron: lit, no checker — the JS stored 2.0, we store 1.0 because Godot's
+/// PackedColorArray is 8-bit and would clamp 2.0; the shader branches at
+/// < 0.5 either way) — consumed by terrain.gdshader.
 #[allow(clippy::too_many_arguments)]
 fn push_tri(
     pos: &mut Vec<f32>,
@@ -288,6 +295,7 @@ fn push_tri(
     r: f64,
     g: f64,
     bl: f64,
+    al: f64,
 ) {
     let ux = b.0 - a.0;
     let uy = b.1 - a.1;
@@ -303,7 +311,8 @@ fn push_tri(
     nx /= l;
     ny /= l;
     nz /= l;
-    if nz < 0.0 {
+    // the JS flipped on nz (its height axis, z-up); ours is ny (Godot y-up)
+    if ny < 0.0 {
         nx = -nx;
         ny = -ny;
         nz = -nz;
@@ -318,7 +327,7 @@ fn push_tri(
         col.push(r as f32);
         col.push(g as f32);
         col.push(bl as f32);
-        col.push(1.0);
+        col.push(al as f32);
     }
 }
 
@@ -350,13 +359,14 @@ pub fn terrain_mesh(
                 r: i64,
                 cr: f64,
                 cg: f64,
-                cb: f64| {
+                cb: f64,
+                flag: f64| {
         let p00 = corner(c, r);
         let p10 = corner(c + 1, r);
         let p01 = corner(c, r + 1);
         let p11 = corner(c + 1, r + 1);
-        push_tri(pos, nrm, col, p00, p10, p11, cr, cg, cb);
-        push_tri(pos, nrm, col, p00, p11, p01, cr, cg, cb);
+        push_tri(pos, nrm, col, p00, p10, p11, cr, cg, cb, flag);
+        push_tri(pos, nrm, col, p00, p11, p01, cr, cg, cb, flag);
     };
     for r in 0..rows {
         for c in 0..cols {
@@ -373,6 +383,7 @@ pub fn terrain_mesh(
                 base[0] * v,
                 base[1] * v,
                 base[2] * v,
+                0.0,
             );
         }
     }
@@ -393,6 +404,7 @@ pub fn terrain_mesh(
                 APRON_COLOR[0] * v,
                 APRON_COLOR[1] * v,
                 APRON_COLOR[2] * v,
+                1.0,
             );
         }
     }

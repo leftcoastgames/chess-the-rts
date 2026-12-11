@@ -470,3 +470,33 @@ as long as its neutralizations stay maintainable.
   the JS harness before calling it a port bug (plan-05 material if it's the
   prototype's own behavior); (2) heavy courses (L3+) need the release .so —
   the debug build is ~10× slower (`tools/demo.sh --release`).
+
+### 02b-fix-2 lessons (the ground + editor-nav slice, 2026-12-10)
+
+- **The black patches were a coordinate-convention trap**: 04_world is Z-UP
+  (ground = xy, height = z) — its `pushTri` flips normals on `nz < 0` to face
+  the sky.  Our Godot mapping puts height on Y, so the faithful port flipped
+  normals on the DEPTH axis: half the quads' normals pointed sideways/down →
+  the sun lit the ground from behind → large black sections.  Adaptation law:
+  when porting a render convention, identify which axis carries HEIGHT and
+  flip on THAT, not on the letter of the code.
+- **The prototype's ground is unlit + in-shader effects**: field tiles are
+  flat colour × the zoom-scaled checker (`floor(world_ground/cell)`,
+  ±9%, cell = TILE·CELL_TILES[2/4/8] by the camera's ppu band, thresholds
+  CONFIG LOD_INDIVIDUAL 1.0 / LOD_COHORT 0.42); the apron alone is lit by an
+  IN-SHADER sun (`0.55 + 0.5·max(0, dot(N, LIGHT))`, LIGHT = (−0.48, −0.36,
+  0.80) z-up → (−0.48, 0.80, −0.36) y-up).  The JS vertex ALPHA carries the
+  flag (0 field / 2 apron; branch tests `< 0.5`).  terrain.gdshader is
+  `unshaded, cull_disabled` and reproduces all of it — the scene
+  DirectionalLight never touches the ground.
+- **Godot's PackedColorArray is 8-bit**: a 2.0 alpha flag clamps to 1.0 in
+  transit.  The apron flag stores as 1.0 (behavior-identical — the shader
+  branches at < 0.5); the bake guard asserts alpha ∈ {0, 1} and ny ≥ 0 for
+  every vertex — this exact bug class is now gate-caught at bake time.
+- **Editor camera vs scene camera**: a scene Camera3D is NOT the editor's
+  view (Godot never syncs them); the "camera moves when I orbit" feel is the
+  transform gizmo on a selected node.  Workflow: `EditorOverviewCamera`
+  (a non-current Camera3D, scene data, framed on the field) + Ctrl+0 adopts
+  its framing; the rig sets `_cam.current = true` in `_ready()` (runtime
+  only).  Editor freelook: the scroll wheel WHILE holding RMB changes fly
+  speed (the "WASD crawls" fix); Editor Settings → Editors → 3D for the base.
