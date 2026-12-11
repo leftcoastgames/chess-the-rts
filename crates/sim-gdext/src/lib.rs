@@ -7,6 +7,7 @@
 use godot::prelude::*;
 use sim_core::battle::Battle;
 use sim_core::courses;
+use sim_core::view_terrain;
 
 struct ChessSimExtension;
 
@@ -160,6 +161,164 @@ impl SimHost {
             }
         }
         tiles
+    }
+
+    /// The 04_world heightfield: one height per tile CORNER, grid is
+    /// (field_grid.x) × (field_grid.y) — the view bilinear-interpolates it
+    /// for member placement and builds the terrain mesh from the corners.
+    #[func]
+    pub fn field_heights(&self) -> PackedFloat32Array {
+        let mut out = PackedFloat32Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            let (h, _nx, _ny) = view_terrain::height_grid(
+                &b.core().field.tiles,
+                b.core().field.cols,
+                b.core().field.rows,
+                b.core().seed,
+            );
+            for v in h {
+                out.push(v);
+            }
+        }
+        out
+    }
+
+    /// The height-grid size: Vector2i(nx corners, ny corners) — corners are
+    /// (cols+1) × (rows+1).
+    #[func]
+    pub fn field_grid(&self) -> Vector2i {
+        self.battle.as_ref().map_or(Vector2i::ZERO, |b| {
+            let hf = view_terrain::build_heightmap(
+                &b.core().field.tiles,
+                b.core().field.cols,
+                b.core().field.rows,
+                b.core().seed,
+            );
+            Vector2i::new(hf.nx as i32, hf.ny as i32)
+        })
+    }
+
+    /// The 04_world terrain mesh — flat-shaded triangles, per-tile colours
+    /// with hash2 mottling, plus the apron ring.  Positions are world-space
+    /// (x, height, z).
+    #[func]
+    pub fn terrain_positions(&self) -> PackedVector3Array {
+        let Some(b) = self.battle.as_ref() else {
+            return PackedVector3Array::new();
+        };
+        let hf = view_terrain::build_heightmap(
+            &b.core().field.tiles,
+            b.core().field.cols,
+            b.core().field.rows,
+            b.core().seed,
+        );
+        let (pos, _nrm, _col) = view_terrain::terrain_mesh(
+            &b.core().field.tiles,
+            b.core().field.cols,
+            b.core().field.rows,
+            b.core().seed,
+            &hf,
+        );
+        PackedVector3Array::from_iter(pos.chunks(3).map(|p| Vector3::new(p[0], p[1], p[2])))
+    }
+
+    /// The terrain vertex colours (RGBA), one per mesh vertex.
+    #[func]
+    pub fn terrain_colors(&self) -> PackedColorArray {
+        let Some(b) = self.battle.as_ref() else {
+            return PackedColorArray::new();
+        };
+        let hf = view_terrain::build_heightmap(
+            &b.core().field.tiles,
+            b.core().field.cols,
+            b.core().field.rows,
+            b.core().seed,
+        );
+        let (_pos, _nrm, col) = view_terrain::terrain_mesh(
+            &b.core().field.tiles,
+            b.core().field.cols,
+            b.core().field.rows,
+            b.core().seed,
+            &hf,
+        );
+        PackedColorArray::from_iter(
+            col.chunks(4)
+                .map(|c| Color::from_rgba(c[0], c[1], c[2], c[3])),
+        )
+    }
+
+    /// The water surface quads at sea level (positions), one quad (6 verts)
+    /// per water tile.
+    #[func]
+    pub fn water_positions(&self) -> PackedVector3Array {
+        let Some(b) = self.battle.as_ref() else {
+            return PackedVector3Array::new();
+        };
+        let (pos, _col) = view_terrain::water_mesh(
+            &b.core().field.tiles,
+            b.core().field.cols,
+            b.core().field.rows,
+        );
+        PackedVector3Array::from_iter(pos.chunks(3).map(|p| Vector3::new(p[0], p[1], p[2])))
+    }
+
+    /// The water quad colours (RGBA), parallel to water_positions.
+    #[func]
+    pub fn water_colors(&self) -> PackedColorArray {
+        let Some(b) = self.battle.as_ref() else {
+            return PackedColorArray::new();
+        };
+        let (_pos, col) = view_terrain::water_mesh(
+            &b.core().field.tiles,
+            b.core().field.cols,
+            b.core().field.rows,
+        );
+        PackedColorArray::from_iter(
+            col.chunks(4)
+                .map(|c| Color::from_rgba(c[0], c[1], c[2], c[3])),
+        )
+    }
+
+    /// The terrain vertex normals, one per mesh vertex.
+    #[func]
+    pub fn terrain_normals(&self) -> PackedVector3Array {
+        let Some(b) = self.battle.as_ref() else {
+            return PackedVector3Array::new();
+        };
+        let hf = view_terrain::build_heightmap(
+            &b.core().field.tiles,
+            b.core().field.cols,
+            b.core().field.rows,
+            b.core().seed,
+        );
+        let (_pos, nrm, _col) = view_terrain::terrain_mesh(
+            &b.core().field.tiles,
+            b.core().field.cols,
+            b.core().field.rows,
+            b.core().seed,
+            &hf,
+        );
+        PackedVector3Array::from_iter(nrm.chunks(3).map(|n| Vector3::new(n[0], n[1], n[2])))
+    }
+
+    /// The per-member cohort cohesion (0-100 → 0-1), parallel to
+    /// member_positions — the 05_render BRIGHT_MIN brightening reads it.
+    #[func]
+    pub fn member_cohesion(&self) -> PackedFloat32Array {
+        let mut arr = PackedFloat32Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            let coh: Vec<f32> = (0..b.core().formations.len())
+                .map(|fi| b.form(fi).cohesion as f32)
+                .collect();
+            for (i, _) in b.core().members.iter().enumerate() {
+                let m = b.mem(i);
+                if m.dead {
+                    continue;
+                }
+                arr.push(coh[m.formation].clamp(0.0, 100.0) / 100.0);
+            }
+        }
+        arr
     }
 
     /// Mean formation mean_dev in px — the slice's health read, for on-screen
