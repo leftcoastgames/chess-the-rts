@@ -1,5 +1,22 @@
 # Progress
 
+## Working now (02d — the HUD, 2026-12-10)
+
+- **The strength line** (`♙ n · ♟ m`, live per-army counts via
+  `army_member_count`) and the **H help overlay** (the controls list, flips
+  visibility).
+- **The selected-cohort cards** (`card.tscn`, max 6 like the JS): glyph ·
+  name · ×men, the colored `STEADY/WAVERING/ROUTING · coh-band` line, the
+  morale bar (green/amber/red by >60/>30), the cohesion bar.  Rebuilt only
+  on `fi:men` membership change (the 07_hud card-key trick); bars update on
+  the 0.25 s tick.  No stamina/vet by the revised design canon (D14).
+- **Bridge reads**: `formation_cohesion/morale/state/glyph/coh_label` +
+  `army_member_count` — glyph and coh label straight from the ONE table
+  (`tables::unit(f.dominant).glyph`, `tables::COH_BANDS`); sim-gdext gained
+  the sim-data dep (a downward read, boundary-legal).
+- **The HUD smoke leg**: `HUD_LEG_OK` in check.sh (1 card for the selected
+  cohort, strength 19, H flips Help).
+
 ## Working now (docs — D20, the movement doctrine + plan-02 restructure, 2026-12-10)
 
 - **D20 locked**: the doctrine (chunky formations + competent commanders +

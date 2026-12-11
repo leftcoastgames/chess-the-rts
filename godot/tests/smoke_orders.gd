@@ -58,5 +58,27 @@ func _process(_delta: float) -> bool:
 		quit(1)
 		return true
 	print("ORDER_WITNESS_OK ", got)
+	## the HUD leg (02d): the cards + strength + help, driven through the
+	## scene's hud script — display-only reads (the view-reads law)
+	var hud: CanvasLayer = _scene.hud
+	hud.refresh_cards(sim, input.selected)
+	hud.set_strength(sim.army_member_count(0), sim.army_member_count(1))
+	if hud.card_count() != 1:
+		push_error("expected 1 selected-cohort card, got %d" % hud.card_count())
+		quit(1)
+		return true
+	var st: Label = _scene.get_node("HUD/Strength")
+	if not String(st.text).contains("19"):
+		push_error("strength line lost the cohort count: %s" % st.text)
+		quit(1)
+		return true
+	var help_node: Control = _scene.get_node("HUD/Help")
+	var before: bool = help_node.visible
+	hud.toggle_help()
+	if help_node.visible == before:
+		push_error("H toggle did not flip the help overlay")
+		quit(1)
+		return true
+	print("HUD_LEG_OK")
 	quit(0)
 	return true

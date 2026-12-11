@@ -48,6 +48,8 @@ func _key(k: int) -> void:
 			_center_selection()
 		KEY_P:
 			g.set_paused(not g.is_paused())
+		KEY_H:
+			g.hud.toggle_help()
 
 func _mouse_button(event: InputEventMouseButton) -> void:
 	if event.pressed:
