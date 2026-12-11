@@ -1,13 +1,6 @@
 ## smoke_orders.gd
 ## Produces: the plan-02 gate #3 through the VIEW path — the 3D scene's own
-## input controller issues the same mid-march order at the same tick that
-## crates/sim-core/tests/order_roundtrip.rs drives in pure Rust, and the
-## position hashes must match (determinism through view → bridge → sim).
-## Prints ORDER_WITNESS_OK <hash> on success.  Run headless:
-##   godot --headless --path godot --script res://tests/smoke_orders.gd
-## Consumes: battle_3d.tscn (the scene's sim + InputController).
-## NOTE: --script runs fire NO _ready during _initialize (the main loop does
-## not exist yet) — the scene work happens in the first _process frame.
+## input controller issues the same mid-march order at the same tick that crates/sim-core/tests/order_roundtrip.rs drives in pure Rust, and the position hashes must match (determinism through view → bridge → sim). Prints ORDER_WITNESS_OK <hash> on success.  Run headless: godot --headless --path godot --script res://tests/smoke_orders.gd Consumes: battle_3d.tscn (the scene's sim + InputController). NOTE: --script runs fire NO _ready during _initialize (the main loop does not exist yet) — the scene work happens in the first _process frame.
 extends SceneTree
 
 const H_ORDER := "748bb1ee5760c5e1"
@@ -16,6 +9,7 @@ var _scene: Node
 var _ran := false
 var _frame := 0
 
+## Boots the scene paused for the scripted legs.
 func _initialize() -> void:
 	var packed: PackedScene = load("res://scenes/battle_3d.tscn")
 	if packed == null:
@@ -26,6 +20,7 @@ func _initialize() -> void:
 	_scene.playing = false ## the smoke drives the fixed steps itself
 	root.add_child(_scene)
 
+## Runs the legs after the settle frames: witnesses, HUD, preview.
 func _process(_delta: float) -> bool:
 	_frame += 1
 	## let the scene settle: the rig applies its pose in _process, and THIS

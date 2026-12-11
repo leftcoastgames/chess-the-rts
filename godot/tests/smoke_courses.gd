@@ -1,9 +1,6 @@
 ## smoke_courses.gd
 ## Produces: the headless verification tier for the editor path — loads every
-## course × level through the same SimHost calls the 3D scene uses, steps 60
-## ticks each, then proves the camera rig is fps-independent (advance() at
-## 30 fps vs 144 fps over the same held keys must land the same pose).
-## Consumes: the chess_sim GDExtension (SimHost), camera_rig.gd.
+## course × level through the same SimHost calls the 3D scene uses, steps 60 ticks each, then proves the camera rig is fps-independent (advance() at 30 fps vs 144 fps over the same held keys must land the same pose). Consumes: the chess_sim GDExtension (SimHost), camera_rig.gd.
 extends SceneTree
 
 const MeshBuilderScript := preload("res://scripts/mesh_builder.gd")
@@ -14,6 +11,7 @@ const COURSES := [
 	"OVERTAKE", "FRIEND-LINE", "CONVOY", "CROSS",
 ]
 
+## Loads every course × level through the scene's SimHost path.
 func _initialize() -> void:
 	var sim := SimHost.new()
 	root.add_child(sim)
@@ -44,8 +42,9 @@ func _initialize() -> void:
 	print("SMOKE_COURSES_OK")
 	quit(0)
 
+## The D18 check: 30 fps vs 144 fps holds must land the same pose.
+## two rigs hold E for 2 simulated seconds — at 30 fps and at 144 fps —
 func _camera_fps_ok() -> bool:
-	## two rigs hold E for 2 simulated seconds — at 30 fps and at 144 fps —
 	## and must end with the same yaw (the 1−e^(−k·dt) composition law).
 	## The camera children need explicit names — the rig's _ready does
 	## `$Camera3D`, and programmatic nodes get auto-names otherwise.

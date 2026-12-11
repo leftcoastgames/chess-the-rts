@@ -1,8 +1,6 @@
 //! bench.rs — the D13 perf gate (decision-log D13, tracked in techContext's
 //! performance table).  The PURE release tick at the three scenario scales:
-//! no hashing, no fixtures, just update() in a loop.  Release build:
-//!   RUN_BENCH=1 cargo test --release -p sim-core --test bench -- --nocapture
-//! Per-phase breakdown: BENCH_PHASES=1 (the env-gated timers in update()).
+//! no hashing, no fixtures, just update() in a loop.  Release build: RUN_BENCH=1 cargo test --release -p sim-core --test bench -- --nocapture Per-phase breakdown: BENCH_PHASES=1 (the env-gated timers in update()).
 /// the jam probe (02d-tweaks-3/4): the collision-window tick cost, now
 /// parameterizable — JAM_COURSE (default PARADE) / JAM_LEVEL (default 1).
 /// Pair with BENCH_PHASES=1 + CONTACT_PHASES=1 for the attribution split

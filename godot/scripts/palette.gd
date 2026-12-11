@@ -1,10 +1,6 @@
 ## palette.gd
 ## Produces: the locked colour laws (D21) — the 8 player-army hues (armies
-## are the bright hues; terrain is darker), the per-cohort hue-range jitter
-## (adjacent cohorts read apart inside one army; 02e's merge/split take the
-## larger's id or draw a fresh one), and the cohesion light curve (full
-## colour at or above 2/3; a still-visible light floor below).
-## Consumed by: battle_3d.gd, hud.gd.
+## are the bright hues; terrain is darker), the per-cohort hue-range jitter (adjacent cohorts read apart inside one army; 02e's merge/split take the larger's id or draw a fresh one), and the cohesion light curve (full colour at or above 2/3; a still-visible light floor below). Consumed by: battle_3d.gd, hud.gd.
 class_name Palette
 
 const ARMY := [

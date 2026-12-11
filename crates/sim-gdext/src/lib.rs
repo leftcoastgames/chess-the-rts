@@ -1,8 +1,6 @@
 //! sim-gdext
 //! Produces: the GDExtension bridge — the SimHost node, Godot's one door into
-//! the simulation (reset / step / reads).  The bridge depends on sim-core;
-//! sim-core never depends on the bridge (boundary law).
-//! Consumes: godot (gdext 0.5, API 4.5), sim-core.
+//! the simulation (reset / step / reads).  The bridge depends on sim-core; sim-core never depends on the bridge (boundary law). Consumes: godot (gdext 0.5, API 4.5), sim-core.
 
 use godot::prelude::*;
 use sim_core::battle::Battle;
@@ -146,6 +144,7 @@ impl SimHost {
     }
 
     #[func]
+    /// The painted terrain's row count.
     pub fn field_rows(&self) -> i32 {
         self.battle
             .as_ref()
@@ -368,8 +367,7 @@ impl SimHost {
         let Some(b) = self.battle.as_ref() else {
             return -1;
         };
-        // nearestMember: the closest live member within the radius (a min —
-        // order-free; query_circle's deduped candidate set is enough)
+        // nearestMember: the closest live member within the radius (a min — order-free; query_circle's deduped candidate set is enough)
         let mut cand: Vec<u32> = Vec::new();
         b.core().grid.query_circle(wx, wy, radius, &mut cand);
         let mut hit_f: Option<usize> = None;
@@ -389,8 +387,7 @@ impl SimHost {
                 hit_f = Some(m.formation);
             }
         }
-        // the centroid rule (03_sim centroid(): mean of member positions,
-        // anchor fallback when empty)
+        // the centroid rule (03_sim centroid(): mean of member positions, anchor fallback when empty)
         let mut best: Option<usize> = None;
         let mut fd = f64::INFINITY;
         for fi in 0..b.core().formations.len() {

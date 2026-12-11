@@ -1,11 +1,6 @@
 //! contacts.rs
 //! Produces: resolveContacts — the two-sweep hard-collision pass: overlap
-//! correction by weight (brace, right of way, charge momentum), the inelastic
-//! bump + tangential friction, and the sidestep politics (who parts for whom)
-//! — 03b_battle.js ports, line for line.  Iteration order is load-bearing:
-//! members in battle order, candidates in the grid's own order (row-major
-//! cells, insertion order), seen-capped at 48, two sweeps.
-//! Consumes: battle.rs, field.rs, grid.rs, sim-data.
+//! correction by weight (brace, right of way, charge momentum), the inelastic bump + tangential friction, and the sidestep politics (who parts for whom) — 03b_battle.js ports, line for line.  Iteration order is load-bearing: members in battle order, candidates in the grid's own order (row-major cells, insertion order), seen-capped at 48, two sweeps. Consumes: battle.rs, field.rs, grid.rs, sim-data.
 
 use crate::battle::{Battle, CoreState, Member, MoraleState, form, mem};
 use bevy_ecs::world::World;
@@ -66,9 +61,9 @@ impl Battle {
     /// neighbourhood: overlap correction by weight (brace, right of way,
     /// charge momentum), the inelastic bump + tangential friction, and the
     /// sidestep politics.  Iteration order is load-bearing.
-    // approx_constant: the JS stacked-pair split literally uses 0.70710678 —
-    // "fixing" it to FRAC_1_SQRT_2 would change the value and break parity
+    // approx_constant: the JS stacked-pair split literally uses 0.70710678 — "fixing" it to FRAC_1_SQRT_2 would change the value and break parity
     #[allow(clippy::approx_constant)]
+    /// The contact resolution sweep (03b resolveContacts): probe, weights, impulses, sidestep politics.
     pub fn resolve_contacts(core: &mut CoreState, world: &mut World) {
         let slop = cfg::COLL_SLOP;
         let mr = cfg::MEMBER_R;
@@ -77,12 +72,7 @@ impl Battle {
         let mut out: Vec<usize> = Vec::new();
         let mut again = true;
         let mut sweep = 0usize;
-        // per-call slow-field cache: these CANNOT change during
-        // resolveContacts (this pass writes only poses, velocities, part_*,
-        // push_t, pressure_t), so the per-pair reads batch into flat arrays —
-        // one pass here instead of ~8 world gets per pair.  x/y/dead-adjacent
-        // LIVE reads stay live: earlier pairs' corrections must shift later
-        // pairs' distance filters (the JS reads live objects too).
+        // per-call slow-field cache: these CANNOT change during resolveContacts (this pass writes only poses, velocities, part_*, push_t, pressure_t), so the per-pair reads batch into flat arrays — one pass here instead of ~8 world gets per pair.  x/y/dead-adjacent LIVE reads stay live: earlier pairs' corrections must shift later pairs' distance filters (the JS reads live objects too).
         let n = core.members.len();
         let mut dead_of = vec![false; n];
         let mut f_of = vec![0usize; n];
@@ -185,9 +175,7 @@ impl Battle {
                     // intent: how hard each is trying to move through the other
                     let a = m.dvx * nx + m.dvy * ny; // m presses toward o
                     let b = -(o.dvx * nx + o.dvy * ny); // o presses toward m
-                    // JS: `wm = m.t.weight` — the TYPE's weight constant (not the
-                    // member's pace; a wrong-but-equal scale cancels in the split
-                    // for same-type pairs and only shows up as rounding ulps)
+                    // JS: `wm = m.t.weight` — the TYPE's weight constant (not the member's pace; a wrong-but-equal scale cancels in the split for same-type pairs and only shows up as rounding ulps)
                     let mut wm = tables::unit(m.type_key).weight;
                     let mut wo = tables::unit(o.type_key).weight;
                     let mm = if m.charging {
@@ -203,8 +191,7 @@ impl Battle {
                     if m.charging {
                         wm *= mm;
                     } else if !friend && !m_routing {
-                        // standing in his place in the ranks is braced: far harder
-                        // to shove than one knocked out of it (plan 03 adds charge)
+                        // standing in his place in the ranks is braced: far harder to shove than one knocked out of it (plan 03 adds charge)
                         let spacing = tables::unit(m.type_key).spacing;
                         let melee = if tables::unit(m.type_key).melee {
                             1.0
@@ -264,9 +251,7 @@ impl Battle {
                         let inv = im + io;
                         let mut s_m = corr * im / inv;
                         let mut s_o = corr * io / inv;
-                        // never shove a man into a wall: the other side takes that
-                        // share — but only onto free ground (the merged share is
-                        // probed again; two wedged men keep their overlap this tick)
+                        // never shove a man into a wall: the other side takes that share — but only onto free ground (the merged share is probed again; two wedged men keep their overlap this tick)
                         if s_m > 0.0
                             && core.field.clearance_at(m.x - nx * s_m, m.y - ny * s_m) < mr * 0.8
                         {
@@ -299,8 +284,7 @@ impl Battle {
                     if sweep > 0 {
                         continue;
                     }
-                    // bump: cancel the approaching normal velocity (inelastic — men
-                    // do not bounce off men)
+                    // bump: cancel the approaching normal velocity (inelastic — men do not bounce off men)
                     let rvx = o.vx - m.vx;
                     let rvy = o.vy - m.vy;
                     let vn = rvx * nx + rvy * ny;
@@ -326,13 +310,11 @@ impl Battle {
                         o.vx -= ny * jt * io;
                         o.vy += nx * jt * io;
                     }
-                    // the charge-bleed / knock-back block is enemy-only (plan 03);
-                    // every course cohort is army 0, so `friend` is always true here
+                    // the charge-bleed / knock-back block is enemy-only (plan 03); every course cohort is army 0, so `friend` is always true here
                     if friend && (m_go || o_go) {
                         let lane_f = same_f && m_lane_t > 0.0;
                         if lane_f && m_go != o_go {
-                            // the block's ranks are held open for this very pusher:
-                            // the man in the lane stands his place, the pusher goes on
+                            // the block's ranks are held open for this very pusher: the man in the lane stands his place, the pusher goes on
                             if m_go {
                                 sidestep(m, o, false);
                             } else {
@@ -344,8 +326,7 @@ impl Battle {
                             sidestep(o, m, false);
                         } else {
                             let (pusher, holder) = if m_go { (m, o) } else { (o, m) };
-                            // a man of the same block stands his place — unless the
-                            // one behind has much farther to go: he shuffles aside
+                            // a man of the same block stands his place — unless the one behind has much farther to go: he shuffles aside
                             sidestep(
                                 pusher,
                                 holder,

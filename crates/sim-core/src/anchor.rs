@@ -1,11 +1,6 @@
 //! anchor.rs
 //! Produces: the body's motion — updateAnchor (goal selection, the holdback
-//! and goal-wait politics, route planning and pursuit, the body vote, the
-//! march with its wheel rate and braking, exact arrival, the stall clock) plus
-//! the blockers and nearestEnemyFormation — 03_sim.js ports, line for line.
-//! Consumes: battle.rs, routes.rs, movement.rs, field.rs.
-//! PARITY: atan2/sin/cos in the wheel law — byte-exact target, the documented
-//! tolerance fallback if V8 and glibc disagree in the last ulp.
+//! and goal-wait politics, route planning and pursuit, the body vote, the march with its wheel rate and braking, exact arrival, the stall clock) plus the blockers and nearestEnemyFormation — 03_sim.js ports, line for line. Consumes: battle.rs, routes.rs, movement.rs, field.rs. PARITY: atan2/sin/cos in the wheel law — byte-exact target, the documented tolerance fallback if V8 and glibc disagree in the last ulp.
 
 use crate::battle::{Battle, CoreState, Member, MoraleState, form, form_mut};
 use crate::routes::PlanOutcome;
@@ -16,6 +11,10 @@ use sim_data::config::cfg;
 /// 03b_battle.js nearestEnemyFormation — nearest opposing formation by anchor
 /// distance (None in the courses: one army, no enemies).
 impl Battle {
+    /// The nearest enemy formation within the engage cap — the attack-order target lookup (plan 03 consumes it).
+    /// The nearest enemy formation within the engage cap — the attack-order target lookup (plan 03 consumes it).
+    /// The nearest enemy formation within the engage cap — the attack-order target lookup (plan 03 consumes it).
+    /// The nearest enemy formation within the engage cap — the attack-order target lookup (plan 03 consumes it).
     pub fn nearest_enemy_formation(&self, fi: usize) -> Option<usize> {
         let f = self.form(fi);
         let mut best: Option<usize> = None;
@@ -272,8 +271,7 @@ impl Battle {
             }
             f._route_off = best_off;
         }
-        // the look reads the UPDATED progress and leg — the JS reads
-        // this._routeS / this.pathIdx after the one-way update above
+        // the look reads the UPDATED progress and leg — the JS reads this._routeS / this.pathIdx after the one-way update above
         let (route_s_now, look_from, bound_radius) = {
             let f = form(core, world, fi);
             (f._route_s, f.path_idx, f.bound_radius)
@@ -330,9 +328,7 @@ impl Battle {
     /// the compared schema.  The attack branch (plan 03) is ported as dormant:
     /// attack_target is None on every course.
     pub fn update_anchor(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
-        // ---- attackTarget hygiene — plan 03 (no enemies in the courses) ----
-        // attackTarget hygiene — plan 03 (no enemies in the courses: the drop
-        // + reacquire branch, nearest enemy within 600 px, never fires here)
+        // ---- attackTarget hygiene — plan 03 (no enemies in the courses) ---- attackTarget hygiene — plan 03 (no enemies in the courses: the drop + reacquire branch, nearest enemy within 600 px, never fires here)
         let _ = form(core, world, fi).attack_target;
 
         // ---- where the body is going ----
@@ -353,8 +349,7 @@ impl Battle {
             }
         }
 
-        // ---- a friend has right of way: walk to the holding point and stand
-        // (set and cleared by Battle.updateTraffic — plan 01e; None here) ----
+        // ---- a friend has right of way: walk to the holding point and stand (set and cleared by Battle.updateTraffic — plan 01e; None here) ----
         let mut held = false;
         let mut waiting = false;
         let mut yielding = false;
@@ -376,9 +371,7 @@ impl Battle {
             }
         }
 
-        // ---- ground for the order point: a friendly block parked on it is not
-        // walked through; a friend merely passing through is waited out
-        // (looked at every fifth tick) ----
+        // ---- ground for the order point: a friendly block parked on it is not walked through; a friend merely passing through is waited out (looked at every fifth tick) ----
         let wait_pt: Option<(f64, f64)>;
         {
             let f_id = form(core, world, fi).id;
@@ -386,11 +379,7 @@ impl Battle {
             let due = (core.tick + f_id as u64).is_multiple_of(5);
             let gwp_exists = form(core, world, fi)._goal_wait_pt.is_some();
             if has_goal && !held {
-                // the probe runs only when due (JS `!this._goalWaitPt ||
-                // (battle.core.tick + this.id) % 5 === 0`); when it is skipped the
-                // stored point is left untouched.  Found at OVERTAKE L2 tick
-                // 631: we wiped the wait point set the tick before, dropped
-                // the hold, and marched on while the JS stood.
+                // the probe runs only when due (JS `!this._goalWaitPt || (battle.core.tick + this.id) % 5 === 0`); when it is skipped the stored point is left untouched.  Found at OVERTAKE L2 tick 631: we wiped the wait point set the tick before, dropped the hold, and marched on while the JS stood.
                 let probe_ran = !gwp_exists || due;
                 let avoid = if probe_ran {
                     Battle::unit_blocker(core, world, fi)
@@ -404,8 +393,7 @@ impl Battle {
                     && let Some(g) = goal
                 {
                     if ub.blocked(core, world, fi, g.0, g.1) {
-                        // the nearest tile the parked friend does not cover,
-                        // measured from the anchor (03_sim 1062)
+                        // the nearest tile the parked friend does not cover, measured from the anchor (03_sim 1062)
                         let ub_owned = ub;
                         let fi_us = fi;
                         p = core.field.nearest_open_tile(
@@ -471,20 +459,14 @@ impl Battle {
             let f = form_mut(core, world, fi);
             f._yield_wait = if yielding { f._yield_wait + dt } else { 0.0 };
         }
-        // __ANCHOR_PLAN__
-        // ---- route planning: a fresh order plans at once; the route is
-        // reviewed every REPLAN_TICKS, each block in its own tick, and
-        // whenever the body has been shoved off it ----
+        // __ANCHOR_PLAN__ ---- route planning: a fresh order plans at once; the route is reviewed every REPLAN_TICKS, each block in its own tick, and whenever the body has been shoved off it ----
         {
             let has_goal = goal.is_some();
             let (no_dest, no_target) = {
                 let f = form(core, world, fi);
                 (f.dest.is_none(), f.attack_target.is_none())
             };
-            // JS gates the key/review/planRoute block on `goal && !held`
-            // (03_sim.js:1089): a block holding at a friend's edge keeps the
-            // route of its order — no fresh key, no review, no replan while
-            // held.  Found at OVERTAKE L2 tick 630: we replanned mid-hold.
+            // JS gates the key/review/planRoute block on `goal && !held` (03_sim.js:1089): a block holding at a friend's edge keeps the route of its order — no fresh key, no review, no replan while held.  Found at OVERTAKE L2 tick 630: we replanned mid-hold.
             if has_goal && !held {
                 let goal_now = goal.unwrap();
                 let key = format!(
@@ -506,8 +488,7 @@ impl Battle {
                             f._plan_pending = true; // no route in hand for this order yet
                         }
                     }
-                    // a short hop slides sideways/backwards keeping its facing;
-                    // only a real march turns
+                    // a short hop slides sideways/backwards keeping its facing; only a real march turns
                     let jump = {
                         let f = form(core, world, fi);
                         f._prev_goal.is_none()
@@ -534,8 +515,7 @@ impl Battle {
                 let f = form_mut(core, world, fi);
                 f._prev_goal = Some(goal_now);
                 let _ = f;
-                // reviewed every 1.5 s, each block in its own tick; sooner when
-                // shoved off the route
+                // reviewed every 1.5 s, each block in its own tick; sooner when shoved off the route
                 let review = core.tick % cfg::REPLAN_TICKS as u64
                     == (f_id_of(core, world, fi) * 11) % cfg::REPLAN_TICKS as u64;
                 let stray = {
@@ -557,9 +537,7 @@ impl Battle {
                                 f._replan = false;
                                 f._plan_pending = false;
                             }
-                            // an existing route is kept unless the fresh one is
-                            // clearly better (REPLAN_GAIN) — GAP-WIDE's path is
-                            // None on first plan, so take is true there
+                            // an existing route is kept unless the fresh one is clearly better (REPLAN_GAIN) — GAP-WIDE's path is None on first plan, so take is true there
                             let mut take = true;
                             if !fresh_now && !stray && !attacking {
                                 let (has_route, has_r) = {
@@ -600,9 +578,7 @@ impl Battle {
                 f._replan = false;
             }
         }
-        // __ANCHOR_TRAVEL__
-        // ---- travel target: a point a little ahead on the route, or the goal
-        // itself when the way is straight ----
+        // __ANCHOR_TRAVEL__ ---- travel target: a point a little ahead on the route, or the goal itself when the way is straight ----
         let mut tx = goal.map(|g| g.0).unwrap_or_else(|| {
             let f = form(core, world, fi);
             f.anchor_x
@@ -630,13 +606,10 @@ impl Battle {
                 ty = look.1;
             }
         }
-        // __ANCHOR_MOVE__
-        // ---- the body votes: men lagging behind, or blocked by a wall of
-        // bodies, slow the anchor ----
+        // __ANCHOR_MOVE__ ---- the body votes: men lagging behind, or blocked by a wall of bodies, slow the anchor ----
         let mut body_mul = 1.0f64;
         {
-            // phase 1: the vote's reads — spacing/lane tolerance, the men's
-            // lag/block/pressure, and the formation state the writes below need
+            // phase 1: the vote's reads — spacing/lane tolerance, the men's lag/block/pressure, and the formation state the writes below need
             let f0 = form(core, world, fi);
             let sp = f0.spacing;
             let lane_tol = f0.lane_half;
@@ -682,8 +655,7 @@ impl Battle {
                 body_mul = (1.0 - (far_frac - 0.08) / 0.17).clamp(0.0, 1.0);
                 f.body_drag = true;
             }
-            // a block closed into a column is pressing the walls by design:
-            // pressing is not jamming, and the body walks on
+            // a block closed into a column is pressing the walls by design: pressing is not jamming, and the body walks on
             if is_column && block_frac > 0.6 {
                 let b2 = (1.0 - (block_frac - 0.6) / 0.3).clamp(0.0, 1.0);
                 if b2 < body_mul {
@@ -700,8 +672,7 @@ impl Battle {
             } else {
                 f.hold_t = 0.0;
             }
-            // never freeze for good: a body standing on one spot a while with
-            // somewhere to go walks on — not while it is fighting
+            // never freeze for good: a body standing on one spot a while with somewhere to go walks on — not while it is fighting
             let foe_free = foe == 0;
             f.creeping = false;
             f.creep_mul = 0.0;
@@ -713,8 +684,7 @@ impl Battle {
                 f.creeping = true;
             }
         }
-        // __ANCHOR_MOVE2__
-        // ---- move the body ----
+        // __ANCHOR_MOVE2__ ---- move the body ----
         let terr = {
             let f = form(core, world, fi);
             core.field.terrain_speed_at(f.anchor_x, f.anchor_y)
@@ -739,8 +709,7 @@ impl Battle {
                 };
                 let dx = tx - ax;
                 let dy = ty - ay;
-                // JS `Math.sqrt(...) || 1` — a zero-guard, not a clamp: a norm
-                // in (0, 1) is used as-is (03_sim.js:1196)
+                // JS `Math.sqrt(...) || 1` — a zero-guard, not a clamp: a norm in (0, 1) is used as-is (03_sim.js:1196)
                 let d_raw = (dx * dx + dy * dy).sqrt();
                 let d = if d_raw == 0.0 { 1.0 } else { d_raw };
                 let (side_anchor, anchor_decel) = (cfg::SIDE_ANCHOR, cfg::ANCHOR_DECEL);
@@ -759,15 +728,12 @@ impl Battle {
                 tvx = (dx / d) * v;
                 tvy = (dy / d) * v;
             } else {
-                // __MARCH__
-                // march: face the way of travel at the block's wheel rate, step
-                // off once aligned; in a fight the facing is frozen
+                // __MARCH__ march: face the way of travel at the block's wheel rate, step off once aligned; in a fight the facing is frozen
                 let (ax, ay) = {
                     let f = form(core, world, fi);
                     (f.anchor_x, f.anchor_y)
                 };
-                // JS `dist(ax, ay, tx, ty) || 1` — zero-guard (03_sim.js:1205;
-                // dist is plain sqrt: `Math.sqrt(dx*dx + dy*dy)`)
+                // JS `dist(ax, ay, tx, ty) || 1` — zero-guard (03_sim.js:1205; dist is plain sqrt: `Math.sqrt(dx*dx + dy*dy)`)
                 let d_t_raw = ((tx - ax).powi(2) + (ty - ay).powi(2)).sqrt();
                 let d_t = if d_t_raw == 0.0 { 1.0 } else { d_t_raw };
                 let ux = (tx - ax) / d_t;
@@ -825,13 +791,11 @@ impl Battle {
                     v_full * v8_trig::cos(align).clamp(0.35, 1.0)
                 };
                 v = v.min(v_stop);
-                // a new order whose route is not searched yet: stand, never step
-                // off blind — it is planned next tick
+                // a new order whose route is not searched yet: stand, never step off blind — it is planned next tick
                 if plan_pending {
                     v = 0.0;
                 }
-                // ranks parting for a friend, or closing after one: the body
-                // takes a slow pace while the lane widens (plan 01e: 0 until then)
+                // ranks parting for a friend, or closing after one: the body takes a slow pace while the lane widens (plan 01e: 0 until then)
                 if lane_half > 0.0 && lane_w > 0.5 && lane_w < lane_half - 0.5 {
                     v = v.min(v_walk * cfg::LANE_PACE);
                 }
@@ -844,16 +808,14 @@ impl Battle {
                         follow
                     });
                 }
-                // a corner is taken on the circle the look-ahead lays through the
-                // body, never faster than the body can wheel round it
+                // a corner is taken on the circle the look-ahead lays through the body, never faster than the body can wheel round it
                 if has_path && d_rem > bound_radius {
                     let curve = 2.0 * v8_trig::sin(align) / d_t.max(8.0);
                     if curve > 1e-4 {
                         v = v.min(turn_rate * terr / curve);
                     }
                 }
-                // the body walks where it looks — on the last stretch it settles
-                // onto the exact order point even a few degrees off facing
+                // the body walks where it looks — on the last stretch it settles onto the exact order point even a few degrees off facing
                 let (mut dirx, mut diry) = {
                     let f = form(core, world, fi);
                     (v8_trig::cos(f.facing), v8_trig::sin(f.facing))
@@ -862,9 +824,7 @@ impl Battle {
                     let k = (1.0 - d_rem / (2.0 * bound_radius + 1.0)).clamp(0.0, 1.0);
                     dirx += (ux - dirx) * k;
                     diry += (uy - diry) * k;
-                    // JS `|| 1` — zero-guard: after the blend the norm can sit
-                    // just under 1.0 and must divide as-is (03_sim.js:1247;
-                    // found at OVERTAKE tick 1012 — the march-steering ulp)
+                    // JS `|| 1` — zero-guard: after the blend the norm can sit just under 1.0 and must divide as-is (03_sim.js:1247; found at OVERTAKE tick 1012 — the march-steering ulp)
                     let dl_raw = (dirx * dirx + diry * diry).sqrt();
                     let dl = if dl_raw == 0.0 { 1.0 } else { dl_raw };
                     dirx /= dl;
@@ -874,16 +834,13 @@ impl Battle {
                 tvy = diry * v;
             }
         }
-        // __ACCEL__
-        // acceleration-limited anchor: no teleport starts, no glide stops
+        // __ACCEL__ acceleration-limited anchor: no teleport starts, no glide stops
         {
             let f = form_mut(core, world, fi);
             let dvx = tvx - f.avx;
             let dvy = tvy - f.avy;
             let dv_t = (dvx * dvx + dvy * dvy).sqrt();
-            // JS: `vWalk` declared at the top of updateAnchor carries `terr`
-            // (03_sim.js:1195) — the accel cap must too, or the anchor creeps
-            // an ulp off on slowed terrain (found at OVERTAKE tick 1012).
+            // JS: `vWalk` declared at the top of updateAnchor carries `terr` (03_sim.js:1195) — the accel cap must too, or the anchor creeps an ulp off on slowed terrain (found at OVERTAKE tick 1012).
             let v_walk = f.speed * cfg::WALK_ANCHOR * terr;
             let cap = (if tvx * tvx + tvy * tvy > f.avx * f.avx + f.avy * f.avy {
                 v_walk / cfg::ANCHOR_ACCEL
@@ -901,8 +858,7 @@ impl Battle {
             f.anchor_x += f.avx * dt;
             f.anchor_y += f.avy * dt;
         }
-        // arrival: land exactly on the order point (never a holding point: that
-        // is a wait, not an order)
+        // arrival: land exactly on the order point (never a holding point: that is a wait, not an order)
         if let Some(g) = goal
             && !attacking
             && !held
@@ -914,9 +870,7 @@ impl Battle {
             let d_now = ((ax - g.0).powi(2) + (ay - g.1).powi(2)).sqrt();
             let step = (avx * avx + avy * avy).sqrt() * dt;
             if d_now <= 0.6f64.max(step + 0.05) {
-                // the ranks must have ground: if the lattice as it stands
-                // overhangs water or rock, sidle to the nearest spot where
-                // all of it fits
+                // the ranks must have ground: if the lattice as it stands overhangs water or rock, sidle to the nearest spot where all of it fits
                 let fa = form(core, world, fi)
                     .dest_facing
                     .unwrap_or(form(core, world, fi).facing);
@@ -945,12 +899,7 @@ impl Battle {
                 }
             }
         }
-        // ---- dressing onto the drawn facing (orderPlace flow; the gate courses
-        // use no destFacing orders, so this stays dormant here) ----
-        // ---- moving flag ----
-        // ---- stall clock: how long the body has stayed within half its radius
-        // of one spot while it had somewhere to go (a wheel into position is not
-        // a stall; a queue behind a block traffic holds up is not a stall) ----
+        // ---- dressing onto the drawn facing (orderPlace flow; the gate courses use no destFacing orders, so this stays dormant here) ---- ---- moving flag ---- ---- stall clock: how long the body has stayed within half its radius of one spot while it had somewhere to go (a wheel into position is not a stall; a queue behind a block traffic holds up is not a stall) ----
         {
             let f = form_mut(core, world, fi);
             let av_mag = (f.avx * f.avx + f.avy * f.avy).sqrt();
@@ -990,20 +939,11 @@ impl Battle {
                 }
             } else {
                 f._stall_x = None;
-                // JS clears ONLY _stallX in the reset (03_sim 1313:
-                // `} else { this._stallX = undefined; this.stallT = 0; }`) —
-                // _stallY keeps its stale value until the next checkpoint
-                // overwrites it.  Mirrored exactly (the h2 net caught this).
+                // JS clears ONLY _stallX in the reset (03_sim 1313: `} else { this._stallX = undefined; this.stallT = 0; }`) — _stallY keeps its stale value until the next checkpoint overwrites it.  Mirrored exactly (the h2 net caught this).
                 f.stall_t = 0.0;
             }
         }
-        // ---- compacting gaps after casualties: gated on deathT > 1.2 s —
-        // deathT advances in updateMorale (plan 03), so this never fires in the
-        // movement slice; compactRanks ports with the casualty slice ----
-        // ---- dressing ranks after a march: men a wheel or a squeeze left on
-        // the wrong side of comrades in place cannot push through them (bodies
-        // are hard); once the body has stood still a moment they take the
-        // nearest free places (03_sim 1323-1335) ----
+        // ---- compacting gaps after casualties: gated on deathT > 1.2 s — deathT advances in updateMorale (plan 03), so this never fires in the movement slice; compactRanks ports with the casualty slice ---- ---- dressing ranks after a march: men a wheel or a squeeze left on the wrong side of comrades in place cannot push through them (bodies are hard); once the body has stood still a moment they take the nearest free places (03_sim 1323-1335) ----
         {
             let f = form(core, world, fi);
             let av_mag_here = (f.avx * f.avx + f.avy * f.avy).sqrt();
@@ -1043,8 +983,7 @@ impl Battle {
                 f._dress_done = false;
             }
         }
-        // ---- enemyGap — plan 03 (nearestEnemyFormation is None in courses) ----
-        // ---- updatePassage — the way ahead narrows: close up, squeeze, glide sideways ----
+        // ---- enemyGap — plan 03 (nearestEnemyFormation is None in courses) ---- ---- updatePassage — the way ahead narrows: close up, squeeze, glide sideways ----
         Battle::update_passage(core, world, fi, dt);
         // ---- glide advance + the per-tick slot recomputation ----
         {
@@ -1061,12 +1000,7 @@ fn f_id_of(core: &CoreState, world: &World, fi: usize) -> u64 {
     form(core, world, fi).id as u64
 }
 
-// ---- passages (03_sim.js 705-871) ------------------------------------------
-// A block wider than the way ahead closes up to thread it: the files stand
-// closer, or the lattice lays out anew with fewer files and more ranks — the
-// same men, nobody crossing the block.  It opens out once its last rank is
-// through, and steps sideways (latShift) to stand squarely in the room there
-// is.
+// ---- passages (03_sim.js 705-871) ------------------------------------------ A block wider than the way ahead closes up to thread it: the files stand closer, or the lattice lays out anew with fewer files and more ranks — the same men, nobody crossing the block.  It opens out once its last rank is through, and steps sideways (latShift) to stand squarely in the room there is.
 impl Battle {
     /// 03_sim.js _freeSide (836-851) — how far the ground stays walkable from
     /// (px, py) in the direction (dx, dy), with `need` px of free ground
@@ -1199,8 +1133,7 @@ impl Battle {
             let mut hi = cap / 2.0;
             for i in 0..ranks {
                 let back = (i as f64 - (ranks as f64 - 1.0) / 2.0) * f.depth;
-                // as the block stands — but a rank standing to or past a wall
-                // tells nothing about the way: the way there is over, not shut
+                // as the block stands — but a rank standing to or past a wall tells nothing about the way: the way there is over, not shut
                 let sx = ax - fx * back;
                 let sy = ay - fy * back;
                 if crate::field::edge_dist(&core.field, sx, sy, need) >= need {
@@ -1283,9 +1216,7 @@ impl Battle {
             Battle::redeal(core, world, fi, line as u32);
             form_mut(core, world, fi)._col_t = time;
         } else {
-            // the same depth rule as the first fold: a column narrows for a
-            // way, but never into a queue — one fold at a time: no re-deal
-            // while a glide runs, and afterwards only for a strictly narrower way
+            // the same depth rule as the first fold: a column narrows for a way, but never into a queue — one fold at a time: no re-deal while a glide runs, and afterwards only for a strictly narrower way
             let files_wanted = files_in(p.w_adv).max(fewest as f64) as u32;
             if moving
                 && since > cfg::PASS_INT

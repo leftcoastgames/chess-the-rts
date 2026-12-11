@@ -1,13 +1,11 @@
 ## bake_terrain.gd
 ## Produces: the baked default-course meshes (assets/terrain_default.res,
-## assets/water_default.res) so the editor shows the battlefield with no
-## runtime code. Re-run via tools/bake_terrain.sh after terrain-math changes.
-## Consumes: the chess_sim GDExtension (SimHost), mesh_builder.gd (preloaded —
-## --script runs have no script class-name cache).
+## assets/water_default.res) so the editor shows the battlefield with no runtime code. Re-run via tools/bake_terrain.sh after terrain-math changes. Consumes: the chess_sim GDExtension (SimHost), mesh_builder.gd (preloaded — --script runs have no script class-name cache).
 extends SceneTree
 
 const MeshBuilderScript := preload("res://scripts/mesh_builder.gd")
 
+## Bakes the default-course terrain/water meshes into assets/.
 func _initialize() -> void:
 	var sim := SimHost.new()
 	root.add_child(sim)

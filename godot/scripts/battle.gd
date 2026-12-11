@@ -1,8 +1,6 @@
 ## battle.gd
 ## Produces: the 2D course viewer — musters the demo course, steps the sim at
-## a fixed 30 Hz, paints the terrain and one square per member from the sim
-## snapshot.
-## Consumes: the chess_sim GDExtension (SimHost), _process delta.
+## a fixed 30 Hz, paints the terrain and one square per member from the sim snapshot. Consumes: the chess_sim GDExtension (SimHost), _process delta.
 extends Node2D
 
 const STEP := 1.0 / 30.0
@@ -21,22 +19,22 @@ const TILE_PX := 32.0
 var sim: SimHost
 var acc := 0.0
 
+## boot the demo course under the prototype's seed
 func _ready() -> void:
-	## boot the demo course under the prototype's seed
 	sim = SimHost.new()
 	add_child(sim)
 	sim.reset(20261205)
 
+## fixed-timestep stepping — the sim never sees a variable dt
 func _process(delta: float) -> void:
-	## fixed-timestep stepping — the sim never sees a variable dt
 	acc += delta
 	while acc >= STEP:
 		sim.step()
 		acc -= STEP
 	queue_redraw()
 
+## the view reads the snapshot and never writes the sim
 func _draw() -> void:
-	## the view reads the snapshot and never writes the sim
 	if sim == null:
 		return
 	var cols := sim.field_cols()

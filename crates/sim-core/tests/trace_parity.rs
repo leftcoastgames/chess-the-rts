@@ -1,14 +1,9 @@
+//! trace_parity.rs — the plan-01c payoff gate.
+//! Runs GAP-WIDE from scratch for 1500 ticks and compares a per-tick FNV-1a hash of every member's (x, y, vx, vy) and every anchor against the live JS engine's trace (tests/reference/trace/, via run_course.mjs --trace).
+//! The JS engine ran at full liveness on this course (probed: updateMorale, traffic and passages are byte-for-byte no-ops on GAP-WIDE), so any hash divergence is a real behavioural difference in the port.  Snapshots (positions + dev + stuck) are compared every 90 ticks and at the end.
+
 // the big json! mirror in common/ needs the headroom
 #![recursion_limit = "2048"]
-
-//! trace_parity.rs — the plan-01c payoff gate.
-//! Runs GAP-WIDE from scratch for 1500 ticks and compares a per-tick FNV-1a
-//! hash of every member's (x, y, vx, vy) and every anchor against the live
-//! JS engine's trace (tests/reference/trace/, via run_course.mjs --trace).
-//! The JS engine ran at full liveness on this course (probed: updateMorale,
-//! traffic and passages are byte-for-byte no-ops on GAP-WIDE), so any hash
-//! divergence is a real behavioural difference in the port.  Snapshots
-//! (positions + dev + stuck) are compared every 90 ticks and at the end.
 
 mod common;
 
@@ -27,10 +22,7 @@ const TICKS: usize = 1500;
 /// doubles as proof the boundary is where we say it is, and tightens
 /// automatically when the passage port lands.
 const COURSES: &[(&str, usize, Option<usize>)] = &[
-    // plan 01f: the passage port landed — every boundary pin is UNPINNED; the
-    // full 1500-tick march (folds, squeezes, glides, open-outs) is compared on
-    // all eight course/level pairs.  GAP-NARROW joins here: its way needs the
-    // squeeze by design.
+    // plan 01f: the passage port landed — every boundary pin is UNPINNED; the full 1500-tick march (folds, squeezes, glides, open-outs) is compared on all eight course/level pairs.  GAP-NARROW joins here: its way needs the squeeze by design.
     ("GAP-WIDE", 1, None),
     ("GAP-WIDE", 2, None),
     ("BOULDERS", 1, None),
@@ -39,11 +31,7 @@ const COURSES: &[(&str, usize, Option<usize>)] = &[
     ("CHANNEL", 2, None),
     ("GAP-NARROW", 1, None),
     ("GAP-NARROW", 2, None),
-    // plan 01g: the multi-cohort courses — traffic (lanes, yield, follow,
-    // queues) live from tick 1 on these.  The movement-era contract: the JS
-    // trace neutralizes updateMorale exactly as our plan-03 stub does (the
-    // standing blocks go "wavering" under live morale — probed; morale flow
-    // is plan 03).  The h2 full-state hash gates every tick of these too.
+    // plan 01g: the multi-cohort courses — traffic (lanes, yield, follow, queues) live from tick 1 on these.  The movement-era contract: the JS trace neutralizes updateMorale exactly as our plan-03 stub does (the standing blocks go "wavering" under live morale — probed; morale flow is plan 03).  The h2 full-state hash gates every tick of these too.
     ("OPEN-RANKS", 1, None),
     ("OPEN-RANKS", 2, None),
     ("OVERTAKE", 1, None),
@@ -230,8 +218,7 @@ fn trace_hashes_match_reference() {
 #[test]
 fn trace_watch_report_matches() {
     for (course, level, boundary) in COURSES {
-        // a boundary-pinned course's report reflects the passage squeeze past
-        // the boundary (the passages slice) — only full-parity courses judge
+        // a boundary-pinned course's report reflects the passage squeeze past the boundary (the passages slice) — only full-parity courses judge
         if boundary.is_some() {
             continue;
         }

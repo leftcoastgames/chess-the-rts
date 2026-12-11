@@ -1,11 +1,6 @@
 //! order_roundtrip.rs
 //! Produces: the plan-02 gate #3 witness — an order issued mid-march through
-//! the view's exact path (load_course + step + order_move) must be
-//! deterministic: the same order at the same tick lands the same position
-//! hash, and it differs from marching without the order.  H_ORDER below is
-//! THE constant; godot/tests/smoke_orders.gd asserts the same number through
-//! the 3D scene's input path.
-//! Consumes: sim-core courses::build_course, Battle::order_move.
+//! the view's exact path (load_course + step + order_move) must be deterministic: the same order at the same tick lands the same position hash, and it differs from marching without the order.  H_ORDER below is THE constant; godot/tests/smoke_orders.gd asserts the same number through the 3D scene's input path. Consumes: sim-core courses::build_course, Battle::order_move.
 use sim_core::battle::Battle;
 use sim_core::courses;
 
@@ -94,9 +89,7 @@ fn preview_route_never_mutates_the_sim() {
     let r2 = b.preview_route(0, 1500.0, 900.0);
     assert_eq!(hash_before, hash_mid, "a preview must not touch the run");
     assert_eq!(r1, r2, "the preview must be deterministic");
-    // the straight line to (1500, 900) threads the gap — JS null, our None
-    // (the 01c probe).  A wall-crossing destination must come back with
-    // astar waypoints — the routing-around-the-obstacle preview.
+    // the straight line to (1500, 900) threads the gap — JS null, our None (the 01c probe).  A wall-crossing destination must come back with astar waypoints — the routing-around-the-obstacle preview.
     let wall_route = b.preview_route(0, 1500.0, 100.0);
     assert!(
         wall_route.as_ref().is_some_and(|r| r.len() >= 2),

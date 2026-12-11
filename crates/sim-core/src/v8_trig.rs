@@ -1,16 +1,6 @@
 //! v8_trig.rs
 //! Produces: Math.atan2 / Math.sin / Math.cos exactly as Node's V8 computes
-//! them — transliterations of `v8::base::ieee754` (fdlibm-derived, V8 project
-//! modifications included) from `src/base/ieee754.cc` at tag 13.6.233.17, the
-//! V8 inside Node v24.23.0.  glibc's implementations disagree on ~13% of
-//! engine-range atan2 inputs by 1 ulp (measured), which is enough to diverge a
-//! member's velocity on the very first tick — so the port answers to V8, not
-//! to the platform (decision D9).
-//! Consumes: movement.rs, anchor.rs, lattice.rs, routes.rs, math.rs.
-//! PARITY: oracle fixtures `tests/reference/trig/` (every trig call the live
-//! engine makes in the pinned fixtures' first ticks) plus a random battery
-//! (`tests/trig_parity.rs`).  The V8 source is Apache-2.0 (with LLVM
-//! exception) and fdlibm (permissive); both notices preserved below.
+//! them — transliterations of `v8::base::ieee754` (fdlibm-derived, V8 project modifications included) from `src/base/ieee754.cc` at tag 13.6.233.17, the V8 inside Node v24.23.0.  glibc's implementations disagree on ~13% of engine-range atan2 inputs by 1 ulp (measured), which is enough to diverge a member's velocity on the very first tick — so the port answers to V8, not to the platform (decision D9). Consumes: movement.rs, anchor.rs, lattice.rs, routes.rs, math.rs. PARITY: oracle fixtures `tests/reference/trig/` (every trig call the live engine makes in the pinned fixtures' first ticks) plus a random battery (`tests/trig_parity.rs`).  The V8 source is Apache-2.0 (with LLVM exception) and fdlibm (permissive); both notices preserved below.
 
 // The fdlibm source is the spec, transliterated line for line — clippy's
 // style preferences do not apply: the long constants ARE the documentation
@@ -22,25 +12,7 @@
 #![allow(clippy::explicit_counter_loop)]
 #![allow(clippy::double_parens)]
 
-// ---- upstream notices (required attribution) -------------------------------
-// The following is adapted from fdlibm (http://www.netlib.org/fdlibm).
-//
-// ====================================================
-// Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
-//
-// Developed at SunSoft, a Sun Microsystems, Inc. business.
-// Permission to use, copy, modify, and distribute this
-// software is freely granted, provided that this notice
-// is preserved.
-// ====================================================
-//
-// The original source code covered by the above license above has been
-// modified significantly by Google Inc.
-// Copyright 2016 the V8 project authors. All rights reserved.
-//
-// Licensed under the Apache License, Version 2.0 (the "License"); you may not
-// use this file except in compliance with the License.  You may obtain a copy
-// at http://www.apache.org/licenses/LICENSE-2.0
+// ---- upstream notices (required attribution) ------------------------------- The following is adapted from fdlibm (http://www.netlib.org/fdlibm).  ==================================================== Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.  Developed at SunSoft, a Sun Microsystems, Inc. business. Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is preserved. ====================================================  The original source code covered by the above license above has been modified significantly by Google Inc. Copyright 2016 the V8 project authors. All rights reserved.  Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License.  You may obtain a copy at http://www.apache.org/licenses/LICENSE-2.0
 
 #[inline]
 fn high_word(x: f64) -> i32 {
@@ -238,8 +210,7 @@ fn rem_pio2(x: f64, y: &mut [f64; 2]) -> i32 {
         y[1] = x - x;
         return 0;
     }
-    // z = scalbn(|x|, ilogb(x) - 23), assembled by bit like the C macros
-    // (SET_LOW_WORD into z=0, then SET_HIGH_WORD — one assembly, same bits)
+    // z = scalbn(|x|, ilogb(x) - 23), assembled by bit like the C macros (SET_LOW_WORD into z=0, then SET_HIGH_WORD — one assembly, same bits)
     let low = low_word(x);
     let e0 = (ix >> 20) - 1046;
     let newhigh = (ix as u32).wrapping_sub((e0 as u32) << 20);
@@ -443,8 +414,7 @@ fn kernel_rem_pio2(x: &[f64], y: &mut [f64; 2], e0: i32, nx: i32, prec: i32, ipi
         fq[(jz - i) as usize] = fw2;
         i -= 1;
     }
-    // compress fq[] into y[] (prec is always 2 from rem_pio2; case 3 kept for
-    // completeness, unreachable)
+    // compress fq[] into y[] (prec is always 2 from rem_pio2; case 3 kept for completeness, unreachable)
     match prec {
         0 => {
             let mut w = 0.0;
@@ -593,8 +563,7 @@ pub fn atan2(y: f64, x: f64) -> f64 {
     let (hy, ly) = (high_word(y), low_word(y));
     let ix = hx & 0x7FFFFFFF;
     let iy = hy & 0x7FFFFFFF;
-    // x or y is NaN — C: (ix | ((lx | NegateWithWraparound<int32_t>(lx)) >> 31)) > 0x7FF00000,
-    // all in uint32 (the >>31 is a LOGICAL shift giving 0 or 1)
+    // x or y is NaN — C: (ix | ((lx | NegateWithWraparound<int32_t>(lx)) >> 31)) > 0x7FF00000, all in uint32 (the >>31 is a LOGICAL shift giving 0 or 1)
     let ng_lx = (lx as i32).wrapping_neg() as u32;
     let ng_ly = (ly as i32).wrapping_neg() as u32;
     if (ix as u32) | ((lx | ng_lx) >> 31) > 0x7FF00000

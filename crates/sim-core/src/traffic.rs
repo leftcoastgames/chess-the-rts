@@ -1,13 +1,6 @@
 //! traffic.rs
 //! Produces: updateTraffic — lanes held open for a faster presser, right of way
-//! between crossing blocks, following, and the queue flag (03b_battle.js
-//! 757-966), with laneRoom (975-996) and yieldPoint (997-1055).  The
-//! multi-cohort half of the movement engine: the last thing standing between
-//! the port and the sixteen-course gate.
-//! Consumes: battle.rs, field.rs, sim-data.
-//! PARITY: every trig call goes through v8_trig (decision D9); Math.hypot
-//! sites use v8_hypot; the sweeps are time-stepped with plain arithmetic;
-//! formation identity compares are index compares (JS object identity).
+//! between crossing blocks, following, and the queue flag (03b_battle.js 757-966), with laneRoom (975-996) and yieldPoint (997-1055).  The multi-cohort half of the movement engine: the last thing standing between the port and the sixteen-course gate. Consumes: battle.rs, field.rs, sim-data. PARITY: every trig call goes through v8_trig (decision D9); Math.hypot sites use v8_hypot; the sweeps are time-stepped with plain arithmetic; formation identity compares are index compares (JS object identity).
 
 #![allow(clippy::needless_range_loop)]
 #![allow(clippy::collapsible_if)]
@@ -28,8 +21,7 @@ impl Battle {
         core._traffic_t = Some(core.time);
         let now = core.time;
         let forms = core.formations.len();
-        // (takes the formation by reference — no self capture, so the mutable
-        // passes can coexist with the checks)
+        // (takes the formation by reference — no self capture, so the mutable passes can coexist with the checks)
         let ordered = |f: &crate::battle::Formation| -> bool {
             f.dest.is_some() || f.attack_target.is_some()
         };
@@ -94,11 +86,7 @@ impl Battle {
                 {
                     continue;
                 }
-                // a stander: no order in hand, and not going anywhere — it parts
-                // for any marcher.  A block held at a yielding point parts for
-                // the marcher it is held for.  Otherwise only a block
-                // meaningfully slower than the presser parts — cavalry through
-                // foot; foot that walks a little quicker follows instead
+                // a stander: no order in hand, and not going anywhere — it parts for any marcher.  A block held at a yielding point parts for the marcher it is held for.  Otherwise only a block meaningfully slower than the presser parts — cavalry through foot; foot that walks a little quicker follows instead
                 let stander = !ordered(form(core, world, si))
                     && v8_hypot(form(core, world, si).avx, form(core, world, si).avy) < 5.0;
                 let held = form(core, world, si)
@@ -110,8 +98,7 @@ impl Battle {
                 if !(s_speed * cfg::LANE_PRESS <= p_speed || parts) {
                     continue;
                 }
-                // a host on the march parts only for a presser that is itself on
-                // the move — the ground is wanted either way
+                // a host on the march parts only for a presser that is itself on the move — the ground is wanted either way
                 if v_p < 8.0 && !parts {
                     continue;
                 }
@@ -189,8 +176,7 @@ impl Battle {
         let p_route = form(core, world, pi)._route.clone();
         let p_route_len = form(core, world, pi)._route_len.clone();
         if let (Some(route), Some(rlen)) = (p_route, p_route_len) {
-            // only the part of the route still ahead of the presser: a block it
-            // has already passed does not need parting
+            // only the part of the route still ahead of the presser: a block it has already passed does not need parting
             let p_path_idx = form(core, world, pi).path_idx;
             let p_route_s = form(core, world, pi)._route_s;
             for k in p_path_idx..route.len().saturating_sub(1) {
@@ -237,8 +223,7 @@ impl Battle {
         if near_d > form(core, world, si).bound_radius + form(core, world, pi).bound_radius * 0.6 {
             return;
         }
-        // the presser's own body, on that line, must run into the block: a line
-        // that brushes past a corner, or passes beside it, wants no parting
+        // the presser's own body, on that line, must run into the block: a line that brushes past a corner, or passes beside it, wants no parting
         let lane_axis = v8_trig::atan2(dir_y, dir_x);
         let ghost = crate::battle::Formation {
             facing: lane_axis,
@@ -270,9 +255,7 @@ impl Battle {
             Some(r) => r,
             None => return,
         };
-        // the parting opens from closed; while a presser keeps coming the lane
-        // simply stays open, and the places are home again a moment after the
-        // last presser is through
+        // the parting opens from closed; while a presser keeps coming the lane simply stays open, and the places are home again a moment after the last presser is through
         if form(core, world, si).lane_t <= 0.0 {
             form_mut(core, world, si).lane_t0 = Some(now);
             form_mut(core, world, si)._lane_done = None;
@@ -283,13 +266,11 @@ impl Battle {
         form_mut(core, world, si).lane_axis = lane_axis;
         form_mut(core, world, si).lane_off = lane_off;
         form_mut(core, world, si).lane_side = room;
-        // a block on the march that parts is not held for anybody; one held at
-        // a yielding point keeps its hold
+        // a block on the march that parts is not held for anybody; one held at a yielding point keeps its hold
         if !held {
             form_mut(core, world, si)._holdback = None;
         }
-        // the wings are home outboard of the lane — or they have had all the
-        // time they can be given: a presser may ride through now
+        // the wings are home outboard of the lane — or they have had all the time they can be given: a presser may ride through now
         let s_lane_w = form(core, world, si)._lane_w;
         let s_mean_dev = form(core, world, si).mean_dev;
         let s_spacing = form(core, world, si).spacing;
@@ -309,8 +290,7 @@ impl Battle {
     /// gives way, and who follows whom.
     fn follow_and_yield(core: &mut CoreState, world: &mut World, now: f64) {
         let forms = core.formations.len();
-        // (takes the formation by reference — no self capture, so the mutable
-        // passes can coexist with the checks)
+        // (takes the formation by reference — no self capture, so the mutable passes can coexist with the checks)
         let ordered = |f: &crate::battle::Formation| -> bool {
             f.dest.is_some() || f.attack_target.is_some()
         };
@@ -322,9 +302,7 @@ impl Battle {
                 continue;
             }
             if form(core, world, fi).lane_t > 0.0 {
-                // letting somebody by.  A block held at a yielding point that
-                // parts for the very block it is held for stays held — standing
-                // right where it is, ranks open — until that block is through
+                // letting somebody by.  A block held at a yielding point that parts for the very block it is held for stays held — standing right where it is, ranks open — until that block is through
                 let hb = form(core, world, fi)._holdback;
                 let lane_for = form(core, world, fi).lane_for;
                 match hb {
@@ -352,8 +330,7 @@ impl Battle {
             );
             let (f_avx, f_avy) = (form(core, world, fi).avx, form(core, world, fi).avy);
             let av_f = v8_hypot(f_avx, f_avy);
-            // how f goes on if it goes on: as it does when it marches; straight
-            // ahead at half a walk while it stands at a holding point of its own
+            // how f goes on if it goes on: as it does when it marches; straight ahead at half a walk while it stands at a holding point of its own
             let walk = form(core, world, fi).speed * cfg::WALK_ANCHOR * 0.5;
             let (vfx, vfy) = if av_f > 4.0 {
                 (f_avx, f_avy)
@@ -409,8 +386,7 @@ impl Battle {
                         && form(core, world, oi)
                             ._holdback
                             .is_some_and(|h| h.for_fi == fi));
-                // a parting block: a presser of its own rides through once the
-                // wings are home; everybody else finds it simply not in the way
+                // a parting block: a presser of its own rides through once the wings are home; everybody else finds it simply not in the way
                 let lane_in = form(core, world, oi).lane_t > 0.0
                     && presses
                     && v8_trig::cos(form(core, world, fi).facing - form(core, world, oi).lane_axis)
@@ -422,12 +398,10 @@ impl Battle {
                 if cphi >= cfg::FOLLOW_ALIGN && dx * fx + dy * fy < 0.0 {
                     continue;
                 }
-                // f walks along its facing unless it sidles: then the pair is
-                // left to the rule for crossing courses
+                // f walks along its facing unless it sidles: then the pair is left to the rule for crossing courses
                 let sidling = av_f > 4.0 && (f_avx * fx + f_avy * fy) / av_f < cfg::FOLLOW_ALIGN;
                 if (cphi >= cfg::FOLLOW_ALIGN || lane_in) && !sidling {
-                    // headed the same way: is o on f's path ahead, and how much
-                    // ground has f in hand before its ranks close on o's?
+                    // headed the same way: is o on f's path ahead, and how much ground has f in hand before its ranks close on o's?
                     let mut free_hit: f64 = -1.0;
                     let mut s_probe = 0.0f64;
                     while s_probe <= cfg::TRAFFIC_LOOK {
@@ -452,8 +426,7 @@ impl Battle {
                         if lane_in && form(core, world, oi)._lane_ready {
                             continue; // parted for this very block: ride through
                         }
-                        // the block behind keeps that ground and takes its pace
-                        // from the block ahead: into its ranks it does not go
+                        // the block behind keeps that ground and takes its pace from the block ahead: into its ranks it does not go
                         if free_hit < lead_gap {
                             lead_gap = free_hit;
                             lead = Some(oi);
@@ -491,8 +464,7 @@ impl Battle {
             form_mut(core, world, fi)._lead_v = lead_v;
             let yw = form(core, world, fi)._yield_wait;
             if hold.is_some() && yw > cfg::YIELD_MAX {
-                // stood long enough: go on anyhow, and do not stop for that
-                // friend again at once
+                // stood long enough: go on anyhow, and do not stop for that friend again at once
                 let for_id = form(core, world, hold.unwrap().for_fi).id;
                 form_mut(core, world, fi)._yield_off = Some((for_id, now + cfg::YIELD_RENEW));
                 form_mut(core, world, fi)._yield_wait = 0.0;

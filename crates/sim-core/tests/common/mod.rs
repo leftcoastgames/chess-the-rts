@@ -21,6 +21,7 @@ fn state_str(s: MoraleState) -> &'static str {
     }
 }
 
+/// The canonical full-state JSON value — the h2 basis (key set frozen).
 pub fn battle_state_value(b: &Battle) -> Value {
     let formations: Vec<Value> = (0..b.core().formations.len())
         .map(|fi| {
@@ -200,6 +201,7 @@ fn state_rest(b: &Battle, formations: Vec<Value>) -> Value {
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
 
+/// Parses a JSON string token from the dump stream (the loader's cursor).
 pub fn eat_str(mut h: u64, s: &str) -> u64 {
     for c in s.chars() {
         let mut buf = [0u16; 2];
@@ -211,6 +213,7 @@ pub fn eat_str(mut h: u64, s: &str) -> u64 {
     h
 }
 
+/// Parses a JSON number token from the dump stream.
 pub fn eat_num(h: u64, v: f64) -> u64 {
     let mut h = h;
     for byte in v.to_le_bytes() {
@@ -219,6 +222,7 @@ pub fn eat_num(h: u64, v: f64) -> u64 {
     h
 }
 
+/// Walks the loaded state into the battle (the replay loader's back half).
 pub fn walk_state(mut h: u64, v: &Value) -> u64 {
     match v {
         Value::Null => eat_str(h, "\u{0}n"),
@@ -233,8 +237,7 @@ pub fn walk_state(mut h: u64, v: &Value) -> u64 {
             h
         }
         Value::Object(o) => {
-            // serde_json's Map is a BTreeMap: sorted keys — matches the JS
-            // side's Object.keys().sort()
+            // serde_json's Map is a BTreeMap: sorted keys — matches the JS side's Object.keys().sort()
             h = eat_str(eat_str(h, "\u{0}o"), &o.len().to_string());
             for (k, x) in o {
                 h = eat_str(h, k);

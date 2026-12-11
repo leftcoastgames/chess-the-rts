@@ -1,9 +1,6 @@
 //! lattice.rs
 //! Produces: the lattice methods on the faithful core — recomputeStats,
-//! computeSlots (static path: the lane and glide branches arrive with plans
-//! 01e/01f), assignSlotsNearest, adoptMembers and the order entry (orderMove
-//! with its ground checks) — 03_sim.js ports, f32 storage mirrored.
-//! Consumes: battle.rs, field.rs, sim-data.
+//! computeSlots (static path: the lane and glide branches arrive with plans 01e/01f), assignSlotsNearest, adoptMembers and the order entry (orderMove with its ground checks) — 03_sim.js ports, f32 storage mirrored. Consumes: battle.rs, field.rs, sim-data.
 
 #![allow(clippy::needless_range_loop)]
 
@@ -35,8 +32,7 @@ impl Battle {
         Battle::recompute_stats(core, world, fi);
         Battle::assign_slots_nearest(core, world, fi);
         {
-            // phase 1: the member reads (no formation borrow held — both live
-            // in `world` now)
+            // phase 1: the member reads (no formation borrow held — both live in `world` now)
             let msum: f64 = list
                 .iter()
                 .map(|&mi| tables::unit(mem(core, world, mi).type_key).morale_base)
@@ -90,8 +86,7 @@ impl Battle {
         f.depth = dt.spacing * 1.5;
         f.speed = speed;
         f.morale_base = mb / n as f64;
-        // Frontage is persistent: set once from the muster strength (auto) or
-        // by an explicit placement — casualties and move orders never touch it
+        // Frontage is persistent: set once from the muster strength (auto) or by an explicit placement — casualties and move orders never touch it
         let held = if f.slot_count != 0 { f.slot_count } else { n };
         if !f.files_ordered {
             f.files = auto_files(held as u32);
@@ -107,8 +102,7 @@ impl Battle {
         let br = f.spacing * cfg::BODY_K;
         let member_list = f.members.clone();
         let not_column = !f.column;
-        // the formation borrow ends at its last use above; the men's body
-        // radii are written after (both storages live in `world` now)
+        // the formation borrow ends at its last use above; the men's body radii are written after (both storages live in `world` now)
         for &mi in &member_list {
             mem_mut(core, world, mi).r = br;
         }
@@ -155,12 +149,9 @@ impl Battle {
             1.0
         };
         let mr = cfg::MEMBER_R;
-        // ---- the lane: ranks held open for a faster friend (03_sim 229-295) ----
-        // (the parting opens from closed at a pace the wings can walk, and
-        // closes again at one they can walk home: a place never outruns its man)
+        // ---- the lane: ranks held open for a faster friend (03_sim 229-295) ---- (the parting opens from closed at a pace the wings can walk, and closes again at one they can walk home: a place never outruns its man)
         let mut lane = 0.0f64;
-        // hoisted reads: the lane block mutates the formation, so time and the
-        // ground's pace are taken before the mutable fetch (both live in world)
+        // hoisted reads: the lane block mutates the formation, so time and the ground's pace are taken before the mutable fetch (both live in world)
         let t_now = core.time;
         let terrain = core.field.terrain_speed_at(
             form(core, world, fi).anchor_x,
@@ -178,9 +169,7 @@ impl Battle {
                 };
                 f._lane_wt = Some(t_now);
                 if ddt > 0.0 {
-                    // a man shares his walk between the body's pace along the
-                    // lane and his walk across it: the lane widens at what is
-                    // left, short of the limit
+                    // a man shares his walk between the body's pace along the lane and his walk across it: the lane widens at what is left, short of the limit
                     let along = (f.avx * v8_trig::cos(f.lane_axis)
                         + f.avy * v8_trig::sin(f.lane_axis))
                     .abs();
@@ -296,9 +285,7 @@ impl Battle {
             let row = (i / fu) as f64;
             let mut along = (col - (files as f64 - 1.0) / 2.0) * sp;
             let mut back = (row - (ranks as f64 - 1.0) / 2.0) * dep;
-            // a lattice being glided into: this slot is still on its way from
-            // the old place — each on a glide as long as its own walk needed
-            // (03_sim.js:300-309; the arrays are f32 stores, already rounded)
+            // a lattice being glided into: this slot is still on its way from the old place — each on a glide as long as its own walk needed (03_sim.js:300-309; the arrays are f32 stores, already rounded)
             if glide_t < 1.0 && i < glide_a.len() {
                 let mut t = glide_t * glide_k[i];
                 if t > 1.0 {
@@ -332,8 +319,7 @@ impl Battle {
                     sx = p.0;
                     sy = p.1;
                 } else {
-                    // slide the slot back along its ray from the anchor until the
-                    // ground has room — continuous, so slots glide along a wall
+                    // slide the slot back along its ray from the anchor until the ground has room — continuous, so slots glide along a wall
                     let l_raw = ((sx - ax) * (sx - ax) + (sy - ay) * (sy - ay)).sqrt();
                     let l = if l_raw == 0.0 { 1.0 } else { l_raw };
                     let steps = ((l / 4.0).ceil() as usize).clamp(4, 64);
@@ -624,8 +610,7 @@ impl Battle {
             let my = (s * hd + c * hw + 8.0).min(core.field.h / 2.0);
             dx = dx.clamp(mx, core.field.w - mx);
             dy = dy.clamp(my, core.field.h - my);
-            // ground for the ranks: an order onto water, rock or a shore is
-            // taken at the nearest spot where the whole block can stand
+            // ground for the ranks: an order onto water, rock or a shore is taken at the nearest spot where the whole block can stand
             if !core.field.passable(dx, dy)
                 && let Some(p) = core.field.nearest_open_tile(dx, dy, None, None, None)
             {
@@ -654,10 +639,7 @@ impl Battle {
     }
 }
 
-// ---- the glide (03_sim.js 527-927) -----------------------------------------
-// How a block narrower than the way ahead closes up and opens out again: the
-// places themselves glide there, each on a glide as long as its own walk
-// needed, while the body keeps its pace.
+// ---- the glide (03_sim.js 527-927) ----------------------------------------- How a block narrower than the way ahead closes up and opens out again: the places themselves glide there, each on a glide as long as its own walk needed, while the body keeps its pace.
 
 /// 03_sim.js glideWeight — the geometric-mean norm weighing a step fore or aft
 /// against one across (527-530).  Pure.
@@ -677,8 +659,7 @@ pub fn glide_time(speed: f64, du: f64, dw: f64) -> f64 {
     if d2 < 1.0 {
         return 0.0;
     }
-    // how fast the place travels, in times its walk per second: at `quick` the
-    // man is at his light jog in the middle of the glide
+    // how fast the place travels, in times its walk per second: at `quick` the man is at his light jog in the middle of the glide
     let back = -vb * du;
     let quick = (back
         + (vb * vb * du * du + d2 * (jog * jog - vb * vb))
@@ -862,9 +843,7 @@ impl Battle {
                 |list: &[usize], key: &[f64], want: usize, least: usize, most: usize| -> usize {
                     let want = want.clamp(least, most);
                     for dd in 0..list.len() {
-                        // JS scans c = want+dd then want-dd (dd==0 → just want);
-                        // negative want-dd falls out of the c >= least guard —
-                        // so only try the minus candidate when it's in range
+                        // JS scans c = want+dd then want-dd (dd==0 → just want); negative want-dd falls out of the c >= least guard — so only try the minus candidate when it's in range
                         if dd == 0 {
                             if want >= least
                                 && want <= most
@@ -911,9 +890,7 @@ impl Battle {
             Battle::deal_places(core, world, fi, d, &mut hi_im, &mut hi_is);
             return;
         }
-        // the exact deal: the shortest-augmenting-path assignment
-        // (Jonker–Volgenant) on the walking from a man's feet to a place, fore
-        // and aft weighed against across
+        // the exact deal: the shortest-augmenting-path assignment (Jonker–Volgenant) on the walking from a man's feet to a place, fore and aft weighed against across
         let inf = 1e18;
         let w2 = d.w * d.w;
         let mut cost = vec![0.0f64; k * m0];
@@ -995,8 +972,7 @@ impl Battle {
         let ranks0 = form(core, world, fi).lattice_ranks;
         let member_ids = form(core, world, fi).members.clone();
         let nm = member_ids.len();
-        // where every man stands in lattice terms right now (half-way through
-        // an earlier glide included) — Float32Array in the JS
+        // where every man stands in lattice terms right now (half-way through an earlier glide included) — Float32Array in the JS
         let mut a0 = vec![0.0f64; nm];
         let mut b0 = vec![0.0f64; nm];
         let m_t = form(core, world, fi)._m_t;
@@ -1023,8 +999,7 @@ impl Battle {
         form_mut(core, world, fi).files = files.clamp(1, (n as u32).max(1));
         Battle::recompute_stats(core, world, fi);
         Battle::assign_slots_least_walking(core, world, fi);
-        // a place nobody holds is where the lattice puts it from the start
-        // (f32 stores in the JS)
+        // a place nobody holds is where the lattice puts it from the start (f32 stores in the JS)
         let files_new = form(core, world, fi).files;
         let ranks_new = form(core, world, fi).lattice_ranks;
         {
@@ -1040,9 +1015,7 @@ impl Battle {
                 f._m_k[i] = 1e9; // exact in f32
             }
         }
-        // each held place starts where the man who now owns it stood a moment
-        // ago, and takes as long to travel as that walk needs beside the body
-        // (phase 1: the slot reads; phase 2: the glide writes — no interleaving)
+        // each held place starts where the man who now owns it stood a moment ago, and takes as long to travel as that walk needs beside the body (phase 1: the slot reads; phase 2: the glide writes — no interleaving)
         let slots: Vec<i32> = member_ids
             .iter()
             .map(|&mi| mem(core, world, mi).slot)

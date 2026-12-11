@@ -1,9 +1,6 @@
 ## camera_rig.gd
 ## Produces: the watch-camera controls — WASD pan, wheel zoom, Q/E orbit,
-## Z/X pitch, Space re-fits the field (the 04_world camera at watch scope).
-## All motion is rate-per-second + exponential smoothing, so handling is
-## identical at any fps (D18: 1−e^(−k·dt) composes exactly across frames).
-## Consumes: _unhandled_input, _process delta; the viewport aspect for the fit.
+## Z/X pitch, Space re-fits the field (the 04_world camera at watch scope). All motion is rate-per-second + exponential smoothing, so handling is identical at any fps (D18: 1−e^(−k·dt) composes exactly across frames). Consumes: _unhandled_input, _process delta; the viewport aspect for the fit.
 extends Node3D
 
 const ZOOM_MIN := 320.0
@@ -27,8 +24,8 @@ var _t_yaw := 0.0
 var _t_pitch := 0.72
 var _cam: Camera3D
 
+## pose the camera from the rig state and re-fit on window resizes; the
 func _ready() -> void:
-	## pose the camera from the rig state and re-fit on window resizes; the
 	## rig claims the view at runtime only — in the editor the scene camera
 	## stays a poseable node and the EditorOverviewCamera is the framing aid
 	_cam = $Camera3D
@@ -36,8 +33,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(fit_field)
 	fit_field()
 
+## wheel zooms (a target change — the pose glides there); Space moved to
 func _unhandled_input(event: InputEvent) -> void:
-	## wheel zooms (a target change — the pose glides there); Space moved to
 	## the input controller (selection-aware centering falls back to fit)
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -47,8 +44,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
 			fit_field()
 
+## gather the held set — advance() owns all motion semantics, so the
 func _process(delta: float) -> void:
-	## gather the held set — advance() owns all motion semantics, so the
 	## game path and the fps test drive the exact same code
 	advance(delta, {
 		"q": Input.is_key_pressed(KEY_Q),
@@ -61,8 +58,8 @@ func _process(delta: float) -> void:
 		"d": Input.is_key_pressed(KEY_D),
 	})
 
+## the pure pose step — exact for linearly-moving targets: the target
 func advance(delta: float, held: Dictionary) -> void:
-	## the pure pose step — exact for linearly-moving targets: the target
 	## advances at its per-second rate and the pose follows the closed-form
 	## ramp-chase  (1−e^−k·dt)·gap + v·(dt − (1−e^−k·dt)/k),  which composes
 	## identically at ANY fps (the smoke drives this at 30 and 144 and
@@ -99,8 +96,8 @@ func advance(delta: float, held: Dictionary) -> void:
 	focus += gap_c * f + vworld * r  ## pan ramps like the angles
 	_apply()
 
+## frame the whole field at any aspect (04_world's framing law): the fit
 func fit_field() -> void:
-	## frame the whole field at any aspect (04_world's framing law): the fit
 	## distance solves the horizontal fov, capped so tall windows stay sensible
 	var aspect := float(get_viewport().get_visible_rect().size.x) / maxf(
 		get_viewport().get_visible_rect().size.y, 1.0)
@@ -114,13 +111,13 @@ func fit_field() -> void:
 	_t_pitch = clampf(_t_pitch if aspect >= 1.0 else maxf(_t_pitch, 0.85),
 		PITCH_MIN, PITCH_MAX)
 
+## glide the focus onto a world point (Space-with-selection; 06_input
 func center_on(p: Vector2) -> void:
-	## glide the focus onto a world point (Space-with-selection; 06_input
 	## centerSelection) — the pose chase makes it a glide, not a jump
 	_t_focus = Vector3(p.x, 0.0, p.y)
 
+## the camera orbits the focus at (yaw, pitch, dist) — no-op without a
 func _apply() -> void:
-	## the camera orbits the focus at (yaw, pitch, dist) — no-op without a
 	## Camera3D child (script-instantiated rigs pose via their own child)
 	if _cam == null:
 		return

@@ -1,10 +1,6 @@
 //! field.rs
 //! Produces: the Field — ground tiles, the clearance map (px to the nearest
-//! impassable tile, saturating at CLEAR_MAX), border distances and ground
-//! lookups — a byte-exact port of the prototype's typed arrays.
-//! Consumes: sim-data (TERRAIN, cfg).  See terrain.rs for the generators.
-//! PARITY: Float32Array storage is mirrored exactly (f64 compute → f32 store →
-//! f32 load).
+//! impassable tile, saturating at CLEAR_MAX), border distances and ground lookups — a byte-exact port of the prototype's typed arrays. Consumes: sim-data (TERRAIN, cfg).  See terrain.rs for the generators. PARITY: Float32Array storage is mirrored exactly (f64 compute → f32 store → f32 load).
 
 #![allow(clippy::needless_range_loop)]
 
@@ -28,28 +24,34 @@ pub struct Field {
 }
 
 impl Field {
+    /// The tile type at a sim point (bounds-clamped).
     pub fn tile_at(&self, x: f64, y: f64) -> u8 {
         let c = ((x / cfg::TILE as f64) as i64).clamp(0, self.cols as i64 - 1) as usize;
         let r = ((y / cfg::TILE as f64) as i64).clamp(0, self.rows as i64 - 1) as usize;
         self.tiles[r * self.cols + c]
     }
 
+    /// Whether the terrain at a sim point allows march.
     pub fn passable(&self, x: f64, y: f64) -> bool {
         TERRAIN[self.tile_at(x, y) as usize].passable
     }
 
+    /// The movement multiplier the terrain applies at a sim point.
     pub fn terrain_speed_at(&self, x: f64, y: f64) -> f64 {
         TERRAIN[self.tile_at(x, y) as usize].speed
     }
 
+    /// Hill-terrain test at a sim point.
     pub fn on_hill(&self, x: f64, y: f64) -> bool {
         self.tile_at(x, y) == 2
     }
 
+    /// Forest-terrain test at a sim point.
     pub fn in_forest(&self, x: f64, y: f64) -> bool {
         self.tile_at(x, y) == 1
     }
 
+    /// The clearance value at a sim point (the marched-through space).
     pub fn clearance_at(&self, x: f64, y: f64) -> f64 {
         let c = ((x / cfg::TILE as f64) as i64).clamp(0, self.cols as i64 - 1) as usize;
         let r = ((y / cfg::TILE as f64) as i64).clamp(0, self.rows as i64 - 1) as usize;
