@@ -42,12 +42,15 @@ never on Godot.  The bridge is one-way.  Enforced by `tools/check.sh`.
 ./tools/build_demo.sh
 ```
 
-The editor loads `godot/bin/libchess_sim.so`, a symlink into `target/debug` —
-so the editor always runs the latest build without any copying.  The demo
-(PARADE) shows two Dwarf-Flavored-named pawn cohorts — heavy pawns parked on
-the road, light pawns marching past them — as chess-glyph sprites on the
-terrain, with every cohort's always-on card along the bottom of the screen
-(hover a card to light its cohort up on the field).
+The editor loads `godot/bin/libchess_sim.so`, a symlink into
+`target/release` by default — **the demo runs the fast sim** (heavy jams
+like FRIEND-LINE L3 dive ~10–20× on a debug build).  `tools/demo.sh --debug`
+swaps in the debug build for fast Rust iteration; `tools/build_demo.sh`
+rebuilds whichever is linked.  The demo (PARADE) shows two
+Dwarf-Flavored-named pawn cohorts — heavy pawns parked on the road, light
+pawns marching past them — as chess-glyph sprites on the terrain, with every
+cohort's always-on card along the bottom of the screen (hover a card to
+light its cohort up on the field).
 
 ## The Godot editor
 

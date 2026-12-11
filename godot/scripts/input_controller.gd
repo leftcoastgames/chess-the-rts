@@ -29,6 +29,11 @@ func set_hover(fi: int) -> void:
 	hovered = fi
 
 func _process(_delta: float) -> void:
+	## the Space state polls the physical key every frame (02d-tweaks-4): a
+	## focused UI control can consume key EVENTS, which once stuck the preview
+	## on — Input.is_key_pressed sees through that.  The UI stays click-only
+	## (focus_mode NONE on every control).
+	space_held = Input.is_key_pressed(KEY_SPACE)
 	## prune dead/removed formations from the selection (06_input pruneSelection)
 	var dead: Array = []
 	for fi in selected:
@@ -40,12 +45,11 @@ func _process(_delta: float) -> void:
 		hovered = -1
 
 func _unhandled_input(event: InputEvent) -> void:
-	## UI Controls consume their events first — clicks on the HUD never land here
+	## UI Controls consume their events first — clicks on the HUD never land here.
+	## (Space is POLLED in _process — events can't desync the preview state.)
 	if event is InputEventKey:
 		if event.pressed and not event.echo:
 			_key(event.keycode)
-		elif not event.pressed and event.keycode == KEY_SPACE:
-			space_held = false
 	elif event is InputEventMouseButton:
 		_mouse_button(event)
 	elif event is InputEventMouseMotion:
@@ -62,12 +66,10 @@ func _key(k: int) -> void:
 		KEY_ESCAPE:
 			clear_selection()
 		KEY_SPACE:
-			## the move-preview hold (02d-tweaks-3) — arrows + pips for every
-			## ordered cohort, the selected cohorts' hypothetical at half opacity
-			space_held = true
+			## the preview point arms on press (the held state polls in _process)
 			var gp = g.pick_ground(g.get_viewport().get_mouse_position())
 			if gp != null:
-				preview_point = Vector2(gp.x, gp.z)
+				preview_point = gp
 		KEY_BACKSPACE:
 			## the halt order — every selected cohort stops where it stands
 			var any := false
