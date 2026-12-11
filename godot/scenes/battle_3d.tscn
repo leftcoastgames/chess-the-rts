@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/battle_3d.gd" id="1_b3d"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_rig"]
@@ -6,6 +6,7 @@
 [ext_resource type="Material" path="res://materials/water_material.tres" id="4_water"]
 [ext_resource type="Material" path="res://materials/member_material.tres" id="5_mem"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="6_hud"]
+[ext_resource type="ArrayMesh" path="res://assets/terrain_default.res" id="7_terr_mesh"]
 
 [sub_resource type="Sky" id="Sky_1"]
 sky_top_color = Color(0.32, 0.45, 0.62, 1)
@@ -38,6 +39,7 @@ light_energy = 1.1
 shadow_enabled = true
 
 [node name="Terrain" type="MeshInstance3D" parent="."]
+mesh = ExtResource("7_terr_mesh")
 material_override = ExtResource("3_terr")
 
 [node name="Water" type="MeshInstance3D" parent="."]

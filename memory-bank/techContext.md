@@ -436,3 +436,37 @@ as long as its neutralizations stay maintainable.
   baseline was 4.1 — the entity-model overhead is now ~2.6 ms and shrinking
   as parallelism spreads).  L1 0.3 / L2 1.3.  The par pass also made the
   trace suite slightly faster (220 s).
+
+### 02b-fix lessons (the editor/scene slice)
+
+- **The JS-ism debt list grows a new class: out-of-range scan arithmetic.**
+  JS scan idioms produce negative/over-end candidates and reject them with
+  guards (`c >= least`); the *arithmetic itself* never fails.  Rust's usize
+  panics at the subtraction (`want - dd` underflow) — lattice.rs's passage
+  cut scanned `&[want + dd, want - dd]` and crashed at GAP-WIDE L3 (never
+  hit by the L1/L2 fixtures).  Law: every JS `arr[i]`/arithmetic inside a
+  scan must be range-guarded BEFORE evaluation, mirroring
+  undefined/true-negative semantics.  Caught by the course-cycle smoke on
+  day one — the tier paid for itself immediately.
+- **The editor-error gap is closed**: check.sh now fails on ANY `^E ` engine
+  error line (the water mesh's `array_len == 0` slipped the old grep, which
+  only knew SCRIPT ERROR), and a new tier cycles all 9 courses × 3 levels
+  through the same SimHost path the scene uses
+  (`godot/tests/smoke_courses.gd` → SMOKE_COURSES_OK) plus the camera
+  fps-independence probe (30 fps vs 144 fps must land the same pose).
+- **Baked meshes, not @tool**: the editor shows the battlefield through
+  `assets/terrain_default.res` (headless-baked by `godot/tests/
+  bake_terrain.gd` via `tools/bake_terrain.sh`); the game rebuilds meshes
+  at runtime through the same `MeshBuilder` (one source of truth).  Gotcha:
+  `--script` runs have NO script class-name cache — `class_name MeshBuilder`
+  is invisible there; preload the script file instead.
+- **Billboard shader**: the quad's basis must be the VIEW-SPACE axes scaled
+  by world units (`mv[0..2] = size`), not world axes fed through `mat4`
+  columns — the latter degenerates (constant screen size, top-band squash,
+  vanishing near the camera).  Pawns are now real objects: 18 world units
+  tall, grounded at half-height, scaling with zoom.
+- **Notes parked for later**: (1) CROSS L3's part-all-the-way-then-close
+  behavior is outside the verified trace net (L1/L2 only) — verify against
+  the JS harness before calling it a port bug (plan-05 material if it's the
+  prototype's own behavior); (2) heavy courses (L3+) need the release .so —
+  the debug build is ~10× slower (`tools/demo.sh --release`).

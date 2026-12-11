@@ -4,6 +4,17 @@
 ## Consumes: the chess_sim GDExtension (SimHost), hud.tscn, camera_rig.gd.
 extends Node3D
 
+## the terrain ArrayMesh straight from the sim arrays (vertex colours)
+func _terrain_mesh() -> ArrayMesh:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = sim.terrain_positions()
+	arr[Mesh.ARRAY_NORMAL] = sim.terrain_normals()
+	arr[Mesh.ARRAY_COLOR] = sim.terrain_colors()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
 const STEP := 1.0 / 30.0
 const TILE_PX := 32.0
 const TILE_COLORS := {
@@ -80,24 +91,11 @@ func _height_at(x: float, y: float) -> float:
 
 func _build_terrain() -> void:
 	## the terrain ArrayMesh straight from the sim arrays (vertex colours)
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = sim.terrain_positions()
-	arr[Mesh.ARRAY_NORMAL] = sim.terrain_normals()
-	arr[Mesh.ARRAY_COLOR] = sim.terrain_colors()
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	terrain.mesh = mesh
+	terrain.mesh = MeshBuilder.terrain_mesh(sim)
 
 func _build_water() -> void:
-	## the water decal at sea level (positions + vertex colours)
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = sim.water_positions()
-	arr[Mesh.ARRAY_COLOR] = sim.water_colors()
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	water.mesh = mesh
+	## the water decal at sea level — null mesh when the course has no lakes
+	water.mesh = MeshBuilder.water_mesh(sim)
 
 func _setup_members() -> void:
 	## one instance per man; transforms and colours land in _update_members
@@ -111,7 +109,7 @@ func _update_members() -> void:
 	var mm := members.multimesh
 	for i in pts.size():
 		var p := pts[i]
-		var t := Transform3D(Basis.IDENTITY, Vector3(p.x, _height_at(p.x, p.y) + 6.0, p.y))
+		var t := Transform3D(Basis.IDENTITY, Vector3(p.x, _height_at(p.x, p.y) + 9.0, p.y))
 		mm.set_instance_transform(i, t)
 		var base: Color = ARMY_COLORS[armies[i]] if armies[i] < ARMY_COLORS.size() else ARMY_COLORS[0]
 		var coh := clampf(cohs[i], 0.0, 1.0)
