@@ -1,0 +1,65 @@
+## selection_visuals.gd
+## Produces: the selection rings and order pings — one ImmediateMesh of line
+## loops rebuilt per frame (05_render's selection read, at watch scope).
+## Consumes: battle_3d.gd (the g handle: sim reads, _height_at),
+## input_controller.gd (the selection set).
+extends MeshInstance3D
+
+const SEGMENTS := 32
+const PING_LIFE := 1.2
+const RING_MIN := 20.0 ## a ring you can actually see at the cohort scale
+
+var _pings: Array = [] ## [{pos: Vector3, t: float}]
+
+@onready var g: Node = get_parent()
+
+func _ready() -> void:
+	## the ImmediateMesh lands on this node at runtime; the editor shows the
+	## empty MeshInstance3D (scene data + runtime geometry, like the terrain)
+	mesh = ImmediateMesh.new()
+
+## an order destination ping (06_input's order marker, at watch scope)
+func ping(p: Vector3) -> void:
+	var q := p
+	q.y = g._height_at(p.x, p.z) + 6.0
+	_pings.append({"pos": q, "t": 0.0})
+
+func _process(delta: float) -> void:
+	var ctrl: Node = g.get_node("InputController")
+	var mm: ImmediateMesh = mesh
+	mm.clear_surfaces()
+	var any := false
+	mm.surface_begin(Mesh.PRIMITIVE_LINES)
+	for fi in ctrl.selected:
+		if not g.sim.formation_alive(fi):
+			continue
+		any = true
+		var a: Vector2 = g.sim.formation_anchor(fi)
+		var r: float = maxf(g.sim.formation_bound_radius(fi), RING_MIN)
+		_ring(Vector3(a.x, g._height_at(a.x, a.y) + 6.0, a.y), r,
+			Color(0.95, 0.95, 0.85, 0.9))
+	var alive: Array = []
+	for p in _pings:
+		p.t += delta
+		if p.t < PING_LIFE:
+			alive.append(p)
+			any = true
+			var f: float = 1.0 - float(p.t) / PING_LIFE
+			_ring(p.pos, 24.0 + 26.0 * float(p.t), Color(1.0, 0.95, 0.6, 0.85 * f))
+	_pings = alive
+	if any:
+		mm.surface_end()
+	else:
+		mm.clear_surfaces()
+
+## one horizontal ring as line segments (SEGMENTS pairs), colour per vertex
+func _ring(c: Vector3, r: float, col: Color) -> void:
+	var prev := Vector3(c.x + r, c.y, c.z)
+	for i in range(1, SEGMENTS + 1):
+		var a := TAU * float(i) / float(SEGMENTS)
+		var v := Vector3(c.x + r * cos(a), c.y, c.z + r * sin(a))
+		mesh.surface_set_color(col)
+		mesh.surface_add_vertex(prev)
+		mesh.surface_set_color(col)
+		mesh.surface_add_vertex(v)
+		prev = v

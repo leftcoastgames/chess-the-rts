@@ -356,4 +356,146 @@ impl SimHost {
             }
         }
     }
+
+    /// The JS 06_input formationAt rule, sim-side (the view never scans
+    /// arrays — D11): the formation owning the nearest member within
+    /// `radius` wins outright; otherwise the formation whose centroid is
+    /// closest minus its bound radius.  −1 = nothing.
+    #[func]
+    pub fn pick_formation(&self, wx: f64, wy: f64, radius: f64) -> i32 {
+        let Some(b) = self.battle.as_ref() else {
+            return -1;
+        };
+        // nearestMember: the closest live member within the radius (a min —
+        // order-free; query_circle's deduped candidate set is enough)
+        let mut cand: Vec<u32> = Vec::new();
+        b.core().grid.query_circle(wx, wy, radius, &mut cand);
+        let mut hit_f: Option<usize> = None;
+        let mut bd = radius * radius;
+        for id in cand {
+            let i = id as usize;
+            if i >= b.core().members.len() {
+                continue;
+            }
+            let m = b.mem(i);
+            if m.dead {
+                continue;
+            }
+            let d = (m.x - wx) * (m.x - wx) + (m.y - wy) * (m.y - wy);
+            if d < bd {
+                bd = d;
+                hit_f = Some(m.formation);
+            }
+        }
+        // the centroid rule (03_sim centroid(): mean of member positions,
+        // anchor fallback when empty)
+        let mut best: Option<usize> = None;
+        let mut fd = f64::INFINITY;
+        for fi in 0..b.core().formations.len() {
+            let f = b.form(fi);
+            if f.removed {
+                continue;
+            }
+            let (cx, cy) = if f.members.is_empty() {
+                (f.anchor_x, f.anchor_y)
+            } else {
+                let n = f.members.len() as f64;
+                let mut sx = 0.0;
+                let mut sy = 0.0;
+                for &mi in &f.members {
+                    let m = b.mem(mi);
+                    sx += m.x;
+                    sy += m.y;
+                }
+                (sx / n, sy / n)
+            };
+            let mut d = ((wx - cx) * (wx - cx) + (wy - cy) * (wy - cy)).sqrt() - f.bound_radius;
+            if hit_f == Some(fi) {
+                d = -1.0;
+            }
+            if d < fd {
+                fd = d;
+                best = Some(fi);
+            }
+        }
+        best.map_or(-1, |v| v as i32)
+    }
+
+    /// The formation's army index (0 red / 1 blue) — selection filters on it.
+    #[func]
+    pub fn formation_army(&self, formation: i32) -> i32 {
+        self.battle.as_ref().map_or(-1, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi).army as i32
+            } else {
+                -1
+            }
+        })
+    }
+
+    /// The formation's anchor (the body position) in sim coordinates.
+    #[func]
+    pub fn formation_anchor(&self, formation: i32) -> Vector2 {
+        self.battle.as_ref().map_or(Vector2::ZERO, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                let f = b.form(fi);
+                Vector2::new(f.anchor_x as f32, f.anchor_y as f32)
+            } else {
+                Vector2::ZERO
+            }
+        })
+    }
+
+    /// The formation's bound radius in sim px (the selection ring's size).
+    #[func]
+    pub fn formation_bound_radius(&self, formation: i32) -> f32 {
+        self.battle.as_ref().map_or(0.0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi).bound_radius as f32
+            } else {
+                0.0
+            }
+        })
+    }
+
+    /// The formation's name (the HUD flash and the later cohort cards).
+    #[func]
+    pub fn formation_name(&self, formation: i32) -> String {
+        self.battle.as_ref().map_or(String::new(), |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi).name.clone()
+            } else {
+                String::new()
+            }
+        })
+    }
+
+    /// Raw roster length (JS members.length — includes not-yet-pruned dead).
+    #[func]
+    pub fn formation_men(&self, formation: i32) -> i32 {
+        self.battle.as_ref().map_or(0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi).members.len() as i32
+            } else {
+                0
+            }
+        })
+    }
+
+    /// Alive per the JS pruneSelection rule: not removed and roster non-empty.
+    #[func]
+    pub fn formation_alive(&self, formation: i32) -> bool {
+        self.battle.as_ref().is_some_and(|b| {
+            let fi = formation.max(0) as usize;
+            fi < b.core().formations.len() && {
+                let f = b.form(fi);
+                !f.removed && !f.members.is_empty()
+            }
+        })
+    }
 }

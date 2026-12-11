@@ -1,4 +1,12 @@
-[gd_scene load_steps=1 format=3]
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="StyleBoxFlat" id="SB_drag"]
+bg_color = Color(1, 1, 1, 0.06)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.7)
 
 [node name="HUD" type="CanvasLayer"]
 
@@ -35,6 +43,25 @@ layout_mode = 2
 text = "t=0"
 vertical_alignment = 1
 
+[node name="Flash" type="Label" parent="."]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -62.0
+offset_right = -12.0
+offset_bottom = -40.0
+grow_horizontal = 2
+grow_vertical = 0
+horizontal_alignment = 1
+text = ""
+
+[node name="DragBox" type="Panel" parent="."]
+visible = false
+mouse_filter = 2
+theme_override_styles/panel = SubResource("SB_drag")
+
 [node name="Hint" type="Label" parent="."]
 anchors_preset = 12
 anchor_top = 1.0
@@ -46,4 +73,4 @@ offset_right = -12.0
 offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 0
-text = "WASD pan · wheel zoom · Q/E orbit · Z/X pitch · Space centers"
+text = "L-drag select · R-click move · Esc clear · Space center · P pause · WASD pan · wheel zoom · Q/E orbit · Z/X pitch"

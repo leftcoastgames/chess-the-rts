@@ -37,16 +37,14 @@ func _ready() -> void:
 	fit_field()
 
 func _unhandled_input(event: InputEvent) -> void:
-	## wheel zooms (a target change — the pose glides there), Space re-fits
+	## wheel zooms (a target change — the pose glides there); Space moved to
+	## the input controller (selection-aware centering falls back to fit)
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_t_dist = maxf(_t_dist / ZOOM_STEP, ZOOM_MIN)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_t_dist = minf(_t_dist * ZOOM_STEP, ZOOM_MAX)
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
-			fit_field()
-	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_SPACE:
 			fit_field()
 
 func _process(delta: float) -> void:
@@ -115,6 +113,11 @@ func fit_field() -> void:
 	_t_focus = Vector3(FIELD.x * 0.5, 0.0, FIELD.y * 0.5)
 	_t_pitch = clampf(_t_pitch if aspect >= 1.0 else maxf(_t_pitch, 0.85),
 		PITCH_MIN, PITCH_MAX)
+
+func center_on(p: Vector2) -> void:
+	## glide the focus onto a world point (Space-with-selection; 06_input
+	## centerSelection) — the pose chase makes it a glide, not a jump
+	_t_focus = Vector3(p.x, 0.0, p.y)
 
 func _apply() -> void:
 	## the camera orbits the focus at (yaw, pitch, dist) — no-op without a

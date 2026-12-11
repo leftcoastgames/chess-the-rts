@@ -71,4 +71,15 @@ if ! grep -q "HASH $WANT" /tmp/cts_smoke.log; then
   exit 1
 fi
 
+# the order round-trip (plan-02 gate #3): the scene's own input controller
+# issues the mid-march order the Rust order_roundtrip.rs test pins as H_ORDER;
+# both paths must land the same hash (smoke_orders.gd prints ORDER_WITNESS_OK)
+"$GODOT" --headless --path godot --script res://tests/smoke_orders.gd > /tmp/cts_orders.log 2>&1 || true
+if ! grep -q 'ORDER_WITNESS_OK' /tmp/cts_orders.log; then
+  echo "the order round-trip smoke failed; log:"; tail -20 /tmp/cts_orders.log; exit 1
+fi
+if grep -Eq 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_orders.log; then
+  echo "errors in the order round-trip smoke:"; grep -E 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_orders.log | head -10; exit 1
+fi
+
 echo "GATE GREEN"

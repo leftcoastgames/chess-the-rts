@@ -7,6 +7,9 @@
 [ext_resource type="Material" path="res://materials/member_material.tres" id="5_mem"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="6_hud"]
 [ext_resource type="ArrayMesh" path="res://assets/terrain_default.res" id="7_terr_mesh"]
+[ext_resource type="Script" path="res://scripts/input_controller.gd" id="8_inp"]
+[ext_resource type="Script" path="res://scripts/selection_visuals.gd" id="9_sel"]
+[ext_resource type="Material" path="res://materials/ring_material.tres" id="10_ring"]
 
 [sub_resource type="Sky" id="Sky_1"]
 
@@ -54,7 +57,14 @@ transform = Transform3D(1, 0, 0, 0, 0.871, -0.4923, 0, 0.4923, 0.871, 1200, 700,
 fov = 55.0
 
 [node name="EditorOverviewCamera" type="Camera3D" parent="." unique_id=1900000001]
-transform = Transform3D(0.869, 0, -0.497, -0.407, 0.574, -0.712, 0.285, 0.819, 0.498, 1827, 1802, 1895)
+transform = Transform3D(0.87553626, 0.31026936, -0.3703635, 0, 0.7665563, 0.64217705, 0.48315236, -0.5622493, 0.6711479, 594.0654, 770.0314, 1684.4629)
 fov = 55.0
+
+[node name="SelectionVisuals" type="MeshInstance3D" parent="." unique_id=1900000002]
+material_override = ExtResource("10_ring")
+script = ExtResource("9_sel")
+
+[node name="InputController" type="Node" parent="." unique_id=1900000003]
+script = ExtResource("8_inp")
 
 [node name="HUD" parent="." unique_id=113679391 instance=ExtResource("6_hud")]
