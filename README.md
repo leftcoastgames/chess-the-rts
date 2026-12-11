@@ -50,7 +50,10 @@ rebuilds whichever is linked.  The demo (PARADE) shows two
 Dwarf-Flavored-named pawn cohorts — heavy pawns parked on the road, light
 pawns marching past them — as chess-glyph sprites on the terrain, with every
 cohort's always-on card along the bottom of the screen (hover a card to
-light its cohort up on the field).
+light its cohort up on the field).  The formation orders are live: **R-drag
+draws a front line** the cohort walks onto and faces (zoomed in), **G
+merges** the selection, **Alt+L-drag split-selects men** and any R-click /
+R-drag order detaches them as a new cohort.
 
 ## The Godot editor
 

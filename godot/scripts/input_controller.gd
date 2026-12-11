@@ -1,6 +1,6 @@
 ## input_controller.gd
-## Produces: selection and orders at D12 scope — the 06_input.js flow:
-## L-click/drag-box selects player cohorts, R-click issues a move order, Esc clears, Space centers on the selection, P pauses.  Attack orders, R-drag front lines, merge/split and deployment stay deferred (03/04). Consumes: battle_3d.gd (the g handle: sim, pick_ground, flash, set_paused), camera_rig.gd, hud.tscn's DragBox/Flash.
+## Produces: selection and orders at D12+02e scope — the 06_input.js flow: L-click/drag-box selects player cohorts, Alt+L-drag split-selects men, R-click issues a move order (an alt-selection detaches first), R-drag sets a front line (orderPlace, individual zoom only), G merges the selection, Esc clears, Space arms the move preview, P pauses.  Attack orders and deployment stay deferred (03/04).
+## Consumes: battle_3d.gd (the g handle: sim, pick_ground, flash, set_paused, _band), camera_rig.gd, hud.tscn's DragBox/Flash.
 extends Node
 
 const PICK_SCREEN_PX := 14.0 ## 06_input pickRadius: about 14 screen px wide
@@ -8,11 +8,19 @@ const PICK_MIN := 10.0
 const PICK_MAX := 60.0
 const DRAG_THRESHOLD := 6.0  ## JS dragLen > 6: a drag, else a click
 const BOX_HOVER := 5.0       ## membersInBox samples men at +5 px hover
+const PLACE_DRAG_PX := 24.0  ## JS onUp: dragLen > 24 makes the R-drag a front line
+const PLACE_GROUND_PX := 20.0 ## JS onUp: the drawn line must be > 20 ground px long
 
 var selected := {} ## fi -> true (the JS sel.formations Set)
+var alt_members := {} ## battle index -> fi (the JS sel.altMembers split-selection)
 var _box_active := false
+var _box_alt := false ## the box drag started with Alt/Shift: split-select on release
 var _box_from := Vector2.ZERO
 var _box_to := Vector2.ZERO
+var _place_active := false ## an R-drag is drawing a front line
+var _place_from := Vector2.ZERO ## the R-press screen point (the dragLen check)
+var _place_g0 = null ## the front line's start ground point (null off-field)
+var _place_g1 = null ## the front line's end ground point
 
 @onready var g: Node = get_parent()
 @onready var _drag_box: Panel = g.get_node("HUD/DragBox")
@@ -38,6 +46,14 @@ func _process(_delta: float) -> void:
 			dead.append(fi)
 	for fi in dead:
 		selected.erase(fi)
+	## an alt-selection whose parent cohort died dissolves too
+	if not alt_members.is_empty():
+		var gone: Array = []
+		for idx in alt_members:
+			if not g.sim.formation_alive(alt_members[idx]):
+				gone.append(idx)
+		for idx in gone:
+			alt_members.erase(idx)
 	if hovered >= 0 and (hovered >= g.sim.formation_count() or not g.sim.formation_alive(hovered)):
 		hovered = -1
 
@@ -53,6 +69,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _box_active:
 			_box_to = event.position
 			_update_drag_box()
+		if _place_active:
+			_place_g1 = g.pick_ground(event.position)
 		if space_held:
 			var gp = g.pick_ground(event.position)
 			if gp != null:
@@ -78,6 +96,8 @@ func _key(k: int) -> void:
 				any = true
 			if any:
 				g.flash("halt")
+		KEY_G:
+			merge_selected()
 		KEY_P:
 			g.set_paused(not g.is_paused())
 		KEY_H:
@@ -88,19 +108,29 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 	if event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_box_active = true
+			_box_alt = event.alt_pressed or event.shift_pressed
 			_box_from = event.position
 			_box_to = event.position
 			_update_drag_box()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_place_active = true
+			_place_from = event.position
+			_place_g0 = g.pick_ground(event.position)
+			_place_g1 = _place_g0
 	else:
 		if event.button_index == MOUSE_BUTTON_LEFT and _box_active:
 			_box_active = false
 			_update_drag_box()
 			if _box_to.distance_to(_box_from) > DRAG_THRESHOLD:
-				_box_select()
+				if _box_alt:
+					_alt_select()
+				else:
+					_box_select()
 			else:
 				_click_select(_box_from)
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_right_order(event.position)
+		elif event.button_index == MOUSE_BUTTON_RIGHT and _place_active:
+			_place_active = false
+			_right_release(event.position)
 
 ## screen px → world px at the camera target (06_input pickRadius): a pick
 ## tolerance that stays about 14 screen px wide, clamped 10..60
@@ -146,18 +176,32 @@ func _box_select() -> void:
 	selected = chosen
 	g.flash("selected %d formation%s" % [chosen.size(), "" if chosen.size() == 1 else "s"])
 
+## JS onUp's R-release: a long ground drag sets a front line (individual zoom
+## only, like the JS's fine gate), anything else is a move at the release point
+func _right_release(at: Vector2) -> void:
+	var drag_px := _place_from.distance_to(at)
+	var glen := 0.0
+	if _place_g0 != null and _place_g1 != null:
+		glen = (_place_g1 as Vector2).distance_to(_place_g0 as Vector2)
+	if drag_px > PLACE_DRAG_PX and glen > PLACE_GROUND_PX and g._band == 0:
+		place_front(_place_g0, _place_g1)
+	else:
+		_right_order(at)
+
 ## JS orderMoveAttack, move-only at D12 (attack orders land in plan 03):
 ## skip removed/routing cohorts, order the rest to the ground point
 func _right_order(at: Vector2) -> void:
-	if selected.is_empty():
-		return
 	var gp = g.pick_ground(at)
 	if gp == null:
 		return
 	issue_move(gp.x, gp.y)
 
-## the order path — the same one the smoke drives, minus screen projection
+## the order path — the same one the smoke drives, minus screen projection.
+## An alt-selection detaches first (the JS orderMoveAttack leg order).
 func issue_move(wx: float, wy: float) -> void:
+	if not alt_members.is_empty():
+		_detach_and_order(wx, wy)
+		return
 	if selected.is_empty():
 		return
 	var any := false
@@ -170,18 +214,148 @@ func issue_move(wx: float, wy: float) -> void:
 		g.flash("move")
 		g.get_node("SelectionVisuals").ping(Vector3(wx, 0.0, wy))
 
+## JS orderMoveAttack's alt leg: split the alt-selected men off and order the
+## new cohorts — the detachment becomes the selection
+func _detach_and_order(wx: float, wy: float) -> void:
+	var by_form := {}
+	for idx in alt_members:
+		var fi: int = alt_members[idx]
+		if not by_form.has(fi):
+			by_form[fi] = PackedInt32Array()
+		by_form[fi].append(idx)
+	var news: Array = []
+	for fi in by_form:
+		var nf: int = g.sim.split(fi, by_form[fi])
+		if nf >= 0:
+			g.sim.order_move(nf, wx, wy)
+			news.append(nf)
+	alt_members = {}
+	selected = {}
+	for nf in news:
+		selected[nf] = true
+	if news.is_empty():
+		return
+	g.flash("detached %d new formation%s" % [news.size(), "" if news.size() == 1 else "s"])
+	g.get_node("SelectionVisuals").ping(Vector3(wx, 0.0, wy))
+
+## JS orderPlacement: the drag defines the FRONT line — start -> end, facing
+## perpendicular, the front rank anchored on the line; the one order that
+## sets files.  An alt-selection splits first, like the JS.
+func place_front(g0: Vector2, g1: Vector2) -> void:
+	var delta := g1 - g0
+	var length := delta.length()
+	if length < 1.0:
+		return
+	var dir := delta / length
+	var facing := atan2(dir.x, -dir.y)
+	if not alt_members.is_empty():
+		var by_form := {}
+		for idx in alt_members:
+			var fi: int = alt_members[idx]
+			if not by_form.has(fi):
+				by_form[fi] = PackedInt32Array()
+			by_form[fi].append(idx)
+		var news: Array = []
+		for fi in by_form:
+			var nf: int = g.sim.split(fi, by_form[fi])
+			if nf >= 0:
+				news.append(nf)
+		alt_members = {}
+		selected = {}
+		for nf in news:
+			selected[nf] = true
+	if selected.is_empty():
+		return
+	var mid := (g0 + g1) * 0.5
+	var placed := false
+	for fi in selected:
+		if not g.sim.formation_alive(fi) or g.sim.formation_state(fi) == 2:
+			continue
+		var n: int = g.sim.formation_men(fi)
+		var sp: float = g.sim.formation_spacing(fi)
+		var files := clampi(roundi(length / sp), 1, n)
+		var ranks := ceili(float(n) / float(files))
+		var depth := sp * 1.5
+		## anchor so the FRONT RANK lies on the drag line
+		var px := mid.x - cos(facing) * (float(ranks - 1) * depth) * 0.5
+		var py := mid.y - sin(facing) * (float(ranks - 1) * depth) * 0.5
+		g.sim.order_place(fi, px, py, facing, files)
+		placed = true
+	if placed:
+		g.flash("formation placed — %d px frontage" % roundi(length))
+		g.get_node("SelectionVisuals").ping(Vector3(mid.x, 0.0, mid.y))
+
+## JS mergeSelected (G): dissolve every selected player cohort into one
+func merge_selected() -> void:
+	var fns: Array = []
+	for fi in selected:
+		if g.sim.formation_alive(fi) and g.sim.formation_army(fi) == 0:
+			fns.append(fi)
+	if fns.size() < 2:
+		g.flash("select 2+ formations to merge (G)")
+		return
+	var nf: int = g.sim.merge(PackedInt32Array(fns))
+	if nf >= 0:
+		selected = {nf: true}
+		alt_members = {}
+		g.flash("merged into: " + g.sim.formation_name(nf))
+
+## JS altSelect: drill down to members — the split-selection.  The cohort
+## band draws one symbol per cohort: nothing to cut there (the JS band-2
+## rule), zoom into the individual band first.
+func _alt_select() -> void:
+	var chosen := {}
+	var cam: Camera3D = g.get_node("CameraRig/Camera3D")
+	var pts: PackedVector2Array = g.sim.member_positions()
+	var idxs: PackedInt32Array = g.sim.member_indices()
+	var fids: PackedInt32Array = g.sim.member_formations()
+	var armies: PackedInt32Array = g.sim.member_armies()
+	var lo := Vector2(minf(_box_from.x, _box_to.x), minf(_box_from.y, _box_to.y))
+	var hi := Vector2(maxf(_box_from.x, _box_to.x), maxf(_box_from.y, _box_to.y))
+	for i in pts.size():
+		if armies[i] != 0:
+			continue
+		var p := Vector3(pts[i].x, g._height_at(pts[i].x, pts[i].y) + BOX_HOVER, pts[i].y)
+		if cam.is_position_behind(p):
+			continue
+		var sp := cam.unproject_position(p)
+		if sp.x >= lo.x and sp.x <= hi.x and sp.y >= lo.y and sp.y <= hi.y:
+			chosen[idxs[i]] = fids[i]
+	if chosen.is_empty():
+		g.flash("nothing selectable here")
+		return
+	if g._band != 0:
+		g.flash("zoom in to split: a cohort symbol cannot be cut")
+		return
+	alt_members = chosen
+	selected = {}
+	g.flash("split-select: %d soldiers — give an order to detach" % chosen.size())
+
 ## JS clearSelection
 func clear_selection() -> void:
 	selected = {}
+	alt_members = {}
 	_update_drag_box()
 
 ## the smoke's entry points — the real selection/order path without projection
 func select_only(fi: int) -> void:
 	selected = {fi: true}
 
-## Sizes and shows/hides the drag rectangle.
+## The smoke's split-select entry: battle indices -> the alt-selection set.
+func alt_select_members(indices: Array) -> void:
+	var idxs: PackedInt32Array = g.sim.member_indices()
+	var fids: PackedInt32Array = g.sim.member_formations()
+	alt_members = {}
+	for want in indices:
+		for i in idxs.size():
+			if idxs[i] == want:
+				alt_members[want] = fids[i]
+	selected = {}
+
+## Sizes and shows/hides the drag rectangle (green for an alt split-drag).
 func _update_drag_box() -> void:
 	_drag_box.visible = _box_active
+	_drag_box.self_modulate = Color(0.49, 0.847, 0.49) if _box_alt else Color.WHITE
 	if not _box_active:
 		return
 	var lo := Vector2(minf(_box_from.x, _box_to.x), minf(_box_from.y, _box_to.y))

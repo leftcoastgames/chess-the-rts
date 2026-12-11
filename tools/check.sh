@@ -95,5 +95,15 @@ fi
 if ! grep -q 'PREVIEW_LEG_OK' /tmp/cts_orders.log; then
   echo "the preview leg failed (pick_ground/space arm); log:"; tail -20 /tmp/cts_orders.log; exit 1
 fi
+# the 02e legs: the formation orders (merge/split/place) through the view
+# path — the witnesses pinned in sim-core/tests/formation_orders.rs
+for leg in MERGE_LEG_OK SPLIT_LEG_OK PLACE_LEG_OK; do
+  if ! grep -q "$leg" /tmp/cts_orders.log; then
+    echo "the 02e $leg leg failed; log:"; tail -20 /tmp/cts_orders.log; exit 1
+  fi
+done
+if grep -Eq 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_orders.log; then
+  echo "errors in an 02e leg; log:"; grep -Ei 'error|mismatch' /tmp/cts_orders.log | head -10; exit 1
+fi
 
 echo "GATE GREEN"

@@ -25,12 +25,14 @@ var _card_key := ""
 func set_strength(r: int, b: int) -> void:
 	strength.text = "♙ %d   ♟ %d" % [r, b]
 
-## one card per cohort, ALWAYS visible (the 02d-tweaks table); the JS
+## one card per live cohort, ALWAYS visible (the 02d-tweaks table); the JS
 func refresh_cards(sim: SimHost) -> void:
-	## card-key trick keeps rebuilds to membership changes (fi:men)
+	## card-key trick keeps rebuilds to membership changes (fi:men).  Cohorts
+	## merged away in 02e stay dead: `formation_alive` skips them.
 	var fns: Array = []
 	for fi in sim.formation_count():
-		fns.append(fi)
+		if sim.formation_alive(fi):
+			fns.append(fi)
 	var parts: PackedStringArray = []
 	for fi in fns:
 		parts.append("%d:%d" % [fi, sim.formation_men(fi)])

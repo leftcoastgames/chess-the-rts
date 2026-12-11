@@ -4,7 +4,7 @@
 
 #![allow(clippy::needless_range_loop)]
 
-use crate::battle::{Battle, CoreState, Slot, form, form_mut, mem, mem_mut};
+use crate::battle::{Battle, CoreState, Slot, form, form_mut, mem, mem_mut, norm_a};
 use crate::v8_trig;
 use bevy_ecs::world::World;
 use sim_data::config::cfg;
@@ -20,6 +20,10 @@ fn auto_files(n: u32) -> u32 {
 impl Battle {
     /// 03_sim.js adoptMembers.
     pub fn adopt_members(core: &mut CoreState, world: &mut World, fi: usize, list: &[usize]) {
+        // JS `for (const m of list) m.f = this;` — a no-op at the muster (the caller set these), the re-parenting line for the 02e merge/split
+        for &mi in list {
+            mem_mut(core, world, mi).formation = fi;
+        }
         {
             let f = form_mut(core, world, fi);
             f.members = list.to_vec();
@@ -576,6 +580,61 @@ impl Battle {
         f._look = (0.0, 0.0);
         f._replan = false;
         f._settle_t = 0.0;
+    }
+
+    /// 03_sim.js orderPlace — drag-placement: walk to `dest`, then dress ranks
+    /// on the drawn front line (02e; the first live destFacing order — the
+    /// anchor's settle-then-wheel path exercises it on arrival).
+    pub fn order_place(&mut self, fi: usize, x: f64, y: f64, facing: f64, files: u32) {
+        let mut core = self
+            .world
+            .remove_resource::<CoreState>()
+            .expect("core resource");
+        Self::order_place_inner(&mut core, &mut self.world, fi, x, y, facing, files);
+        self.world.insert_resource(core);
+    }
+
+    fn order_place_inner(
+        core: &mut CoreState,
+        world: &mut World,
+        fi: usize,
+        x: f64,
+        y: f64,
+        facing: f64,
+        files: u32,
+    ) {
+        let n = form(core, world, fi).members.len() as u32;
+        {
+            let f = form_mut(core, world, fi);
+            f.files_ordered = true;
+            f.files = files.clamp(1, n.max(1));
+            f.slot_count = f.members.len();
+        }
+        Battle::recompute_stats(core, world, fi);
+        Battle::assign_slots_nearest(core, world, fi);
+        // the drawn front needs ground under all its ranks
+        let mut dx = x;
+        let mut dy = y;
+        if !Battle::lattice_fits_at(core, world, fi, dx, dy, facing)
+            && let Some(p) = Battle::fit_lattice(core, world, fi, dx, dy, facing)
+        {
+            dx = p.0;
+            dy = p.1;
+        }
+        let now = core.time;
+        let f = form_mut(core, world, fi);
+        f.dest = Some((dx, dy));
+        f.dest_facing = Some(norm_a(facing));
+        f.dest_facing_hold = true;
+        f.attack_target = None;
+        f.path = None;
+        f._path_key = None;
+        f._prev_goal = None;
+        f._order_t = Some(now);
+        f._goal_wait_pt = None;
+        f._goal_wait_t = 0.0;
+        f._settle_t = 0.0;
+        Battle::compute_slots(core, world, fi);
     }
 
     fn order_move_inner(core: &mut CoreState, world: &mut World, fi: usize, x: f64, y: f64) {
