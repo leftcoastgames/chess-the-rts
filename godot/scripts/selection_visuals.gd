@@ -30,6 +30,14 @@ func _process(delta: float) -> void:
 	mm.clear_surfaces()
 	var any := false
 	mm.surface_begin(Mesh.PRIMITIVE_LINES)
+	## the hovered cohort's ring — amber, softer than the selection rings
+	if ctrl.hovered >= 0 and g.sim.formation_alive(ctrl.hovered) \
+			and not ctrl.selected.has(ctrl.hovered):
+		var a: Vector2 = g.sim.formation_anchor(ctrl.hovered)
+		var r: float = maxf(g.sim.formation_bound_radius(ctrl.hovered), RING_MIN)
+		_ring(Vector3(a.x, g._height_at(a.x, a.y) + 6.0, a.y), r + 4.0,
+			Color(1.0, 0.85, 0.4, 0.55))
+		any = true
 	for fi in ctrl.selected:
 		if not g.sim.formation_alive(fi):
 			continue

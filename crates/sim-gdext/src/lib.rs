@@ -33,12 +33,13 @@ impl INode for SimHost {
 
 #[godot_api]
 impl SimHost {
-    /// Load the founding course posed and ordered (GAP-WIDE L1).  The seed
-    /// argument is vestigial — course fields are painted, not generated.
+    /// Load the demo showcase (PARADE: named light + heavy pawn cohorts, the
+    /// light one overtaking).  The seed argument is vestigial — course fields
+    /// are painted, not generated.
     #[func]
     pub fn reset(&mut self, seed: u32) {
         let _ = seed;
-        self.load_course("GAP-WIDE".to_string(), 1);
+        self.load_course("PARADE".to_string(), 1);
     }
 
     /// Load a scripted course posed and ordered — the `?course=` equivalent.
@@ -594,5 +595,56 @@ impl SimHost {
             }
         }
         n
+    }
+
+    /// The atlas cell for every live member's formation (parallel to
+    /// member_positions): the dominant type's index in the ONE table's
+    /// TYPES roster — the same order the atlas bake script writes cells in.
+    #[func]
+    pub fn member_cells(&self) -> PackedInt32Array {
+        let mut arr = PackedInt32Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            let cells: Vec<i32> = (0..b.core().formations.len())
+                .map(|fi| {
+                    tables::TYPES
+                        .iter()
+                        .position(|t| t.key == b.form(fi).dominant)
+                        .map_or(0, |p| p as i32)
+                })
+                .collect();
+            for i in 0..b.core().members.len() {
+                let m = b.mem(i);
+                if m.dead {
+                    continue;
+                }
+                arr.push(cells.get(m.formation).copied().unwrap_or(0));
+            }
+        }
+        arr
+    }
+
+    /// The atlas cell for one formation: the dominant type's index in the
+    /// ONE table's TYPES roster — the same order the atlas bake writes.
+    #[func]
+    pub fn formation_cell(&self, formation: i32) -> i32 {
+        self.battle.as_ref().map_or(0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                tables::TYPES
+                    .iter()
+                    .position(|t| t.key == b.form(fi).dominant)
+                    .map_or(0, |p| p as i32)
+            } else {
+                0
+            }
+        })
+    }
+
+    /// The pressure gauge (design: the cracking-glass effect) — plan 03
+    /// accumulates it from hits; the meter exists on the cards now, the
+    /// mechanic lands there.  Always 0 until then.
+    #[func]
+    pub fn formation_pressure(&self, _formation: i32) -> f32 {
+        0.0
     }
 }
