@@ -1,20 +1,21 @@
 # activeContext.md — the working state
 
-**Session (2026-12-10, 02b-fix-2)**: the ground + editor-nav slice landed —
-the black patches were the z-up→y-up normal-flip trap (fixed on the height
-axis in `view_terrain.rs`), the ground now wears the prototype's faithful
-treatment (`terrain.gdshader`: unshaded field tiles + the zoom-scaled
-checker, the in-shader apron sun; vertex alpha carries the JS flag — stored
-as 1.0, Godot colors are 8-bit), water unshaded, meshes re-baked with new
-bake guards (normals up, alpha flags).  Editor navigation: the scene camera
-is runtime-only (`_cam.current = true` in `_ready`), `EditorOverviewCamera`
-frames the field (select + Ctrl+0), the README documents the freelook
-scroll-wheel speed fix.  **D19 locked**: the six movement pins are a binding,
-ordered backlog in `docs/design/movement_pins.md`.  **GATE GREEN.**
+**Session (2026-12-10, 02c)**: selection and orders landed — the 06_input
+flow at D12 scope in the 3D scene: L-click/drag-box selects player cohorts
+(`pick_formation` sim-side per D11 — nearest-member-wins, centroid fallback),
+R-click issues move orders through the controller's one order path, Esc
+clears, Space centers on the selection (falls back to the field fit), P
+pauses (button + key share one state).  Visuals: whitened men on selected
+cohorts, selection rings, fading order pings (one ImmediateMesh).  **Gate #3
+is mechanical**: H_ORDER `748bb1ee5760c5e1` pinned in `order_roundtrip.rs`
+(pure Rust) and asserted through the scene's input path by
+`smoke_orders.gd` (ORDER_WITNESS_OK, wired into check.sh).  Found en route:
+the `--script` `_ready`-never-fires quirk (scene work belongs in the
+`_process` hook) — banked.  **GATE GREEN.**
 
-**Next in the plan (D17, in order)**: 02c — selection and orders in the 3D
-scene (ray-pick via `pick_formation`, drag-box, R-click move) — then 02d's
-full HUD cards, then plan 03 (combat/morale/charges retires the
+**Next in the plan (D17, in order)**: 02d — the HUD (army strength,
+selected-cohort cards with name/men/cohesion/morale, the keys line is done,
+watch readouts) — then plan 03 (combat/morale/charges retires the
 neutralizations).  Parked notes: CROSS L3 behavior verification, release
 .so for heavy courses (`tools/demo.sh --release`).  The movement pins
 execute in plan 05 and the movement-AI plan — not before.

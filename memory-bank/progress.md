@@ -1,5 +1,23 @@
 # Progress
 
+## Working now (02c — selection and orders, 2026-12-10)
+
+- **Selection**: L-click picks (sim-side `pick_formation` — the 06_input
+  formationAt rule: nearest member via the grid wins outright, else
+  `centroid() − bound_radius`), L-drag box projects members and selects their
+  player cohorts, Esc clears, selection prunes dead cohorts per frame;
+  selected men whiten, selection rings + fading order pings draw from one
+  ImmediateMesh.
+- **Orders**: R-click moves every selected cohort (`order_move` through the
+  controller's one `issue_move` path); Space centers on the selection (new
+  `camera_rig.center_on`), P pauses via the shared `set_paused`.
+- **Gate #3 mechanical**: H_ORDER `748bb1ee5760c5e1` — pinned in
+  `order_roundtrip.rs` (deterministic + differs from the no-order run) and
+  asserted through the scene's real input path by `smoke_orders.gd`
+  (ORDER_WITNESS_OK + zero engine errors, wired into check.sh).
+- **Godot quirk banked**: `--script` SceneTree runs fire no `_ready` during
+  `_initialize` — scene work belongs in the script's `_process` hook.
+
 ## Working now (02b-fix-2 — ground + editor nav, 2026-12-10)
 
 - **The black patches fixed**: 04_world is z-up; its normal flip (`nz < 0`)

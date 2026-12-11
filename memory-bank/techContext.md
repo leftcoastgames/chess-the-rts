@@ -500,3 +500,30 @@ as long as its neutralizations stay maintainable.
   its framing; the rig sets `_cam.current = true` in `_ready()` (runtime
   only).  Editor freelook: the scroll wheel WHILE holding RMB changes fly
   speed (the "WASD crawls" fix); Editor Settings → Editors → 3D for the base.
+
+### 02c lessons (selection + orders, 2026-12-10)
+
+- **`--script` SceneTree runs fire NO `_ready` during `_initialize`** — the
+  main loop does not exist yet, so a scene added to root there never boots
+  (the terrain bake only ever worked because SimHost is a GDExtension node
+  that initializes on construction, not on ready).  Pattern: do scene work in
+  the script's `_process` hook (SceneTree scripts: `func _process(delta) ->
+  bool`, return true quits) — by the first frame, pending readies have fired.
+  Found by the order smoke getting a null `scene.sim`.
+- **Grab scene state through script properties, not node names** — the scene
+  builds SimHost in `_ready` (no stable node name); `scene.sim` /
+  `scene.input` are the stable handles for test drivers.
+- **ImmediateMesh `surface_end` with zero vertices errors** ("No vertices
+  were added") — guard the begin/end pair behind "did anything get added",
+  or the empty-selection frames spam engine errors (the check.sh `^E ` grep
+  would fail the gate).
+- **GDScript type inference stops at Variant**: `var f := 1.0 - dict.t` in a
+  loop over an untyped Array is a PARSE error ("Cannot infer the type") —
+  annotate (`var f: float = ... float(dict.t) ...`).
+- The pick rule (`pick_formation`) lives SIM-SIDE (D11): nearest member via
+  the grid wins outright (`d = -1`), else closest `centroid() − bound_radius`
+  (centroid = mean of member positions, anchor fallback — 03_sim:163).
+- **The order round-trip witness**: H_ORDER = `748bb1ee5760c5e1` — GAP-WIDE
+  L1, 300 steps, cohort 0 ordered to (1500, 900), through to 1500.  Pinned in
+  BOTH `order_roundtrip.rs` (pure Rust) and `smoke_orders.gd` (through the
+  scene's input path); check.sh asserts the smoke + zero engine errors.
