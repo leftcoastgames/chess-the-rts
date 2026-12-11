@@ -34,11 +34,18 @@ never on Godot.  The bridge is one-way.  Enforced by `tools/check.sh`.
 # the gate — fmt, clippy, tests, boundary audit, headless Godot smoke:
 ./tools/check.sh
 
-# build the bridge and open the slice in Godot 4.7 (via Godots):
-cargo build -p sim-gdext
-cp target/debug/libchess_sim.so godot/bin/
-./tools/godot_headless.sh            # prints the resolved binary path
+# the demo — build the bridge, then open the project in the Godot editor
+# (via Godots); F5 runs the battle demo:
+./tools/demo.sh
+
+# after Rust changes — refresh the editor's library (or just `cargo build`):
+./tools/build_demo.sh
 ```
+
+The editor loads `godot/bin/libchess_sim.so`, a symlink into `target/debug` —
+so the editor always runs the latest build without any copying.  The demo
+(GAP-WIDE level I) shows one red cohort of 19 pawns marching left-to-right
+through the gap in the wall field; the terrain paints under it.
 
 ## Documentation map
 

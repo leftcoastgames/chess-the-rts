@@ -25,7 +25,11 @@ GODOT="$(./tools/godot_headless.sh)"
 echo "using: $GODOT"
 mkdir -p godot/bin
 cargo build -p sim-gdext --quiet
-cp target/debug/libchess_sim.so godot/bin/
+# godot/bin/libchess_sim.so is a symlink into target/debug (02a editor-demo
+# slice) — the cargo build above already refreshed what the editor loads.
+if [ ! -e godot/bin/libchess_sim.so ]; then
+  ln -sfn ../../target/debug/libchess_sim.so godot/bin/libchess_sim.so
+fi
 
 "$GODOT" --headless --path godot --import > /tmp/cts_import.log 2>&1 || true
 # judge the import by evidence (headless --import may abort after completing):
