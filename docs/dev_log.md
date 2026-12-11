@@ -203,3 +203,22 @@ untrained baseline — nothing built is discarded.  The D19 pins re-homed
 plan 05 → 02f; the controls table (every 06_input control → its home) is in
 the plan doc; the design pass opened at `docs/design/drill_handbook.md`,
 awaiting the research agent's play catalog.
+
+## Addendum 0.10 — D21 and the visibility slice (2026-12-10)
+
+The user ruled the contrast model — **terrain darker hues, armies brighter
+hues, 8 locked player-army hues, per-cohort hue-range jitter** — and the
+two-band per-cohort LOD (individual glyphs at ppu ≥ 1.0; below, one cohort
+symbol per cohort showing the dominant unit's glyph, a strength number, and
+cohesion as darkness).  The cohesion curve: full colour ≥ 2/3, a
+still-visible 0.65 floor.  The dark-rim/mass-carries-colour tier was
+rejected (hard no) — the hollow/filled glyph convention stays.  The atlas
+re-baked at 256 px with `variation_embolden = 0.5` (embolden lives on
+FontVariation).  The shader scissor fixed to the 4.7 spelling
+(`ALPHA_SCISSOR_THRESHOLD`) after the editor caught the invalid render_mode —
+and the lesson banked: the headless gate cannot compile shaders; the
+windowed check (`--path godot --quit-after 120` + grep) is the shader gate,
+and it immediately caught a second bug (shading-language comments are `//`).
+`makeName` deduplicated (names.rs is the single source; battle.rs's copy
+deleted).  The PARADE showcase course became the scene default; PARADE_T30
+pinned; H_ORDER preserved via the explicit GAP-WIDE load in the smoke.

@@ -1,20 +1,22 @@
 # activeContext.md — the working state
 
-**Session (2026-12-10, 02d)**: the HUD landed — the strength line (`♙ n ·
-♟ m`), the selected-cohort cards (glyph · name · ×men, the colored
-`STATE · coh-band` line, the morale + cohesion bars — the exact meters on
-select, per design pillar 7; the JS card's stamina/vet dropped by the revised
-canon), and the H help overlay.  The card SET rebuilds only on membership
-change (the 07_hud card-key trick), bars update on the 0.25 s tick.  Bridge
-reads: cohesion/morale/state/glyph/coh-label/army counts (glyph + coh label
-from the ONE table; sim-gdext now reads sim-data directly).  The smoke grew
-the HUD leg (`HUD_LEG_OK` in check.sh: 1 card, strength 19, H flips Help).
-**GATE GREEN.**
+**Session (2026-12-10, 02d-tweaks-2)**: the visibility slice landed — the
+**D21 palette law** (terrain darker hues: dark olive/deep green/umber/slate/
+deep blue; armies brighter: **8 locked player hues** in `palette.gd`), the
+**per-cohort hue-range jitter** (`Formation.color_id`, no rng draw,
+serializer-excluded; 02e merge/split semantics recorded), the **cohesion
+curve** (full colour ≥ 2/3, floor 0.65), the **two-band per-cohort LOD**
+(individual glyphs at ppu ≥ 1.0; below, ONE cohort symbol = the dominant
+unit's glyph, army-coloured × cohesion-darkness, with a strength-number
+Label3D; ±0.05 hysteresis), the **emboldened 256-cell atlas re-bake**, and
+the **shader scissor fix** (the 4.7 spelling is
+`ALPHA_SCISSOR_THRESHOLD` in fragment; the headless gate cannot catch shader
+errors — windowed check banked).  **GATE GREEN.**
 
 **Next in the plan (D17, in order)**: **02e — the remaining formation
 orders** (the orderPlace/merge/split sim ports + R-drag frontage / G merge /
 Alt-split in the view) — then 02f (the drill handbook + URBAN course) and
-02g (the batteries), then plan 03.  The 02f design pass is already open at
+02g (the batteries), then plan 03.  The 02f design pass is open at
 `docs/design/drill_handbook.md` (research agent feeds the play catalog).
 Parked notes: CROSS L3 behavior verification, release .so for heavy courses.
 

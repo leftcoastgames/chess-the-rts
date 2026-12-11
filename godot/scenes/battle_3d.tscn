@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scripts/input_controller.gd" id="8_inp"]
 [ext_resource type="Script" path="res://scripts/selection_visuals.gd" id="9_sel"]
 [ext_resource type="Material" path="res://materials/ring_material.tres" id="10_ring"]
+[ext_resource type="Material" path="res://materials/cohort_material.tres" id="11_csym"]
 
 [sub_resource type="Sky" id="Sky_1"]
 
@@ -23,6 +24,12 @@ ambient_light_energy = 0.9
 [sub_resource type="QuadMesh" id="Quad_1"]
 
 [sub_resource type="MultiMesh" id="MM_1"]
+transform_format = 1
+use_colors = true
+use_custom_data = true
+mesh = SubResource("Quad_1")
+
+[sub_resource type="MultiMesh" id="MM_2"]
 transform_format = 1
 use_colors = true
 use_custom_data = true
@@ -49,6 +56,12 @@ material_override = ExtResource("4_water")
 [node name="Members" type="MultiMeshInstance3D" parent="." unique_id=1357484264]
 material_override = ExtResource("5_mem")
 multimesh = SubResource("MM_1")
+
+[node name="CohortSymbols" type="MultiMeshInstance3D" parent="." unique_id=1900000006]
+material_override = ExtResource("11_csym")
+multimesh = SubResource("MM_2")
+
+[node name="CohortLabels" type="Node3D" parent="." unique_id=1900000007]
 
 [node name="CameraRig" type="Node3D" parent="." unique_id=1241858778]
 script = ExtResource("2_rig")
