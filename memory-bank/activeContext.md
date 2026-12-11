@@ -19,9 +19,14 @@ command-level entity the player interfaces with) — perf-neutral
 (~10.7–11.2 ms), all fixtures byte-green. **D15 locked:** individual units are
 the contract; cohort-graduation of chosen mechanics is the first perf lever;
 no contract-breaking pre-optimization.
-**02a-2 stages 1–2 landed: CoreState extracted; every phase is a
-`(CoreState, World)` function** — traffic, routes, grid, movement, cohesion,
-stats, formation-systems, update_passage, update_anchor, resolve_contacts.
+**02a-2 stages 1–2 + Stage B landed: CoreState extracted; every phase is a
+`(CoreState, World)` function; the pipeline runs as ONE exclusive bevy system
+(frame_gate — the JS order inline, deterministic by construction).**  The
+schedule-order bug (frame_tick after the movement gate — insertion-order
+reliance) was found by the K30 replay and fixed by the single-system design.
+**02a-3 landed: the parallel movement pass** — D16 (writes-self-only +
+frozen formation view ⇒ thread-order-independent, proven by the traces),
+multi_threaded + bevy_tasks, L3 **6.7 ms/tick** (from 10.7; baseline 4.1).
 Stage B (the Schedule shell) is scoped in techContext: exclusive systems over
 remove/insert CoreState, FrameInput, the .chain()ed JS order,
 SingleThreadedExecutor; update() shrinks to resource-set + run.

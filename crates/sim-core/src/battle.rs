@@ -204,7 +204,7 @@ pub struct PassState {
 /// One bevy Entity per cohort (D10.1): the formation is the command-level
 /// entity the player interfaces with; its men are simulation-internal.
 #[allow(dead_code)] // fields the later slices consume; the lint returns per slice
-#[derive(Component)]
+#[derive(Clone, Component)]
 pub struct Formation {
     pub id: u32,
     pub army: usize,
@@ -1312,29 +1312,35 @@ impl Battle {
     }
 
     /// phase 3 — charging decisions + movement + stamina (plan 03 owns the
-    /// charge trigger; every man steers toward where he should be)
+    /// charge trigger; every man steers toward where he should be).
+    ///
+    /// D16 parallel pass: the per-member work writes ONLY the member itself
+    /// and reads its formation (snapshotted before the pass), the field and
+    /// time — no cross-member reads, no grid reads ⇒ thread order cannot
+    /// affect results; the trace fixtures prove bit-identity anyway.
     pub fn movement_phase(core: &mut CoreState, world: &mut World, dt: f64) {
         Self::prebuild_member_paths(core, world, dt);
-        for i in 0..core.members.len() {
-            if mem(core, world, i).dead {
-                continue;
+        // the parallel pass needs the task pool (lazy — initialized once)
+        bevy_tasks::ComputeTaskPool::get_or_init(|| bevy_tasks::TaskPoolBuilder::default().build());
+        // the formations as the pass sees them (cloned once — the members'
+        // chase is against this frozen view, exactly like the JS reads `f`)
+        let forms: Vec<Formation> = (0..core.formations.len())
+            .map(|fi| form(core, world, fi).clone())
+            .collect();
+        let mut mq = world.query::<&mut Member>();
+        mq.par_iter_mut(world).for_each(|mut m| {
+            if m.dead {
+                return;
             }
+            let f = &forms[m.formation];
             // tryStartCharge — enemy-gated (plan 03); courses have no enemies
-            let fi = mem(core, world, i).formation;
-            // the formation read + the member write through the pair query
-            let [(f, _), (_, mut m)] = core
-                .form2_q
-                .get_many_mut(world, [core.formations[fi], core.members[i]])
-                .expect("disjoint formation+member entities");
-            let f = f.as_ref().expect("formation present");
-            let m = m.as_mut().expect("member present");
-            crate::movement::move_member(m, f, &core.field, core.time, dt);
-            let routing = form(core, world, fi).state == MoraleState::Routing;
-            crate::movement::stamina_step(mem_mut(core, world, i), routing, dt);
-            if mem(core, world, i).flash_t > 0.0 {
-                mem_mut(core, world, i).flash_t -= dt;
+            crate::movement::move_member(&mut m, f, &core.field, core.time, dt);
+            let routing = f.state == MoraleState::Routing;
+            crate::movement::stamina_step(&mut m, routing, dt);
+            if m.flash_t > 0.0 {
+                m.flash_t -= dt;
             }
-        }
+        });
     }
 
     /// phase 7 — formation-level systems (staggered every 2nd tick per
