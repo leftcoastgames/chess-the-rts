@@ -321,3 +321,86 @@ heredocs.
 
 GATE GREEN at 2026-12-11 (all fixtures, traces, bars, seven smoke legs).
 
+
+## Addendum 0.13 — D23: Rust is canonical; the sizes 40/80/160/320; the ball-to-line gate, 2026-12-11
+
+The user's ruling after the D22 turn: **the JS prototype oracle is retired as
+a gate — the Rust sim is canonical.**  The prototype's remaining purpose is
+reference reading only (`tools/proto/` stays, marked retired).  This also
+un-shackled the scenario sizes: the ONE table now carries the canonical
+cohort ladder — **L1 40 · L2 80 · L3 160 · L4 320** (IV · HOST rides L3's
+144×100 map).  ~6 MB of JS fixtures, the replay loader, the h2 serializer
+and the trace comparator are gone; what remains tests what matters.
+
+The test conversion (everything Rust-native now):
+- `courses_gate.rs` — every course × L1–L4 × two builds: position hashes
+  equal (determinism, no constants to maintain), the muster matches the ONE
+  table, and the watch report meets **behavioral bars measured from these
+  very runs** (stuckMax/cohMin, worst watch across levels, + margin — the
+  table cites its own measurements).  The scripted-arrival bar is a
+  near-level gate (L1/L2 run 1900 ticks; L3/L4 run 600 — the volume is the
+  test).  FIELD rides the default gate at L1 (L2–L4 under RUN_FIELD=1).
+- `line_up.rs` — the user's stuck-in-a-line scenario as a first-class
+  course: six cohorts mustered as a disorganized ball (LCG-jittered, random
+  facings, overlapping lattices), placed at tick 30 into ONE battle line by
+  the view's own share math.  THE L1 gate: every cohort completes its
+  placement (dest cleared, on its share, the drawn facing wheeled on) by
+  tick 3000, twice, hash-equal.  THE L4 stress gate (RUN_L4=1): no
+  goal-wait ever engages, stuck clocks ≤ 8 s, every cohort within 160 px of
+  its share at tick 2200 — full convergence *speed* is the untrained
+  baseline and 02f's drills own it (the crossing pinch measured at 4 s
+  stuck clocks and ~1400 extra ticks at L1).
+- `astar_native.rs`, `trig_native.rs`, `hypot_names_native.rs` — known
+  values, symmetries, same-input-same-output.  `v8_trig`/`v8_hypot` stay as
+  the deterministic implementations (a later cleanup candidate).
+- All witnesses re-pinned once for the new sizes: PARADE_T30
+  `ecac289cfbb81cac` (check.sh WANT), H_ORDER `808c0e5b457d1a14`, H_MERGE
+  `e701fdfd34dc657c`, H_SPLIT `196ec234c35085ad`, H_PLACE
+  `8db5dcc02961ee96`, H_PLACE2 `8bf91349ac2a3e29`.
+
+The D23 stand-off rule (anchor.rs): the goal-wait engages **only when a
+PARKED friend's ground covers the goal itself** (pad 0, lattice-level).
+Moving friends are walked through — a block on the march is physical
+reality, not an obstacle.  The held wait point is sticky (`point_parked`):
+it is kept while it stays off the friend's ground, so the hold never
+flip-flops with a neighbour's formation.  `blocked`/`resting_at` are gone.
+`a_parked_friend_never_moves_the_target` holds `dest` fixed through a
+300-tick stand-off and proves the resume once the friend leaves.
+
+The measured baseline (debug, worst watch L1–L4): GAP-WIDE 1.10 s stuck /
+91.7 coh — the clean course; OVERTAKE 2.30 / 84.0; GAP-NARROW 3.00 (cap) /
+80.7; BOULDERS 2.00 / 68.7; CROSS 3.00 / 68.0; CONVOY 3.00 / 64.0;
+OPEN-RANKS 3.00 / 60.2; CHANNEL 3.00 / 31.3 (the canyon crush is the
+point); FRIEND-LINE 3.00 / 17.0 (face-to-face halves cohesion by design).
+Scripted arrivals are scale-free (GAP 49 s, OPEN-RANKS knights 21.2 s,
+OVERTAKE ~26 s, CROSS ~39 s, CONVOY 46–56 s).  The one exemption: CONVOY's
+L2 pawns thread the parked files past the 1900-tick window (NO_ARRIVE;
+02f owns the fix).
+
+The view (the user's five asks minus the one misunderstanding, twice
+corrected in plan review): the mouse-cursor hypothetical preview is pruned
+— Space's ONLY job is showing the intents overlay on hold (no press
+action, no camera); the per-cohort preview became the **order flash**
+(`flash_order` on every issued movement order: the frozen route, the
+destination lattice, the front arrow, fading over 1.6 s).  Kept: the
+intents read (movement in progress + standing cohorts' own lattices) and
+the frontage-drag's per-man slot prediction.  Plus: the sticker outline
+(an 8-tap atlas ring in billboard.gdshader, cell-clamped), per-man ground
+chevrons + one per cohort at the LOD (the per-man facing is the
+formation's), the strength label at the icon's bottom-right (per-frame,
+camera-relative), and `pick_ground`/camera clamps derived from the loaded
+field so L2's 2400×2400 and L3/L4's 4608×3200 are actually playable (the
+HUD gained the level-4 button).
+
+Lessons: (a) **`godot/bin/libchess_sim.so` must stay the debug symlink** —
+the release demo copy made the smoke run a pre-D23 binary (19-man cohorts,
+stale hashes) against new-size expectations; check.sh's symlink line only
+fires when the file is MISSING, so a stale copy silently poisons every
+view-path witness; (b) INSTANCE_CUSTOM is vertex-only in Godot 4 shaders —
+fragment reads go through a varying; (c) a helper's arity drift parse-
+errors the whole script and cascades into "nonexistent function" on every
+call site — the smoke caught it, list the first SCRIPT ERROR, not the
+cascade.
+
+GATE GREEN at 2026-12-11 (the courses gate, the ball-to-line gate, all
+Rust suites, seven smoke legs).

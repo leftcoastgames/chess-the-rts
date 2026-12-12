@@ -46,7 +46,11 @@ The editor loads `godot/bin/libchess_sim.so`, a symlink into
 `target/release` by default — **the demo runs the fast sim** (heavy jams
 like FRIEND-LINE L3 dive ~10–20× on a debug build).  `tools/demo.sh --debug`
 swaps in the debug build for fast Rust iteration; `tools/build_demo.sh`
-rebuilds whichever is linked.  The demo (PARADE) shows two
+rebuilds whichever is linked.  **Whatever is linked must be fresh** — a
+stale `.so` silently runs old sim code against new expectations (the
+D23 lesson: the smoke's view-path witnesses even self-confirm against
+stale pins).  `tools/check.sh` links the debug build it just made when
+the symlink is missing.  The demo (PARADE) shows two
 Dwarf-Flavored-named pawn cohorts — heavy pawns parked on the road, light
 pawns marching past them — as chess-glyph sprites on the terrain, with every
 cohort's always-on card along the bottom of the screen (hover a card to

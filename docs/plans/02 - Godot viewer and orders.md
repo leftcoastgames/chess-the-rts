@@ -6,7 +6,10 @@ view is real 3D: MultiMesh3D billboards over a terrain mesh; the sim stays 2D,
 mapped (x, y) → (x, h(x, y), y)), D12 (input scope), D13 (the perf budget
 tracked via RUN_BENCH), **D14 (the parity constitution: byte-identical is a
 diagnostic, closely-matched behavior is the law; JS assumptions are
-retireable debt — see techContext's debt list)**.  See decision-log +
+retireable debt — see techContext's debt list)** — *amended by D23: the JS
+oracle is retired as a gate; the Rust sim is canonical (determinism +
+measured behavioral bars), the parity machinery is deleted, and the ONE
+table carries the cohort ladder 40/80/160/320.*  See decision-log +
 CONVENTIONS §6.5-6.8.
 
 **Goal:** the slice becomes playable in Godot 3D — load a course, watch the
@@ -149,7 +152,8 @@ slippery modern-RTS movement.
 
 ## Gates
 
-1. (D14) **Required:** bars 18/18 · watch reports closely matched ·
+1. (D14, amended D23) **Required:** the courses gate (determinism ×
+   L1–L4 + the measured bars) · the ball-to-line gate ·
    determinism · the pure-function oracles · check.sh · the bench delta
    recorded.  **Preferred diagnostic:** the byte fixtures green through every
    step — a refactor should change nothing.
