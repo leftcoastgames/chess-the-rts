@@ -1,27 +1,33 @@
 # activeContext.md — the working state
 
-**Session (2026-12-11, D23 — Rust canonical, the sizes, the ball-to-line)**:
-the user retired the JS oracle as a gate — **the Rust sim is canonical**
-(tools/proto stays as reference reading).  The ONE table now carries the
-cohort ladder **40/80/160/320** (+L4, HOST, L3's map).  The parity
-machinery is gone (~6 MB fixtures, the replay loader, the h2 serializer,
-the trace comparator); in its place: `courses_gate` (every course × L1–L4
-× two builds, hash-equal, measured behavioral bars), `line_up` (the
-user's stuck-in-a-line scenario: the disorganized ball → one battle line —
-L1 full-arrival green; L4 stress opt-in: no stand-offs, ≤ 8 s stuck, within
-160 px at 2200), the native astar/trig/hypot batteries, and the D23
-stand-off rule in anchor.rs (the goal-wait engages only on a PARKED
-friend's ground; the wait point is sticky; moving friends are walked
-through).  The view: the mouse hypothetical preview pruned (Space = the
-intents overlay on hold, nothing on press), the **order flash** (route +
-lattice + front arrow, fading 1.6 s), the sticker outline, per-man ground
-facing chevrons + one per cohort at the LOD, the strength label at the
-icon's bottom-right, and the L2–L4 field/camera fixes.  All witnesses
-re-pinned (PARADE_T30 `ecac289cfbb81cac`, H_ORDER `808c0e5b457d1a14`,
-H_MERGE `e701fdfd34dc657c`, H_SPLIT `196ec234c35085ad`, H_PLACE
-`8db5dcc02961ee96`, H_PLACE2 `8bf91349ac2a3e29`); all seven smoke legs
-green; the measured baseline in dev log 0.13 (CONVOY L2 pawns = the one
-NO_ARRIVE exemption, 02f owns it).  **GATE GREEN.**
+**Session (2026-12-11, D24 — the goal owns its ground; the destination is
+frozen)**: the user's five arrival/preview reports became one probe and
+one rule.  **The probe** (deleted; numbers in dev log 0.14): the packed
+LINE-UP ball deadlocked because *every* cohort stand-held for a neighbour
+that itself had an order (`hold_d = 0`, `av = 0`, the waiver rotating).
+**The D24 traffic rule**: a cohort never stand-holds for a friend WITH AN
+ORDER — marching friends press through; within half a body length of the
+goal no hold applies at all (the seam freeze); a PARKED friend still
+holds (D23's goal-wait intact).  The LINE-UP repro now runs ALL_DONE at
+tick 1680 (last wheel ~1920).  **The frozen destination** (`dest_slots` +
+`dest_anchor`, recorded at order time, retired when the wheel finishes):
+the intents read and the order flash draw the slots AS ISSUED in the
+arrival facing — the preview never snaps mid-march nor rotates at the
+spot.  **The drag facing law** (supersedes D22's half): the facing is the
+clockwise perpendicular of the RAW drag (L→R faces away, R→L faces
+toward, front/back faces left/right); the share order still reads
+left→right on screen — the smoke's L→R witnesses are bit-identical
+(H_PLACE `8db5dcc02961ee96`, H_PLACE2 `8bf91349ac2a3e29`) and the new
+PLACE3 leg pins the reversal + the frozen lattice.  **Camera**: orbit +
+tilt on MIDDLE-DRAG (the press does nothing; right button orders-only).
+**Marks**: the facing chevrons stand IN FRONT of what they mark, per-man
+marks only on the formation's OUTER EDGE (`member_slots`), the strength
+label lifted 16 px.  **LINE-UP in the dropdown** — the course carries its
+own share plan (`Watch::place`); view/gate/tests issue the identical
+placement; smoke_courses loads it.  The course bars reproduce unchanged
+(CROSS stuck even fell 3.00 → 2.67).  line_up L1 asserts the player
+truth: orders cleared, on the planned anchor, wheeled, dressed (2400
+ticks).  **GATE GREEN.**
 
 **Next in the plan (D17, in order)**: **02f — the drill handbook** (the
 playbook + scheduler + training mask + the first drill tranche — the D19

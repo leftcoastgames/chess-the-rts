@@ -339,3 +339,42 @@ instead test "does the system work in Rust".**  In force immediately:
 5. Sizing consequence accepted: the course frontage law
    (`files = map-height share / spacing`) is unchanged, so bigger levels
    march deeper blocks, not wider ones.
+
+## D24 — 2026-12-11 — the goal owns its ground; the destination is frozen
+
+Ruled during the arrival/preview pass (the 95%-freeze and the preview-snap
+reports), from a LINE-UP probe that caught the real mechanisms:
+
+1. **A cohort never stand-holds for a friend that itself has an order.**
+   The probe showed a packed deployment deadlocked with *every* cohort
+   holding for a neighbour that also had an order (`hold_d = 0`, `av = 0`,
+   the waiver rotating to the next friend the tick it expired).  Marching
+   friends press through; the contact pass resolves it; the march resumes
+   when the way opens.  Two gates remain: within half a body length of the
+   goal **no hold applies at all** (the seam freeze — the last stretch
+   belongs to the goal), and a **parked** friend still holds (D23's
+   goal-wait; arrival parks a body, and parked bodies are what latecomers
+   queue against).
+2. **The ordered destination is frozen at order time** (`dest_slots` +
+   `dest_anchor`: the slots as issued, in the arrival facing, absolute).
+   The view draws the frozen answer from the order until the arrival wheel
+   completes — recomputing it from the moving body's slots is what snapped
+   the preview at arrival and made the placement look like it rotated
+   *after* standing on its spot.
+3. **The frontage-drag facing is the clockwise perpendicular of the raw
+   drag** (supersedes D22's always-away rule): a left→right drag faces away
+   from the camera, right→left faces toward it, front/back drags face
+   left/right.  The share order still reads left→right on screen.  The
+   smoke's left→right legs are unaffected (both laws agree there).
+4. **Camera**: orbit/tilt lives on MIDDLE-DRAG (horizontal yaws, vertical
+   tilts; ~Q/E and Z/X rates per px); the middle press does nothing.  The
+   right button keeps its order jobs only.
+5. **Facing marks stand in front of what they mark** (a gap past the man's
+   sprite / past the cohort symbol, matching the preview-arrow law), and
+   per-man marks draw only on the formation's **outer edge** (front rank,
+   both flanks, rear rank).  The strength label gains ground clearance.
+6. **LINE-UP joins the demo dropdown** (the course carries its own share
+   plan — view, gate and tests issue the identical placement), and its L1
+   gate asserts what a player sees: every cohort's order **cleared**, on
+   its planned anchor, the drawn facing wheeled on, ranks dressed (measured
+   full deployment ~1700 ticks; gate bound 2400).
