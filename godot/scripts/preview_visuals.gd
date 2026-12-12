@@ -1,5 +1,5 @@
 ## preview_visuals.gd
-## Produces: the movement overlay — while Space is held, every friendly cohort's intent: an order draws its route, its destination lattice and the arrow standing IN FRONT of the final spot pointing where the cohort will look; a cohort standing on its ground draws its own lattice and front (D22: the target read is always visible).  While a frontage drag is drawn, every planned cohort's predicted slots come from the sim's own preview_place shape.  And the order flash (02e-tweaks): the route + lattice + arrow of an order JUST GIVEN appears the instant the order lands and fades — instant feedback, no mouse previews.
+## Produces: the movement overlay — while Space is held, every friendly cohort's intent: an order (or an arrival wheel) draws its route, its FROZEN destination lattice (D24: the slots as issued, in the arrival facing — the answer never snaps to the moving body mid-march) and the arrow standing IN FRONT of the final spot; a settled cohort draws its own lattice and front (the target read is always visible).  While a frontage drag is drawn, every planned cohort's predicted slots come from the sim's own preview_place shape.  And the order flash (02e-tweaks): the route + frozen lattice + arrow of an order JUST GIVEN appears the instant the order lands and fades — instant feedback, no mouse previews.
 ## Consumes: battle_3d.gd (the g handle: sim, _height_at), palette.gd, input_controller.gd (space_held / selected / the place plan / flash_order plumbed by issue_move, place_front, _detach_and_order).
 extends MeshInstance3D
 
@@ -43,9 +43,12 @@ func _process(_delta: float) -> void:
 	else:
 		mm.clear_surfaces()
 
-## Every friendly cohort's intent (D22): an order draws its route, its
-## destination lattice and the front arrow; a cohort standing on its ground
-## draws its own lattice and front.  Player cohorts only.
+## Every friendly cohort's intent (D24): while an order or an arrival wheel
+## is live, draw the FROZEN destination lattice — the slots as issued, in the
+## arrival facing, absolute on the ground — with its route and the front
+## arrow at the frozen anchor.  The answer never snaps to the moving body's
+## lattice mid-march or mid-wheel.  A settled cohort draws its own lattice
+## and front.  Player cohorts only.
 func _draw_intents(sim: SimHost, mm: ImmediateMesh) -> bool:
 	var drew := false
 	for fi in sim.formation_count():
@@ -53,15 +56,20 @@ func _draw_intents(sim: SimHost, mm: ImmediateMesh) -> bool:
 			continue
 		var col: Color = Palette.cohort_color(sim.formation_army(fi), sim.formation_color_id(fi))
 		var half_d: float = sim.formation_half_depth(fi)
-		if sim.formation_has_dest(fi):
+		var frozen := sim.formation_dest_slots(fi)
+		var ordered: bool = sim.formation_has_dest(fi)
+		var df: float = sim.formation_dest_facing(fi)
+		var wheeling: bool = sim.formation_wheeling(fi)
+		if ordered or not is_nan(df) or wheeling:
+			## the ordered read: the frozen answer, from order to wheel-done
 			col.a = 0.8
 			var a: Vector2 = sim.formation_anchor(fi)
 			var d: Vector2 = sim.formation_dest(fi)
-			var route := sim.formation_route(fi)
 			var arr_facing := _arrival_facing(sim, fi, d)
-			_draw_path(sim, a, d, route, col, mm)
-			_draw_lattice_pips(sim, fi, a, d, arr_facing, col, mm)
-			_draw_arrow(mm, d, arr_facing, half_d, col)
+			if ordered:
+				_draw_path(sim, a, d, sim.formation_route(fi), col, mm)
+			_pips(mm, frozen, col)
+			_draw_arrow(mm, sim.formation_dest_anchor(fi), arr_facing, half_d, col)
 			drew = true
 		else:
 			col.a = 0.5
@@ -76,7 +84,8 @@ func _draw_intents(sim: SimHost, mm: ImmediateMesh) -> bool:
 
 ## Records the flash for a cohort that just received an order: the
 ## route-honest route (the sim's preview_route, before the planner has even
-## run), the destination and the arrival facing, frozen at order time.
+## run), the destination, the FROZEN destination lattice (D24) and the
+## arrival facing — all frozen at order time.
 func flash_order(sim: SimHost, fi: int) -> void:
 	if not sim.formation_alive(fi) or not sim.formation_has_dest(fi):
 		return
@@ -85,6 +94,7 @@ func flash_order(sim: SimHost, fi: int) -> void:
 		"fi": fi,
 		"route": sim.preview_route(fi, d.x, d.y),
 		"dest": d,
+		"slots": sim.formation_dest_slots(fi),
 		"facing": _arrival_facing(sim, fi, d),
 		"half_depth": sim.formation_half_depth(fi),
 		"t": 0.0,
@@ -106,7 +116,7 @@ func _draw_flashes(sim: SimHost, mm: ImmediateMesh, delta: float) -> bool:
 		var col := Color(0.95, 0.92, 0.55, 0.85 * (1.0 - float(f.t) / FLASH_LIFE))
 		var a: Vector2 = sim.formation_anchor(f.fi)
 		_draw_path(sim, a, f.dest, f.route, col, mm)
-		_draw_lattice_pips(sim, f.fi, a, f.dest, f.facing, col, mm)
+		_pips(mm, f.slots, col)
 		_draw_arrow(mm, f.dest, f.facing, f.half_depth, col)
 		drew = true
 	_flashes = alive
@@ -163,16 +173,6 @@ func _draw_path_pts(sim: SimHost, a: Vector2, pts: PackedVector2Array, col: Colo
 		var v := Vector3(p.x, _hy(p.x, p.y), p.y)
 		_ribbon(mm, prev, v, ARROW_W, col)
 		prev = v
-
-## the destination lattice pips — where every member finally stands
-func _draw_lattice_pips(sim: SimHost, fi: int, a: Vector2, d: Vector2, arr_facing: float, col: Color, mm: ImmediateMesh) -> void:
-	var slots := sim.formation_slots(fi)
-	var turn := arr_facing - sim.formation_facing(fi)
-	var places := PackedVector2Array()
-	for s in slots:
-		var off := Vector2(s.x - a.x, s.y - a.y).rotated(turn)
-		places.append(d + off)
-	_pips(mm, places, col)
 
 ## Ground height at a sim point plus the hover offset.
 func _hy(x: float, y: float) -> float:

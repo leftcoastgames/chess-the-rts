@@ -11,7 +11,7 @@
 [ext_resource type="Script" uid="uid://bclpqywweomd8" path="res://scripts/selection_visuals.gd" id="9_sel"]
 [ext_resource type="Material" path="res://materials/ring_material.tres" id="10_ring"]
 [ext_resource type="Material" path="res://materials/cohort_material.tres" id="11_csym"]
-[ext_resource type="Script" path="res://scripts/preview_visuals.gd" id="12_prev"]
+[ext_resource type="Script" uid="uid://bih8y3psxmdr5" path="res://scripts/preview_visuals.gd" id="12_prev"]
 
 [sub_resource type="Sky" id="Sky_1"]
 
@@ -76,7 +76,7 @@ transform = Transform3D(1, 0, 0, 0, 0.871, -0.4923, 0, 0.4923, 0.871, 1200, 700,
 fov = 55.0
 
 [node name="EditorOverviewCamera" type="Camera3D" parent="." unique_id=1900000001]
-transform = Transform3D(0.8349296, 0.3384875, -0.43395713, 0, 0.78850144, 0.61503285, 0.5503568, -0.5135091, 0.6583432, 577.35095, 653.9373, 1550.4481)
+transform = Transform3D(0.8490501, 0.2415258, -0.46987146, 0, 0.889382, 0.4571648, 0.5283123, -0.38815582, 0.7551299, 554.4817, 577.35986, 1614.8022)
 fov = 55.0
 
 [node name="SelectionVisuals" type="MeshInstance3D" parent="." unique_id=1900000002]

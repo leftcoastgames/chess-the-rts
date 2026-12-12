@@ -48,6 +48,9 @@ impl SimHost {
             if let Some((ox, oy)) = wch.order {
                 b.order_move(wch.formation, ox, oy);
             }
+            if let Some((px, py, pf, pfl)) = wch.place {
+                b.order_place(wch.formation, px, py, pf, pfl);
+            }
         }
         self.battle = Some(b);
     }
@@ -931,6 +934,19 @@ impl SimHost {
         })
     }
 
+    /// Each member's lattice slot index (D24 — the view marks only the
+    /// formation's outer edge); -1 while between places.
+    #[func]
+    pub fn member_slots(&self) -> PackedInt32Array {
+        let mut arr = PackedInt32Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            for i in 0..b.core().members.len() {
+                arr.push(b.mem(i).slot);
+            }
+        }
+        arr
+    }
+
     /// The facing at the end of the ordered movement (radians); NaN when
     /// unordered (the view falls back to the current facing).
     #[func]
@@ -959,6 +975,58 @@ impl SimHost {
             }
         }
         arr
+    }
+
+    /// The ordered destination lattice (D24): the slots as issued, in
+    /// absolute sim coords — empty while the cohort has no frozen
+    /// destination.  The view draws THIS for the ordered read; the current
+    /// slots belong to the settled read.
+    #[func]
+    pub fn formation_dest_slots(&self, formation: i32) -> PackedVector2Array {
+        let mut arr = PackedVector2Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len()
+                && let Some(slots) = &b.form(fi).dest_slots
+            {
+                for (x, y) in slots {
+                    arr.push(Vector2::new(*x as f32, *y as f32));
+                }
+            }
+        }
+        arr
+    }
+
+    /// The anchor the frozen destination lattice was recorded against (the
+    /// arrow's in-front base); (NaN, NaN) when there is none.
+    #[func]
+    pub fn formation_dest_anchor(&self, formation: i32) -> Vector2 {
+        self.battle.as_ref().map_or(Vector2::ZERO, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi)
+                    .dest_anchor
+                    .map_or(Vector2::ZERO, |d| Vector2::new(d.0 as f32, d.1 as f32))
+            } else {
+                Vector2::ZERO
+            }
+        })
+    }
+
+    /// Whether there is a frozen destination anchor to read.
+    #[func]
+    pub fn formation_has_dest_anchor(&self, formation: i32) -> bool {
+        self.battle
+            .as_ref()
+            .is_some_and(|b| b.form(formation.max(0) as usize).dest_anchor.is_some())
+    }
+
+    /// Whether the body is still wheeling onto its ordered facing (D24).
+    #[func]
+    pub fn formation_wheeling(&self, formation: i32) -> bool {
+        self.battle
+            .as_ref()
+            .is_some_and(|b| b.form(formation.max(0) as usize).wheeling)
     }
 
     /// The pressure gauge (design: the cracking-glass effect) — plan 03

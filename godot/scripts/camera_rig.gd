@@ -1,6 +1,6 @@
 ## camera_rig.gd
-## Produces: the watch-camera controls — WASD pan, wheel zoom, Q/E orbit,
-## Z/X pitch, Space re-fits the field (the 04_world camera at watch scope). All motion is rate-per-second + exponential smoothing, so handling is identical at any fps (D18: 1−e^(−k·dt) composes exactly across frames). Consumes: _unhandled_input, _process delta; the viewport aspect for the fit.
+## Produces: the watch-camera controls — WASD pan, wheel zoom, Q/E orbit, Z/X pitch, MIDDLE-DRAG orbit+tilt (D24: the mouse takes the orbit, the middle press does nothing; right button stays orders-only) — with the D18 exponential pose chase, identical handling at any fps.
+## Consumes: _unhandled_input, _process delta; the viewport aspect for the fit.
 extends Node3D
 
 const ZOOM_MIN := 320.0
@@ -10,6 +10,8 @@ const PITCH_MIN := 0.42
 const PITCH_MAX := 1.15
 const ORBIT_RATE := 1.9        ## rad per held second (Q/E)
 const PITCH_RATE := 0.85       ## rad per held second (Z/X)
+const ORBIT_MOUSE := 0.005     ## rad per px of middle-drag (D24)
+const PITCH_MOUSE := 0.004     ## rad per px of middle-drag tilt (D24)
 const SMOOTH_RATE := 11.0      ## exponential pose chase (1/s)
 const FIELD := Vector2(2400.0, 1600.0)  ## the sim field extent for fitting
 
@@ -24,6 +26,7 @@ var _t_focus := Vector3(1200.0, 0.0, 800.0)
 var _t_dist := 1500.0
 var _t_yaw := 0.0
 var _t_pitch := 0.72
+var _mid_drag := false ## the middle button is down: motion events orbit+tilt
 var _cam: Camera3D
 
 ## pose the camera from the rig state and re-fit on window resizes; the
@@ -35,16 +38,20 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(fit_field)
 	fit_field()
 
-## wheel zooms (a target change — the pose glides there); Space moved to
+## wheel zooms (a target change — the pose glides there); the middle button
+## orbits while dragged and does nothing on press (D24)
 func _unhandled_input(event: InputEvent) -> void:
-	## the input controller (selection-aware centering falls back to fit)
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			_t_dist = maxf(_t_dist / ZOOM_STEP, ZOOM_MIN)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			_t_dist = minf(_t_dist * ZOOM_STEP, ZOOM_MAX)
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
-			fit_field()
+			_mid_drag = event.pressed
+	elif event is InputEventMouseMotion and _mid_drag:
+		## the drag IS the orbit: horizontal yaws, vertical tilts
+		_t_yaw += event.relative.x * ORBIT_MOUSE
+		_t_pitch = clampf(_t_pitch - event.relative.y * PITCH_MOUSE, PITCH_MIN, PITCH_MAX)
 
 ## gather the held set — advance() owns all motion semantics, so the
 func _process(delta: float) -> void:
