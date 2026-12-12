@@ -56,7 +56,6 @@ func _process(delta: float) -> void:
 	_pings = alive
 	_draw_place_drag(ctrl)
 	_draw_alt_selection(ctrl)
-	_draw_cohort_facing()
 	if any:
 		mm.surface_end()
 	else:
@@ -76,27 +75,6 @@ func _draw_place_drag(ctrl: Node) -> void:
 	var va := Vector3(a.x, g._height_at(a.x, a.y) + 6.0, a.y)
 	var vb := Vector3(b.x, g._height_at(b.x, b.y) + 6.0, b.y)
 	_segment(va, vb, Color(1.0, 0.824, 0.302, 0.9))
-
-## D22: at the cohort LOD every alive cohort wears its facing — a small
-## chevron under the symbol, pointing where the cohort looks
-func _draw_cohort_facing() -> void:
-	if g._band != 1:
-		return
-	var sim: SimHost = g.sim
-	var col := Color(1.0, 1.0, 1.0, 0.7)
-	for fi in sim.formation_count():
-		if not sim.formation_alive(fi):
-			continue
-		var a: Vector2 = sim.formation_anchor(fi)
-		var f: float = sim.formation_facing(fi)
-		var fwd := Vector2(cos(f), sin(f))
-		var right := Vector2(-fwd.y, fwd.x)
-		var lift: float = g._height_at(a.x, a.y) + 6.0
-		var tip := Vector3(a.x + fwd.x * 26.0, lift, a.y + fwd.y * 26.0)
-		var w1 := Vector3(a.x + fwd.x * 10.0 + right.x * 13.0, lift, a.y + fwd.y * 10.0 + right.y * 13.0)
-		var w2 := Vector3(a.x + fwd.x * 10.0 - right.x * 13.0, lift, a.y + fwd.y * 10.0 - right.y * 13.0)
-		_segment(w1, tip, col)
-		_segment(tip, w2, col)
 
 ## The alt-selection: faint rings on the parent cohorts, one small green ring
 ## per chosen man (05_render:695-704, capped at 400 like the JS)

@@ -1,6 +1,6 @@
 ## preview_visuals.gd
-## Produces: the movement overlay — while Space is held, every friendly cohort's intent: an order draws its route, its destination lattice and the arrow standing IN FRONT of the final spot pointing where the cohort will look; a cohort standing on its ground draws its own lattice and front (D22: the target read is always visible), with the Space hypothetical to the mouse point at half opacity.  While a frontage drag is drawn (02e-tweaks), every planned cohort's predicted slots come from the sim's own preview_place shape — the sim guarantees the preview IS the completed placement.
-## Consumes: battle_3d.gd (the g handle: sim, _height_at), palette.gd, input_controller.gd (space_held / preview_point / selected / the place plan).
+## Produces: the movement overlay — while Space is held, every friendly cohort's intent: an order draws its route, its destination lattice and the arrow standing IN FRONT of the final spot pointing where the cohort will look; a cohort standing on its ground draws its own lattice and front (D22: the target read is always visible).  While a frontage drag is drawn, every planned cohort's predicted slots come from the sim's own preview_place shape.  And the order flash (02e-tweaks): the route + lattice + arrow of an order JUST GIVEN appears the instant the order lands and fades — instant feedback, no mouse previews.
+## Consumes: battle_3d.gd (the g handle: sim, _height_at), palette.gd, input_controller.gd (space_held / selected / the place plan / flash_order plumbed by issue_move, place_front, _detach_and_order).
 extends MeshInstance3D
 
 const ARROW_W := 2.5
@@ -8,21 +8,24 @@ const HEAD_LEN := 26.0
 const HEAD_W := 14.0
 const PIP := 3.0
 const ARROW_GAP := 10.0 ## the arrowhead stands this far past the lattice's front
+const FLASH_LIFE := 1.6 ## the order flash's fade time
 
 @onready var g: Node = get_parent()
+
+var _flashes: Array = [] ## the order flashes: [{fi, route, dest, facing, half_depth, t}]
 
 ## Creates the ImmediateMesh the overlay draws into.
 func _ready() -> void:
 	mesh = ImmediateMesh.new()
 
 ## Rebuilds the overlay: the intent read while Space is held, the drag
-## prediction while a front line is being drawn; clears completely otherwise.
+## prediction while a front line is drawn, and the fading order flashes.
 func _process(_delta: float) -> void:
 	var input: Node = g.input
 	var g0 = input._place_g0
 	var g1 = input._place_g1
 	var dragging: bool = input._place_active and g0 != null and g1 != null
-	if not input.space_held and not dragging:
+	if not input.space_held and not dragging and _flashes.is_empty():
 		mesh.clear_surfaces()
 		return
 	var sim: SimHost = g.sim
@@ -32,9 +35,9 @@ func _process(_delta: float) -> void:
 	mm.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	if input.space_held:
 		drew = _draw_intents(sim, mm) or drew
-		drew = _draw_hypotheticals(sim, input, mm) or drew
 	if dragging:
 		drew = _draw_drag_plan(sim, input, mm) or drew
+	drew = _draw_flashes(sim, mm, _delta) or drew
 	if drew:
 		mm.surface_end()
 	else:
@@ -71,6 +74,63 @@ func _draw_intents(sim: SimHost, mm: ImmediateMesh) -> bool:
 			drew = true
 	return drew
 
+## Records the flash for a cohort that just received an order: the
+## route-honest route (the sim's preview_route, before the planner has even
+## run), the destination and the arrival facing, frozen at order time.
+func flash_order(sim: SimHost, fi: int) -> void:
+	if not sim.formation_alive(fi) or not sim.formation_has_dest(fi):
+		return
+	var d: Vector2 = sim.formation_dest(fi)
+	_flashes.append({
+		"fi": fi,
+		"route": sim.preview_route(fi, d.x, d.y),
+		"dest": d,
+		"facing": _arrival_facing(sim, fi, d),
+		"half_depth": sim.formation_half_depth(fi),
+		"t": 0.0,
+	})
+
+## How many order flashes are on screen (the smoke's plumbing assert).
+func flash_count() -> int:
+	return _flashes.size()
+## Draws the fading order flashes: the frozen route, the destination lattice
+## and the front arrow, alpha falling to zero over FLASH_LIFE.
+func _draw_flashes(sim: SimHost, mm: ImmediateMesh, delta: float) -> bool:
+	var alive: Array = []
+	var drew := false
+	for f in _flashes:
+		f.t += delta
+		if f.t >= FLASH_LIFE:
+			continue
+		alive.append(f)
+		var col := Color(0.95, 0.92, 0.55, 0.85 * (1.0 - float(f.t) / FLASH_LIFE))
+		var a: Vector2 = sim.formation_anchor(f.fi)
+		_draw_path(sim, a, f.dest, f.route, col, mm)
+		_draw_lattice_pips(sim, f.fi, a, f.dest, f.facing, col, mm)
+		_draw_arrow(mm, f.dest, f.facing, f.half_depth, col)
+		drew = true
+	_flashes = alive
+	return drew
+
+## The frontage drag's prediction (02e-tweaks): every planned cohort's
+## predicted slots (the sim's own preview_place shape — fit slide included)
+## and its front arrow; the thin yellow line is the drawn input itself.
+func _draw_drag_plan(sim: SimHost, input: Node, mm: ImmediateMesh) -> bool:
+	var drew := false
+	for p in input.place_plan():
+		var pv: Dictionary = sim.preview_place(p.n, p.sp, p.x, p.y, p.facing, p.files)
+		if pv.is_empty():
+			continue
+		var col := Color(1.0, 0.824, 0.302, 0.85) ## #ffd24d — the drawn front's colour
+		var dest: Vector2 = pv.dest
+		var places := PackedVector2Array()
+		for s in pv.slots:
+			places.append(Vector2(s.x, s.y))
+		_pips(mm, places, col)
+		_draw_arrow(mm, dest, p.facing, pv.half_depth, col)
+		drew = true
+	return drew
+
 ## the facing a plain move order would end with: the march direction
 func _march_facing(a: Vector2, d: Vector2) -> float:
 	var delta := d - a
@@ -94,6 +154,10 @@ func _draw_path(sim: SimHost, a: Vector2, d: Vector2, route: PackedVector2Array,
 	else:
 		pts.append(a)
 		pts.append(d)
+	_draw_path_pts(sim, a, pts, col, mm)
+
+## the polyline ribbon along the ground
+func _draw_path_pts(sim: SimHost, a: Vector2, pts: PackedVector2Array, col: Color, mm: ImmediateMesh) -> void:
 	var prev := Vector3(a.x, _hy(a.x, a.y), a.y)
 	for p in pts:
 		var v := Vector3(p.x, _hy(p.x, p.y), p.y)
@@ -113,66 +177,6 @@ func _draw_lattice_pips(sim: SimHost, fi: int, a: Vector2, d: Vector2, arr_facin
 ## Ground height at a sim point plus the hover offset.
 func _hy(x: float, y: float) -> float:
 	return g._height_at(x, y) + 6.0
-## The Space hypothetical: the selected cohorts' route-honest preview to the
-## mouse point at half opacity.
-func _draw_hypotheticals(sim: SimHost, input: Node, mm: ImmediateMesh) -> bool:
-	if input.preview_point == Vector2.INF:
-		return false
-	var drew := false
-	for fi in input.selected:
-		if not sim.formation_alive(fi):
-			continue
-		var col: Color = Palette.cohort_color(sim.formation_army(fi), sim.formation_color_id(fi))
-		col.a *= 0.5
-		_draw_hypothetical(sim, fi, input.preview_point, col, mm)
-		drew = true
-	return drew
-
-## The frontage drag's prediction (02e-tweaks): every planned cohort's
-## predicted slots (the sim's own preview_place shape — fit slide included)
-## and its front arrow; the thin yellow line is the drawn input itself.
-func _draw_drag_plan(sim: SimHost, input: Node, mm: ImmediateMesh) -> bool:
-	var drew := false
-	for p in input.place_plan():
-		var pv: Dictionary = sim.preview_place(p.n, p.sp, p.x, p.y, p.facing, p.files)
-		if pv.is_empty():
-			continue
-		var col := Color(1.0, 0.824, 0.302, 0.85) ## #ffd24d — the drawn front's colour
-		var dest: Vector2 = pv.dest
-		var places := PackedVector2Array()
-		for s in pv.slots:
-			places.append(Vector2(s.x, s.y))
-		_pips(mm, places, col)
-		_draw_arrow(mm, dest, p.facing, pv.half_depth, col)
-		drew = true
-	return drew
-
-## the hypothetical: the route-honest preview to the mouse point at half opacity
-func _draw_hypothetical(sim: SimHost, fi: int, mouse: Vector2, col: Color, mm: ImmediateMesh) -> void:
-	var route := sim.preview_route(fi, mouse.x, mouse.y)
-	var a: Vector2 = sim.formation_anchor(fi)
-	var half_d: float = sim.formation_half_depth(fi)
-	var hyp_facing: float = _march_facing(a, mouse)
-	var slots := sim.formation_slots(fi)
-	var turn: float = hyp_facing - sim.formation_facing(fi)
-	var prev := Vector3(a.x, _hy(a.x, a.y), a.y)
-	var places := PackedVector2Array()
-	if route.size() >= 1:
-		for p in route:
-			var v := Vector3(p.x, _hy(p.x, p.y), p.y)
-			_ribbon(mm, prev, v, ARROW_W, col)
-			prev = v
-		var last := route[route.size() - 1]
-		for s in slots:
-			var off := Vector2(s.x - a.x, s.y - a.y).rotated(turn)
-			places.append(last + off)
-	else:
-		_ribbon(mm, prev, Vector3(mouse.x, _hy(mouse.x, mouse.y), mouse.y), ARROW_W, col)
-		for s in slots:
-			var off := Vector2(s.x - a.x, s.y - a.y).rotated(turn)
-			places.append(mouse + off)
-	_pips(mm, places, col)
-	_draw_arrow(mm, mouse, hyp_facing, half_d, col)
 
 ## a ground ribbon between two points, width ARROW_W
 func _ribbon(mm: ImmediateMesh, a: Vector3, b: Vector3, w: float, col: Color) -> void:

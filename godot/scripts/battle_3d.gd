@@ -37,6 +37,11 @@ const COURSES := [
 @onready var hud: CanvasLayer = $HUD
 @onready var input: Node = $InputController
 
+## the facing marks (02e-tweaks): a small flat chevron per man (and one per
+## cohort at cohort LOD) laid on the ground, pointing where the cohort faces
+var facing_marks: MultiMeshInstance3D
+var cohort_facing: MultiMeshInstance3D
+
 var sim: SimHost
 var playing := true
 var speed := 1.0
@@ -84,6 +89,7 @@ func _process(delta: float) -> void:
 		_view_key = key
 		_update_members()
 		_update_cohort_symbols()
+	_position_cohort_labels()
 	_update_readout()
 	_hud_t += delta
 	if _hud_t >= 0.25:
@@ -142,6 +148,55 @@ func _build_water() -> void:
 ## one instance per man; transforms and colours land in _update_members
 func _setup_members() -> void:
 	members.multimesh.instance_count = sim.member_count()
+	_setup_facing_marks()
+
+## builds the facing-mark meshes — a small flat chevron pointing +X — and
+## the per-man / per-cohort MultiMeshes that carry them
+func _setup_facing_marks() -> void:
+	if facing_marks == null:
+		facing_marks = MultiMeshInstance3D.new()
+		facing_marks.name = "FacingMarks"
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo = true
+		facing_marks.material_override = mat
+		add_child(facing_marks)
+		cohort_facing = MultiMeshInstance3D.new()
+		cohort_facing.name = "CohortFacing"
+		cohort_facing.material_override = mat
+		add_child(cohort_facing)
+	var man_mm := MultiMesh.new()
+	man_mm.transform_format = MultiMesh.TRANSFORM_3D
+	man_mm.use_colors = true
+	man_mm.mesh = _chevron_mesh(12.0, 8.0)
+	man_mm.instance_count = sim.member_count()
+	facing_marks.multimesh = man_mm
+	var coh_mm := MultiMesh.new()
+	coh_mm.transform_format = MultiMesh.TRANSFORM_3D
+	coh_mm.use_colors = true
+	coh_mm.mesh = _chevron_mesh(38.0, 26.0)
+	coh_mm.instance_count = sim.formation_count()
+	cohort_facing.multimesh = coh_mm
+
+## a flat triangle on the ground plane pointing +X (rotated per instance)
+func _chevron_mesh(len: float, wide: float) -> ArrayMesh:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	var verts := PackedVector3Array([
+		Vector3(len, 0.0, 0.0),
+		Vector3(-len * 0.4, 0.0, wide * 0.5),
+		Vector3(-len * 0.4, 0.0, -wide * 0.5),
+	])
+	arr[Mesh.ARRAY_VERTEX] = verts
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
+## the facing-mark transform for a cohort at a point: laid flat on the
+## ground, rotated so +X points along the cohort's facing
+func _facing_mark_xform(x: float, y: float, facing: float) -> Transform3D:
+	var v := Vector3(x, _height_at(x, y) + 0.6, y)
+	return Transform3D(Basis(Vector3.UP, -facing), v)
 
 ## per frame: place every man on the terrain, tint by the cohort colour
 func _update_members() -> void:
@@ -153,17 +208,23 @@ func _update_members() -> void:
 	var fids := sim.member_formations()
 	var cells := sim.member_cells()
 	var cids := sim.member_color_ids()
+	var facings: Array = []
+	for fi in sim.formation_count():
+		facings.append(sim.formation_facing(fi))
 	var sel: Dictionary = input.selected
 	var mm := members.multimesh
+	var fm: MultiMesh = facing_marks.multimesh
 	for i in pts.size():
 		var fi: int = fids[i]
 		var p := pts[i]
 		var t := Transform3D(Basis.IDENTITY, Vector3(p.x, _height_at(p.x, p.y) + 9.0, p.y))
 		if _band == 1:
-			## the cohort symbol carries the display — hide the men
+			## the cohort symbol carries the display — hide the men and their
+			## ground marks (the cohort's chevron takes over)
 			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
 			mm.set_instance_color(i, Color(0.0, 0.0, 0.0, 0.0))
 			mm.set_instance_custom_data(i, Color(0.0, 0.0, 0.0, 0.0))
+			fm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
 			continue
 		mm.set_instance_transform(i, t)
 		var base: Color = Palette.cohort_color(armies[i], cids[i])
@@ -176,37 +237,69 @@ func _update_members() -> void:
 		mm.set_instance_color(i, col)
 		## the unit sprite: the atlas cell of the man's cohort's dominant type
 		mm.set_instance_custom_data(i, Color(float(cells[i]), 0.0, 0.0, 0.0))
+		## the facing mark: a small ground chevron pointing where the cohort faces
+		fm.set_instance_transform(i, _facing_mark_xform(p.x, p.y, facings[fi]))
+		fm.set_instance_color(i, Color(0.93, 0.93, 0.88))
 
 ## cohort-LOD cohorts draw ONE symbol at their centroid — the dominant
 func _update_cohort_symbols() -> void:
 	## unit's glyph, darkened by low cohesion — with the strength number
 	var mm := cohort_symbols.multimesh
+	var cf := cohort_facing.multimesh
 	var n := sim.formation_count()
 	if mm.instance_count != n:
 		mm.instance_count = n
+	if cf.instance_count != n:
+		cf.instance_count = n
 	for fi in n:
 		var a := sim.formation_anchor(fi)
 		var sym_t: Transform3D
 		var col: Color
+		var mark_t: Transform3D
+		var mark_c: Color
 		var alive: bool = sim.formation_alive(fi)
 		if _band == 1 and alive:
 			var base: Color = Palette.cohort_color(sim.formation_army(fi), sim.formation_color_id(fi))
 			var lit: float = lerpf(SYM_DARK, 1.0, sim.formation_cohesion(fi))
 			col = Color(base.r * lit, base.g * lit, base.b * lit, 1.0)
 			sym_t = Transform3D(Basis.IDENTITY, Vector3(a.x, _height_at(a.x, a.y) + 22.0, a.y))
+			## the cohort's facing chevron on the ground under the symbol
+			mark_t = _facing_mark_xform(a.x, a.y, sim.formation_facing(fi))
+			mark_c = Color(0.93, 0.93, 0.88)
 		else:
-			## the individual band draws men instead — and a merged-away
-			## cohort (02e) draws nothing at all
+			## the individual band draws men (with their own chevrons) — and a
+			## merged-away cohort (02e) draws nothing at all
 			sym_t = Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO)
 			col = Color(0.0, 0.0, 0.0, 0.0)
+			mark_t = Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO)
+			mark_c = Color(0.0, 0.0, 0.0, 0.0)
 		mm.set_instance_transform(fi, sym_t)
 		mm.set_instance_color(fi, col)
 		mm.set_instance_custom_data(fi, Color(float(sim.formation_cell(fi)), 0.0, 0.0, 0.0))
+		cf.set_instance_transform(fi, mark_t)
+		cf.set_instance_color(fi, mark_c)
 		var lbl: Label3D = _label_for(fi)
 		lbl.visible = _band == 1 and alive
 		if lbl.visible:
 			lbl.text = str(sim.formation_men(fi))
-			lbl.position = Vector3(a.x, _height_at(a.x, a.y) + 70.0, a.y)
+
+## the strength label rides the icon's bottom-right corner, camera-relative
+## (repositioned every frame — the camera glides, the labels follow)
+func _position_cohort_labels() -> void:
+	var s: float = cohort_symbols.material_override.get_shader_parameter("size_world")
+	var cam_basis: Basis = $CameraRig/Camera3D.global_transform.basis
+	var right: Vector3 = cam_basis.x
+	var down: Vector3 = -cam_basis.y
+	for fi in _labels:
+		var lbl: Label3D = _labels[fi]
+		if not lbl.visible:
+			continue
+		var a := sim.formation_anchor(fi)
+		lbl.position = (
+			Vector3(a.x, _height_at(a.x, a.y) + 22.0, a.y)
+			+ right * (s * 0.5 + 8.0)
+			+ down * (s * 0.5 + 4.0)
+		)
 
 ## the strength-number label for a cohort — created lazily, one per cohort
 func _label_for(fi: int) -> Label3D:
@@ -229,7 +322,7 @@ func _wire_hud() -> void:
 		pick.add_item(c)
 	pick.select(0)
 	var lvl: OptionButton = $HUD/TopBar/LevelPick
-	for l in [1, 2, 3]:
+	for l in [1, 2, 3, 4]:
 		lvl.add_item("level %d" % l)
 	lvl.select(0)
 	$HUD/TopBar/PlayPause.pressed.connect(_toggle_play)
@@ -289,7 +382,10 @@ func pick_ground(mp: Vector2) -> Variant:
 		if t <= 0.0:
 			return null
 	var q := origin + dir * t
-	return Vector2(clampf(q.x, -380.0, 2780.0), clampf(q.z, -380.0, 1980.0))
+	return Vector2(
+		clampf(q.x, -380.0, float(sim.field_cols()) * 32.0 + 380.0),
+		clampf(q.z, -380.0, float(sim.field_rows()) * 32.0 + 380.0)
+	)
 
 ## a single fixed tick (stepping while paused)
 func _step_once() -> void:
