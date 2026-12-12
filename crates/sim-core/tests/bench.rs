@@ -47,7 +47,7 @@ fn bench_pure_tick() {
         eprintln!("bench skipped (set RUN_BENCH=1, use --release): D13's tracked perf numbers");
         return;
     }
-    for (level, ticks) in [(1usize, 1500usize), (2, 1500), (3, 600)] {
+    for (level, ticks) in [(1usize, 1500usize), (2, 1500), (3, 600), (4, 600)] {
         let scen = &sim_data::tables::SCENARIOS[level - 1];
         let mut b = sim_core::battle::Battle::new(&sim_core::battle::ScenarioSpec {
             seed: scen.seed,

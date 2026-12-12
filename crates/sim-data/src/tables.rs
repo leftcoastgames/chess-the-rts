@@ -320,34 +320,44 @@ pub struct Scenario {
 }
 
 /// Red (player) musters in the west, Blue (AI) in the east; every level fights
-/// the same chess board at its own scale.
+/// the same chess board at its own scale.  D23: the cohort sizes are ours —
+/// 40 / 80 (the canonical cohort) / 160 / 320.
 pub const SCENARIOS: &[Scenario] = &[
     Scenario {
         key: "1",
         name: "I · SKIRMISH",
-        sub: "~600 soldiers — chess armies",
+        sub: "~1,280 soldiers — chess armies",
         seed: 20261205,
         map_cols: 75,
         map_rows: 50,
-        men: 19,
+        men: 40,
     },
     Scenario {
         key: "2",
         name: "II · BATTLE",
-        sub: "~2,400 soldiers — chess armies",
+        sub: "~2,560 soldiers — chess armies",
         seed: 77,
         map_cols: 75,
         map_rows: 75,
-        men: 75,
+        men: 80,
     },
     Scenario {
         key: "3",
         name: "III · CARNAGE",
-        sub: "~15,000 soldiers — chess armies, stress test",
+        sub: "~5,120 soldiers — chess armies",
         seed: 4242,
         map_cols: 144,
         map_rows: 100,
-        men: 469,
+        men: 160,
+    },
+    Scenario {
+        key: "4",
+        name: "IV · HOST",
+        sub: "~10,240 soldiers — chess armies, stress test",
+        seed: 112358,
+        map_cols: 144,
+        map_rows: 100,
+        men: 320,
     },
 ];
 
@@ -558,9 +568,16 @@ mod tests {
         let s1 = &SCENARIOS[0];
         assert_eq!(s1.seed, 20261205);
         assert_eq!((s1.map_cols, s1.map_rows), (75, 50));
+        // D23: the cohort sizes are ours — 40 / 80 / 160 / 320 (the canonical cohort is 80)
+        assert_eq!(s1.men, 40);
+        let s2 = &SCENARIOS[1];
+        assert_eq!(s2.men, 80);
         let s3 = &SCENARIOS[2];
         assert_eq!((s3.map_cols, s3.map_rows), (144, 100));
-        assert_eq!(s3.men, 469);
+        assert_eq!(s3.men, 160);
+        let s4 = &SCENARIOS[3];
+        assert_eq!(s4.men, 320);
+        assert_eq!((s4.map_cols, s4.map_rows), (144, 100));
 
         let (red, blue) = chess_sides(19);
         assert_eq!(red.len(), 16);
