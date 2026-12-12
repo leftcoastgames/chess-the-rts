@@ -1,38 +1,36 @@
 # Progress
 
-## Working now (02e-tweaks — the placement fixes, D22, 2026-12-11)
+## Working now (D23 — Rust canonical, the sizes, the ball-to-line, 2026-12-11)
 
-- **D22 — the player's target is the single source of truth**: the
-  goal-wait cut (03_sim's parked-friend relocation) is retired — the probe
-  found it firing 8 times across OVERTAKE/CONVOY; CONVOY/OVERTAKE were
-  re-scripted (distinct halts in depth, both twins) so the JS oracle stays
-  meaningful for 18/18; traces/replays re-dumped (OVERTAKE's K moved to the
-  threading midpoints 280/300), CONVOY's stuck bar 2.4 → 3.2; the
-  parked-friend gate (`a_parked_friend_never_moves_the_target`) proves
-  walk → wait → resume with `dest` unmoved throughout.
-- **The frontage drag spreads shoulder to shoulder** (D22): equal shares
-  left→right along the drawn line (the drag normalized to screen left→right
-  by the camera's right vector, the facing away from the camera), files
-  from the share over the spacing, the front rank on the line; an alt
-  split-selection plans by chosen counts and splits on release.
-- **The placement preview is the sim's own** (`preview_place_shape` — the
-  fit slide + computeSlots' static slots + the clearance slide, pure; the
-  ground checks delegate to the shape form byte-identically) and the drag
-  overlay draws its per-man pips; `the_placement_preview_matches_the_real_
-  placement` proves the preview's slots equal the completed placement's.
-- **Facing arrows** (D22): the previews' arrowheads stand in front of the
-  final spot (`half_depth + 10`) pointing where the cohort will look; at
-  cohort LOD every alive cohort wears a facing chevron under its symbol.
-- **Multi-select moves spread** (D22): an R-click with several cohorts
-  selected gives each its current frontage (+ one gap) on a line through
-  the click, perpendicular to the march, left→right on screen.
-- **The intent read is always on** (while Space is held): standing cohorts
-  draw their own lattice and front arrow, not just cohorts with orders.
-- Witnesses: H_PLACE re-pinned `af7c735a8a9e924e`, H_PLACE2
-  `6a3cfda733f4008d` (driven through place_front itself), H_MERGE/H_SPLIT
-  unchanged — seven smoke legs green (check.sh).  The GDScript
-  Variant-inference and gdext VarDictionary/generic-Dictionary lessons
-  banked.  **GATE GREEN.**
+- **D23 — the JS oracle retired**: Rust is canonical; `tools/proto/` is
+  reference reading only.  The ONE table carries 40/80/160/320 (+L4 HOST on
+  L3's map); the parity machinery (fixtures, replay loader, h2 serializer,
+  trace comparator) is deleted; CONVENTIONS §2.2/§6.2 updated.
+- **`courses_gate`**: every course × L1–L4 × two builds hash-equal; the
+  behavioral bars are measured from these runs (GAP-WIDE 1.10 s/91.7 coh
+  cleanest → FRIEND-LINE 3.00/17.0 face-to-face) + margin; the arrival bar
+  gates L1/L2 at 1900 ticks; FIELD rides L1 (L2–L4 under RUN_FIELD=1).
+- **`line_up` — the ball-to-line gate**: the disorganized ball placed into
+  one line by the view's share math; L1 every cohort completes its
+  placement by tick 3000 (deterministic); L4 (RUN_L4=1) no stand-offs,
+  stuck ≤ 8 s, within 160 px at 2200; the L1 crossing pinch (~1400 extra
+  ticks) is the documented untrained baseline 02f tightens.
+- **The D23 stand-off rule** (anchor.rs): goal-wait only on a PARKED
+  friend's ground (pad 0, lattice-level), the wait point sticky
+  (`point_parked`), moving friends walked through; `blocked`/`resting_at`
+  gone; the parked-friend gate proves walk → wait → resume with `dest`
+  unmoved.
+- **The view**: the mouse hypothetical pruned (Space = the intents overlay
+  on hold only), the order flash (frozen route + lattice + front arrow,
+  1.6 s fade), the sticker outline (8-tap atlas ring), per-man ground
+  chevrons + one per cohort at the LOD, the strength label bottom-right,
+  pick_ground/camera clamps from the loaded field (L2–L4 playable), the
+  HUD level-4 button.
+- **All witnesses re-pinned once** for the new sizes (PARADE_T30,
+  H_ORDER, H_MERGE, H_SPLIT, H_PLACE, H_PLACE2); the smoke's constants
+  aligned; all seven legs green.  `godot/bin/libchess_sim.so` MUST stay
+  the debug symlink (the release demo copy poisoned the view witnesses —
+  dev log 0.13 lesson (a)).
 
 ## Working now (02e — the formation orders, 2026-12-11)
 

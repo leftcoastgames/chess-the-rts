@@ -310,3 +310,32 @@ spread shoulder to shoulder (drag shares / R-click spots, ordered left→right
 along the line); the frontage drag is always read left→right on screen with
 the facing away from the camera — perfectly predictable placement; the
 placement preview draws every predicted slot at the individual level.
+
+## D23 — 2026-12-11 — JS byte parity is retired; Rust is canonical
+
+Ruled during the sizing pass: **we are officially beyond the need for JS
+byte parity.  Every change to the game from this moment on is the new
+canonical shape; tests that currently care about JS parity are updated to
+instead test "does the system work in Rust".**  In force immediately:
+
+1. The JS-oracle test set retires with its fixtures: the 1500-tick trace
+   comparisons (h1/h2 + snapshots), the one-tick state replays and their
+   loader, the static muster dumps, the trig/hypot/name/astar JS vector
+   batteries, and the JS-derived bars — deleted, ~6 MB of `tests/reference/`
+   with them.
+2. They are replaced by Rust-native gates (`courses_gate.rs`): every course
+   at every level runs **twice → identical hashes** (same seed, same
+   battle), musters match the ONE table, the field is identical across
+   builds, and the Rust-computed watch report meets **behavioral bars**
+   (stuckMax / cohMin / scripted arrival) whose thresholds are *measured
+   from these very runs* + margin — regression bounds, not inherited
+   references.  FIELD joins the gate fixture-free at all levels.
+3. The archived prototype stays exactly where it is (design reference, D3);
+   `tools/proto/` stays with it, marked retired — no JS re-dumps, ever.
+4. `v8_trig` / `v8_hypot` stay as the deterministic implementations (a later
+   cleanup may swap std libm; determinism is per-build and the port is
+   tested natively).  The sizing that motivated this ruling: the cohort
+   sizes are ours — **40 / 80 (the canonical cohort) / 160 / 320**.
+5. Sizing consequence accepted: the course frontage law
+   (`files = map-height share / spacing`) is unchanged, so bigger levels
+   march deeper blocks, not wider ones.
