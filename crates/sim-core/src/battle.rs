@@ -222,6 +222,14 @@ pub struct Formation {
     pub dest: Option<(f64, f64)>,
     pub dest_facing: Option<f64>,
     pub dest_facing_hold: bool,
+    /// the ordered destination lattice (D24): the slots as issued, in
+    /// absolute sim coords — the frozen final answer the view draws from the
+    /// order until the arrival wheel completes (recomputing it from the
+    /// moving body's slots is what snapped the preview at arrival)
+    pub dest_slots: Option<Vec<(f64, f64)>>,
+    /// the anchor the destination lattice was recorded against (the arrow's
+    /// in-front base; survives the arrival snap so the wheel keeps the read)
+    pub dest_anchor: Option<(f64, f64)>,
     pub attack_target: Option<usize>, // plan 03
     /// frontage — persistent, set at muster or by an explicit placement
     pub files: u32,
@@ -379,6 +387,8 @@ impl Formation {
             dest: None,
             dest_facing: None,
             dest_facing_hold: false,
+            dest_slots: None,
+            dest_anchor: None,
             attack_target: None,
             files: 0,
             files_ordered: false,

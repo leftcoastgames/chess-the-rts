@@ -731,6 +731,8 @@ impl Battle {
         f.dest = None;
         f.dest_facing = None;
         f.dest_facing_hold = false;
+        f.dest_slots = None;
+        f.dest_anchor = None;
         f.keep_facing = false;
         f.attack_target = None;
         f._stall_y = None;
@@ -760,6 +762,35 @@ impl Battle {
             .expect("core resource");
         Self::order_place_inner(&mut core, &mut self.world, fi, x, y, facing, files);
         self.world.insert_resource(core);
+    }
+
+    /// D24: freeze the ordered destination lattice — the slots as issued,
+    /// translated/rotated onto (dest, arrival facing) in absolute coords.
+    /// The view draws THIS until the arrival wheel completes; recomputing
+    /// from the moving body's slots is what snapped the preview at arrival.
+    pub(crate) fn record_dest_slots(
+        core: &mut CoreState,
+        world: &mut World,
+        fi: usize,
+        dest: (f64, f64),
+        arr_facing: f64,
+    ) {
+        let f = form(core, world, fi);
+        let turn = norm_a(arr_facing - f.facing);
+        let (c, s) = (v8_trig::cos(turn), v8_trig::sin(turn));
+        let (ax, ay) = (f.anchor_x, f.anchor_y);
+        let slots: Vec<(f64, f64)> = f
+            .slots
+            .iter()
+            .map(|sl| {
+                let dx = sl.x - ax;
+                let dy = sl.y - ay;
+                (dest.0 + dx * c - dy * s, dest.1 + dx * s + dy * c)
+            })
+            .collect();
+        let f = form_mut(core, world, fi);
+        f.dest_anchor = Some(dest);
+        f.dest_slots = Some(slots);
     }
 
     fn order_place_inner(
@@ -803,6 +834,7 @@ impl Battle {
         f._goal_wait_t = 0.0;
         f._settle_t = 0.0;
         Battle::compute_slots(core, world, fi);
+        Battle::record_dest_slots(core, world, fi, (dx, dy), norm_a(facing));
     }
 
     fn order_move_inner(core: &mut CoreState, world: &mut World, fi: usize, x: f64, y: f64) {
@@ -821,18 +853,19 @@ impl Battle {
         };
         let mut dx = x;
         let mut dy = y;
+        let arr_f;
         {
             let march = ((ax - x) * (ax - x) + (ay - y) * (ay - y)).sqrt()
                 > cfg::SIDE_MIN.max(bound_radius * cfg::SIDE_RANGE);
-            let fa = if march {
+            arr_f = if march {
                 v8_trig::atan2(y - ay, x - ax)
             } else {
                 facing
             };
             let hw = files as f64 * spacing / 2.0;
             let hd = lattice_ranks as f64 * depth / 2.0;
-            let c = v8_trig::cos(fa).abs();
-            let s = v8_trig::sin(fa).abs();
+            let c = v8_trig::cos(arr_f).abs();
+            let s = v8_trig::sin(arr_f).abs();
             let mx = (c * hd + s * hw + 8.0).min(core.field.w / 2.0);
             let my = (s * hd + c * hw + 8.0).min(core.field.h / 2.0);
             dx = dx.clamp(mx, core.field.w - mx);
@@ -844,8 +877,8 @@ impl Battle {
                 dx = p.0;
                 dy = p.1;
             }
-            if !Battle::lattice_fits_at(core, world, fi, dx, dy, fa)
-                && let Some(p) = Battle::fit_lattice(core, world, fi, dx, dy, fa)
+            if !Battle::lattice_fits_at(core, world, fi, dx, dy, arr_f)
+                && let Some(p) = Battle::fit_lattice(core, world, fi, dx, dy, arr_f)
             {
                 dx = p.0;
                 dy = p.1;
@@ -863,6 +896,7 @@ impl Battle {
         f._order_t = Some(now);
         f._goal_wait_pt = None;
         f._goal_wait_t = 0.0;
+        Battle::record_dest_slots(core, world, fi, (dx, dy), arr_f);
     }
 }
 
