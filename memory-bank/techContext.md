@@ -666,3 +666,15 @@ as long as its neutralizations stay maintainable.
 - **Shell heredocs strip leading tabs** — a GDScript file written through a
   bash heredoc arrives unindented and unparseable.  GDScript files go
   through the editor tool; heredocs only for flat text.
+- **INSTANCE_CUSTOM is vertex-only** in Godot 4 shaders — a fragment read
+  needs a varying (the sticker outline's cell comes through `v_cell`).
+- **`godot/bin/libchess_sim.so` is the DEBUG symlink** (check.sh only links
+  when missing) — never leave a release/demo copy there; a stale binary
+  silently re-pins every view-path witness (it even self-confirms against
+  stale .gd constants).
+- **The courses gate's bars are measured artifacts** (courses_gate.rs
+  BARS): re-measure with GATE_REPORT=1 after any engine touch that moves
+  march dynamics, then update the cited numbers in the same commit.
+- **The near-level tick window is 1900** — scripted halts land 1470–1850;
+  a course that stops arriving likely grew a jam, not a route.
+

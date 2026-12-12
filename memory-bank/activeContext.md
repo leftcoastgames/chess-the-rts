@@ -1,21 +1,27 @@
 # activeContext.md — the working state
 
-**Session (2026-12-11, 02e-tweaks — D22)**: the placement pass fixed five
-wrongs in the 02e surface.  **D22 ruled the player's target the single
-source of truth**: the goal-wait cut is retired (a cohort walks to the wait
-point, stands, resumes — `dest` never moves; CONVOY/OVERTAKE re-scripted in
-both twins so the JS oracle stays meaningful for 18/18, fixtures
-re-dumped, bars re-derived, the probe numbers in the dev log).  The
-frontage drag now spreads the selected cohorts into equal shares left→right
-along the drawn line (read left→right on screen, facing away from the
-camera), the drag preview draws the sim's own predicted slots
-(`preview_place_shape`, parity-tested byte-for-byte against the completed
-placement), the movement preview's arrows stand in front of the final spot,
-every friendly cohort's intent is always visible (standing cohorts draw
-their own lattice), cohort-LOD symbols wear facing chevrons, and
-multi-select R-clicks spread their cohorts around the click.  Witnesses:
-H_PLACE `af7c735a8a9e924e`, H_PLACE2 `6a3cfda733f4008d` (+ H_MERGE/H_SPLIT
-unchanged), all seven smoke legs green.  **GATE GREEN.**
+**Session (2026-12-11, D23 — Rust canonical, the sizes, the ball-to-line)**:
+the user retired the JS oracle as a gate — **the Rust sim is canonical**
+(tools/proto stays as reference reading).  The ONE table now carries the
+cohort ladder **40/80/160/320** (+L4, HOST, L3's map).  The parity
+machinery is gone (~6 MB fixtures, the replay loader, the h2 serializer,
+the trace comparator); in its place: `courses_gate` (every course × L1–L4
+× two builds, hash-equal, measured behavioral bars), `line_up` (the
+user's stuck-in-a-line scenario: the disorganized ball → one battle line —
+L1 full-arrival green; L4 stress opt-in: no stand-offs, ≤ 8 s stuck, within
+160 px at 2200), the native astar/trig/hypot batteries, and the D23
+stand-off rule in anchor.rs (the goal-wait engages only on a PARKED
+friend's ground; the wait point is sticky; moving friends are walked
+through).  The view: the mouse hypothetical preview pruned (Space = the
+intents overlay on hold, nothing on press), the **order flash** (route +
+lattice + front arrow, fading 1.6 s), the sticker outline, per-man ground
+facing chevrons + one per cohort at the LOD, the strength label at the
+icon's bottom-right, and the L2–L4 field/camera fixes.  All witnesses
+re-pinned (PARADE_T30 `ecac289cfbb81cac`, H_ORDER `808c0e5b457d1a14`,
+H_MERGE `e701fdfd34dc657c`, H_SPLIT `196ec234c35085ad`, H_PLACE
+`8db5dcc02961ee96`, H_PLACE2 `8bf91349ac2a3e29`); all seven smoke legs
+green; the measured baseline in dev log 0.13 (CONVOY L2 pawns = the one
+NO_ARRIVE exemption, 02f owns it).  **GATE GREEN.**
 
 **Next in the plan (D17, in order)**: **02f — the drill handbook** (the
 playbook + scheduler + training mask + the first drill tranche — the D19
