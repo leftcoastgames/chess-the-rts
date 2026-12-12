@@ -26,8 +26,7 @@ var _place_g1 = null ## the front line's end ground point
 @onready var _drag_box: Panel = g.get_node("HUD/DragBox")
 
 var hovered := -1 ## the card the mouse is over — its cohort lights up
-var space_held := false ## Space: the move-preview overlay
-var preview_point := Vector2.INF ## the mouse ground point while previewing
+var space_held := false ## Space (hold): the intents overlay on the ground
 
 ## Sets the hovered cohort (the card hover lights it on the field).
 func set_hover(fi: int) -> void:
@@ -71,21 +70,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_update_drag_box()
 		if _place_active:
 			_place_g1 = g.pick_ground(event.position)
-		if space_held:
-			var gp = g.pick_ground(event.position)
-			if gp != null:
-				preview_point = gp
 
-## The key dispatch: the preview arm, the halt, pause, clear.
+## The key dispatch: the halt, pause, clear (Space is polled in _process —
+## the hold shows the intents overlay; it has no press action).
 func _key(k: int) -> void:
 	match k:
 		KEY_ESCAPE:
 			clear_selection()
-		KEY_SPACE:
-			## the preview point arms on press (the held state polls in _process)
-			var gp = g.pick_ground(g.get_viewport().get_mouse_position())
-			if gp != null:
-				preview_point = gp
 		KEY_BACKSPACE:
 			## the halt order — every selected cohort stops where it stands
 			var any := false
@@ -277,6 +268,7 @@ func place_front(g0: Vector2, g1: Vector2) -> void:
 		if not g.sim.formation_alive(fi) or g.sim.formation_state(fi) == 2:
 			continue
 		g.sim.order_place(fi, p.x, p.y, p.facing, p.files)
+		g.get_node("PreviewVisuals").flash_order(g.sim, fi)
 		placed = true
 	if placed:
 		var length := (g1 - g0).length()
@@ -324,12 +316,14 @@ func issue_move(wx: float, wy: float) -> void:
 	if selected.size() > 1:
 		for s in _move_spots(wx, wy):
 			g.sim.order_move(s.fi, s.x, s.y)
+			g.get_node("PreviewVisuals").flash_order(g.sim, s.fi)
 		g.flash("move — %d cohorts spread" % selected.size())
 		g.get_node("SelectionVisuals").ping(Vector3(wx, 0.0, wy))
 		return
 	var fi: int = selected.keys()[0]
 	if g.sim.formation_alive(fi):
 		g.sim.order_move(fi, wx, wy)
+		g.get_node("PreviewVisuals").flash_order(g.sim, fi)
 		g.flash("move")
 		g.get_node("SelectionVisuals").ping(Vector3(wx, 0.0, wy))
 
@@ -393,6 +387,7 @@ func _detach_and_order(wx: float, wy: float) -> void:
 	var news := _split_alt()
 	for nf in news:
 		g.sim.order_move(nf, wx, wy)
+		g.get_node("PreviewVisuals").flash_order(g.sim, nf)
 	if news.is_empty():
 		return
 	g.flash("detached %d new formation%s" % [news.size(), "" if news.size() == 1 else "s"])

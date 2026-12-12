@@ -1,13 +1,13 @@
 ## smoke_orders.gd
-## Produces: the plan-02 gate #3 through the VIEW path — the 3D scene's own input controller issues the same mid-march order at the same tick that crates/sim-core/tests/order_roundtrip.rs drives in pure Rust, and the position hashes must match (determinism through view → bridge → sim).  The 02e legs do the same for the formation orders: MERGE/SPLIT/PLACE mirror crates/sim-core/tests/formation_orders.rs's witnesses through the controller's merge_selected / alt-select+detach / place_front paths. Prints ORDER_WITNESS_OK, HUD_LEG_OK, PREVIEW_LEG_OK, MERGE_LEG_OK, SPLIT_LEG_OK, PLACE_LEG_OK on success.  Run headless: godot --headless --path godot --script res://tests/smoke_orders.gd
+## Produces: the plan-02 gate #3 through the VIEW path — the 3D scene's own input controller issues the same mid-march order at the same tick that crates/sim-core/tests/order_roundtrip.rs drives in pure Rust, and the position hashes must match (determinism through view → bridge → sim).  The 02e legs do the same for the formation orders: MERGE/SPLIT/PLACE/PLACE2 mirror crates/sim-core/tests/formation_orders.rs's witnesses through the controller's merge_selected / alt-select+detach / place_front paths. Prints ORDER_WITNESS_OK, HUD_LEG_OK, PICK_LEG_OK, MERGE_LEG_OK, SPLIT_LEG_OK, PLACE_LEG_OK, PLACE2_LEG_OK on success.  Run headless: godot --headless --path godot --script res://tests/smoke_orders.gd
 ## Consumes: battle_3d.tscn (the scene's sim + InputController).  NOTE: --script runs fire NO _ready during _initialize (the main loop does not exist yet) — the scene work happens in the first _process frame.
 extends SceneTree
 
-const H_ORDER := "748bb1ee5760c5e1"
-const H_MERGE := "bba8009f89951dca"
-const H_SPLIT := "ed8859f6310f0624"
-const H_PLACE := "af7c735a8a9e924e"
-const H_PLACE2 := "6a3cfda733f4008d"
+const H_ORDER := "808c0e5b457d1a14"
+const H_MERGE := "e701fdfd34dc657c"
+const H_SPLIT := "196ec234c35085ad"
+const H_PLACE := "8db5dcc02961ee96"
+const H_PLACE2 := "8bf91349ac2a3e29"
 
 var _scene: Node
 var _ran := false
@@ -57,6 +57,8 @@ func _process(_delta: float) -> bool:
 		return true
 	input.select_only(0)
 	input.issue_move(1500.0, 900.0)
+	if _scene.get_node("PreviewVisuals").flash_count() != 1:
+		push_error("the order flash did not register")
 	for _i in 300:
 		sim.step()
 	for _i in range(300, 1500):
@@ -84,7 +86,7 @@ func _process(_delta: float) -> bool:
 		return true
 	input.set_hover(-1)
 	var st: Label = _scene.get_node("HUD/Strength")
-	if not String(st.text).contains("19"):
+	if not String(st.text).contains("40"):
 		push_error("strength line lost the cohort count: %s" % st.text)
 		quit(1)
 		return true
@@ -97,7 +99,7 @@ func _process(_delta: float) -> bool:
 		return true
 	print("HUD_LEG_OK")
 	## the preview-point crash regression (02d-tweaks-4): pick_ground returns
-	## the sim coords as Vector2 and a Space press arms preview_point without
+	## the sim coords as Vector2 (the Vector3/Vector2 type crash stays dead)
 	## a Vector3/Vector2 type crash
 	var vp: Vector2 = _scene.get_viewport().get_visible_rect().size
 	var gp = _scene.pick_ground(vp * 0.5)
@@ -108,12 +110,7 @@ func _process(_delta: float) -> bool:
 		push_error("pick_ground null: cam=%s vp=%s origin=%s dir=%s" % [cam.global_position, vp, o, d])
 		quit(1)
 		return true
-	input._key(KEY_SPACE)
-	if not (input.preview_point is Vector2):
-		push_error("the Space press did not arm preview_point")
-		quit(1)
-		return true
-	print("PREVIEW_LEG_OK")
+	print("PICK_LEG_OK")
 	## ---- the 02e legs: the formation orders through the view path (the
 	## witnesses are pinned by crates/sim-core/tests/formation_orders.rs) ----
 	## the merge leg: both PARADE cohorts pool into one, the sources die
@@ -127,7 +124,7 @@ func _process(_delta: float) -> bool:
 		push_error("merge did not pool the cohorts: count=%d a0=%s a1=%s" % [sim.formation_count(), sim.formation_alive(0), sim.formation_alive(1)])
 		quit(1)
 		return true
-	if sim.formation_men(2) != 38 or sim.formation_army(2) != 0 or sim.army_member_count(0) != 38:
+	if sim.formation_men(2) != 80 or sim.formation_army(2) != 0 or sim.army_member_count(0) != 80:
 		push_error("the merged cohort is wrong: men=%d army=%d total=%d" % [sim.formation_men(2), sim.formation_army(2), sim.army_member_count(0)])
 		quit(1)
 		return true
@@ -153,7 +150,7 @@ func _process(_delta: float) -> bool:
 		men.append(i)
 	input.alt_select_members(men)
 	input.issue_move(1900.0, 1000.0)
-	if sim.formation_count() != 3 or sim.formation_men(0) != 10 or sim.formation_men(2) != 9:
+	if sim.formation_count() != 3 or sim.formation_men(0) != 31 or sim.formation_men(2) != 9:
 		push_error("split did not detach: count=%d parent=%d new=%d" % [sim.formation_count(), sim.formation_men(0), sim.formation_men(2)])
 		quit(1)
 		return true

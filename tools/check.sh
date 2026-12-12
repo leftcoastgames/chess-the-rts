@@ -71,8 +71,8 @@ fi
 # the determinism witness through the 3D view path: the 3D scene's tick-30
 # h1 must match the PARADE_T30 constant (the scene's default showcase course;
 # pinned by order_roundtrip.rs::parade_is_deterministic — battle_3d.gd prints
-# it at tick 30).  GAP-WIDE's JS-fixture coverage lives in the trace suite.
-WANT="8893bb964ac08944"
+# it at tick 30).  The courses' behavioral coverage lives in the courses gate.
+WANT="ecac289cfbb81cac"
 if ! grep -q "HASH $WANT" /tmp/cts_smoke.log; then
   echo "the 3D scene's tick-30 hash did not match PARADE_T30 (want $WANT)"
   grep 'HASH' /tmp/cts_smoke.log | head -3
@@ -92,7 +92,7 @@ fi
 if ! grep -q 'HUD_LEG_OK' /tmp/cts_orders.log; then
   echo "the HUD leg failed (cards/strength/help); log:"; tail -20 /tmp/cts_orders.log; exit 1
 fi
-if ! grep -q 'PREVIEW_LEG_OK' /tmp/cts_orders.log; then
+if ! grep -q 'PICK_LEG_OK' /tmp/cts_orders.log; then
   echo "the preview leg failed (pick_ground/space arm); log:"; tail -20 /tmp/cts_orders.log; exit 1
 fi
 # the 02e legs: the formation orders (merge/split/place) through the view

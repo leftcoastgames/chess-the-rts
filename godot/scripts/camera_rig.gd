@@ -17,6 +17,8 @@ const FIELD := Vector2(2400.0, 1600.0)  ## the sim field extent for fitting
 var dist := 1500.0
 var yaw := 0.0
 var pitch := 0.72
+## the loaded field's extent — the scene syncs it on every course load
+var field_size := Vector2(2400.0, 1600.0)
 ## the targets the pose chases — input moves targets, smoothing moves pose
 var _t_focus := Vector3(1200.0, 0.0, 800.0)
 var _t_dist := 1500.0
@@ -79,8 +81,8 @@ func advance(delta: float, held: Dictionary) -> void:
 	_t_yaw += vy * delta
 	_t_pitch = clampf(_t_pitch + vp * delta, PITCH_MIN, PITCH_MAX)
 	_t_focus += vworld * delta
-	_t_focus.x = clampf(_t_focus.x, -400.0, 2800.0)
-	_t_focus.z = clampf(_t_focus.z, -400.0, 2000.0)
+	_t_focus.x = clampf(_t_focus.x, -400.0, field_size.x + 400.0)
+	_t_focus.z = clampf(_t_focus.z, -400.0, field_size.y + 400.0)
 	var k := SMOOTH_RATE
 	var e := exp(-k * delta)
 	var f := 1.0 - e
@@ -103,11 +105,11 @@ func fit_field() -> void:
 		get_viewport().get_visible_rect().size.y, 1.0)
 	var fov_y: float = deg_to_rad(_cam.fov if _cam != null else 60.0)
 	var fov_x := 2.0 * atan(tan(fov_y * 0.5) * maxf(aspect, 0.5))
-	var need_x := (FIELD.x * 1.08) / (2.0 * tan(fov_x * 0.5))
-	var need_z := (FIELD.y * 1.15) / (2.0 * tan(fov_y * 0.5))
+	var need_x := (field_size.x * 1.08) / (2.0 * tan(fov_x * 0.5))
+	var need_z := (field_size.y * 1.15) / (2.0 * tan(fov_y * 0.5))
 	_t_dist = clampf(maxf(need_x, need_z) / maxf(sin(pitch), 0.35),
 		ZOOM_MIN, ZOOM_MAX)
-	_t_focus = Vector3(FIELD.x * 0.5, 0.0, FIELD.y * 0.5)
+	_t_focus = Vector3(field_size.x * 0.5, 0.0, field_size.y * 0.5)
 	_t_pitch = clampf(_t_pitch if aspect >= 1.0 else maxf(_t_pitch, 0.85),
 		PITCH_MIN, PITCH_MAX)
 
