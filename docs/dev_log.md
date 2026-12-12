@@ -404,3 +404,65 @@ cascade.
 
 GATE GREEN at 2026-12-11 (the courses gate, the ball-to-line gate, all
 Rust suites, seven smoke legs).
+
+## Addendum 0.14 — D24: the goal owns its ground; the destination is frozen, 2026-12-11
+
+Five player reports, one probe, one rule change and one data change.
+
+**The probe (deleted before commit; the numbers live here).**  The exact
+LINE-UP repro — a 30-tick settled ball, then the course's own share plan —
+froze mid-field: cohorts c3/c4 stood `hold_d = Some(0.0)`, `qwait = 1`,
+`av = 0.0`, `_yield_wait` climbing — held at their own anchor for
+neighbours that THEMSELVES had orders, the waiver rotating to the next
+friend the tick it expired.  The D23 goal-wait was innocent (`wp = None`
+throughout; `parked_at` already pad-0).  With the D24 rule — never
+stand-hold for an ordered friend, near-goal no holds at all, parked
+friends still hold — the same repro runs **ALL_DONE at tick 1680** (last
+wheel ~1920).  The earlier t0-ordering variant arrives by ~1320.  line_up
+L1 now asserts exactly that, at 2400 ticks, plus the frozen-destination
+retirement.
+
+**The frozen destination** (`dest_slots` + `dest_anchor`, recorded at
+order time in `order_place`/`order_move`, re-recorded on the arrival
+ground-slide, retired when the wheel finishes or the order is replaced):
+the intents read and the order flash draw the slots AS ISSUED in the
+arrival facing, so the preview never snaps to the moving body's lattice
+mid-march and never rotates at the spot — it stays the final answer until
+the cohort is finally facing it.  The flash froze its pips the same way.
+
+**The drag facing law (D24, supersedes D22's half of it).**  The share
+order still reads left→right on screen; the facing is now the clockwise
+perpendicular of the RAW drag — left→right faces away, right→left faces
+toward, front/back drags face left/right.  The smoke's L→R legs are
+bit-identical under both laws (witnesses `8db5dcc0…` / `8bf91349…`
+unchanged); the new PLACE3 leg draws the same line right→left and asserts
+the same shares with the facing flipped (plus the frozen lattice
+present).
+
+**Camera.**  Orbit/tilt moved to the middle button's DRAG (horizontal
+yaws, vertical tilts, ~Q/E and Z/X per-px rates); the middle PRESS does
+nothing; the right button is orders-only.
+
+**Marks and labels.**  Per-man and per-cohort facing chevrons stand IN
+FRONT of what they mark (man + 14 px; symbol half + 10 px — the
+preview-arrow law), and only the formation's OUTER EDGE carries per-man
+marks (front rank, both flanks, rear rank; `member_slots` feeds the
+rank/file math).  The strength label gained 16 px of ground clearance
+(LBLIFT).
+
+**Courses.**  LINE-UP joined the demo dropdown — the course now carries
+its own share plan (`Watch::place`), so the view, the gate and the tests
+issue the identical placement; `smoke_courses` loads it at every level.
+The D24 traffic rule left every gate-course bar UNCHANGED (GAP-WIDE
+91.7/1.10 … FRIEND-LINE 17.0/3.00 all reproduce; CROSS's worst stuck
+even fell 3.00 → 2.67) — the gate courses never hold on ordered friends;
+only the packed ball did.  LINE-UP stays excluded from the courses gate
+(it has its own battery).
+
+**Lessons.**  (1) When a jam survives a fix, probe the ACTUAL repro, not
+a cousin of it — the settle-before-place ordering flipped the mechanism
+from goal-wait to follow-chain.  (2) A rule that fixes a packed start can
+be invisible to well-separated courses; measure the bars again anyway —
+unchanged bars are evidence, not an assumption.  (3) The stale-`.so`
+trap has two flavors: the demo release build AND the debug build — check
+which one the symlink names before believing any smoke result.
