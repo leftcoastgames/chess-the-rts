@@ -53,37 +53,62 @@ pub struct UnitBlocker {
 }
 
 impl UnitBlocker {
-    fn holders(&self, core: &CoreState, world: &World, fi: usize, x: f64, y: f64) -> Vec<usize> {
+    fn holders(
+        &self,
+        core: &CoreState,
+        world: &World,
+        fi: usize,
+        x: f64,
+        y: f64,
+        pad: f64,
+    ) -> Vec<usize> {
         let mut out = Vec::new();
         for (k, r) in self.rects.iter().enumerate() {
-            if Battle::blocks_overlap(core, world, fi, x, y, r.formation, r.x, r.y, 4.0, true) {
+            if Battle::blocks_overlap(core, world, fi, x, y, r.formation, r.x, r.y, pad, true) {
                 out.push(k);
             }
         }
         out
     }
 
-    /// some friend's ground, grown by the mover, holds the point
-    pub fn blocked(&self, core: &CoreState, world: &World, fi: usize, x: f64, y: f64) -> bool {
-        !self.holders(core, world, fi, x, y).is_empty()
+    /// the point sits on a PARKED holder's ground, grown by a body radius
+    /// (D23: the wait-point stability check — the held spot is kept while it
+    /// stays off the friend's ground)
+    pub fn point_parked(
+        &self,
+        core: &CoreState,
+        world: &World,
+        _fi: usize,
+        x: f64,
+        y: f64,
+    ) -> bool {
+        for r in &self.rects {
+            if !r.parked {
+                continue;
+            }
+            let g = form(core, world, r.formation);
+            let (cb, sb) = (v8_trig::cos(g.facing), v8_trig::sin(g.facing));
+            let dx = x - r.x;
+            let dy = y - r.y;
+            let along = dx * cb + dy * sb;
+            let across = -dx * sb + dy * cb;
+            let (hw, hd) = (
+                g.files as f64 * g.spacing * 0.5,
+                g.lattice_ranks as f64 * g.depth * 0.5,
+            );
+            if along.abs() <= hd + cfg::MEMBER_R && across.abs() <= hw + cfg::MEMBER_R {
+                return true;
+            }
+        }
+        false
     }
 
-    /// every holder has no order in hand — D22: diagnostic only, the goal-wait cut that consulted it is retired (the block waits instead); plan 03's attack leg may revive it
+    /// a PARKED friend's ground covers the point (D23 rule: this — and only
+    /// this — makes a cohort stand at its wait point; a moving friend is
+    /// walked through and the contacts resolve the press)
     pub fn parked_at(&self, core: &CoreState, world: &World, fi: usize, x: f64, y: f64) -> bool {
-        let h = self.holders(core, world, fi, x, y);
+        let h = self.holders(core, world, fi, x, y, 0.0);
         !h.is_empty() && h.iter().all(|&k| self.rects[k].parked)
-    }
-
-    /// every holder is parked, or stands still with an order (slower than a quarter of its walking pace — a crawling jam is not getting out of the way) — D22: diagnostic only, see parked_at
-    pub fn resting_at(&self, core: &CoreState, world: &World, fi: usize, x: f64, y: f64) -> bool {
-        let h = self.holders(core, world, fi, x, y);
-        !h.is_empty()
-            && h.iter().all(|&k| {
-                let g = form(core, world, self.rects[k].formation);
-                self.rects[k].parked
-                    || crate::math::v8_hypot(g.avx, g.avy)
-                        < (g.speed * cfg::WALK_ANCHOR * 0.25).max(3.0)
-            })
     }
 }
 // __OVERLAP__
@@ -370,7 +395,7 @@ impl Battle {
             }
         }
 
-        // ---- ground for the order point: a friendly block parked on it is not walked through; a friend merely passing through is waited out (looked at every fifth tick).  D22: a parked or resting friend no longer CUTS the order — the player's target is the single source of truth, the block waits at the wait point and resumes when the way clears.  The cut survives for the attack leg only (plan 03). ----
+        // ---- ground for the order point (D23): a friend PARKED on it holds it — the cohort walks to the wait point and stands until the friend leaves; a friend with an order covering it is walked through, the contacts resolving the press (the player's target never moves) ----
         let wait_pt: Option<(f64, f64)>;
         {
             let f_id = form(core, world, fi).id;
@@ -390,18 +415,24 @@ impl Battle {
                 let mut p = p;
                 if let Some(ub) = &avoid
                     && let Some(g) = goal
-                    && ub.blocked(core, world, fi, g.0, g.1)
+                    && ub.parked_at(core, world, fi, g.0, g.1)
                 {
-                    // the nearest tile the parked friend does not cover, measured from the anchor (03_sim 1062)
-                    let ub_owned = ub;
-                    let fi_us = fi;
-                    p = core.field.nearest_open_tile(
-                        g.0,
-                        g.1,
-                        Some(form(core, world, fi).anchor_x),
-                        Some(form(core, world, fi).anchor_y),
-                        Some(&|x: f64, y: f64| ub_owned.blocked(core, world, fi_us, x, y)),
-                    );
+                    // keep the wait point already held while it stays off the parked friend's ground — recomputing lets two equidistant tiles flip the body back and forth
+                    let held_wp = form(core, world, fi)
+                        ._goal_wait_pt
+                        .filter(|wp| !ub.point_parked(core, world, fi, wp.0, wp.1));
+                    p = held_wp.or_else(|| {
+                        // the nearest tile the parked friend does not cover, measured from the anchor (03_sim 1062)
+                        let ub_owned = ub;
+                        let fi_us = fi;
+                        core.field.nearest_open_tile(
+                            g.0,
+                            g.1,
+                            Some(form(core, world, fi).anchor_x),
+                            Some(form(core, world, fi).anchor_y),
+                            Some(&|x: f64, y: f64| ub_owned.point_parked(core, world, fi_us, x, y)),
+                        )
+                    });
                 }
                 if probe_ran {
                     if let Some(pp) = p {

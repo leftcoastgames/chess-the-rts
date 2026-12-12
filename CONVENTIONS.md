@@ -23,10 +23,11 @@
 1. **Boundary law** — `sim-core` and `sim-data` depend only on `bevy_ecs`
    (+ serde later); never on godot.  The bridge (`sim-gdext`) depends on sim;
    sim never on the bridge.  Enforced by `tools/check.sh`'s audit.
-2. **Determinism law** — seeded `Mulberry32` only (bit-exact JS port, pinned by
-   parity tests); fixed 30 Hz tick; single-threaded schedule; every random/IO
-   function wears its impurity in its signature (purity by injection); f64 in
-   the core, f32 only at the view boundary.
+2. **Determinism law** — seeded `Mulberry32` only (bit-exact JS port; the
+   JS parity pins retired with D23 — determinism is certified Rust-natively
+   by the courses gate); fixed 30 Hz tick; single-threaded schedule; every
+   random/IO function wears its impurity in its signature (purity by
+   injection); f64 in the core, f32 only at the view boundary.
 3. **The ONE table** — every tuning constant lives in `sim-data`.  Ported
    values are LAW: never re-tune without a measured, decision-ruled change
    recorded in `docs/dev_log.md` — decision rule set *before* the experiment;
@@ -79,9 +80,9 @@
    CD50's write-before-emit).
 2. **Same seed, same battle** — any change to spawn order, iteration order, or
    float operation order is a determinism break; the determinism tests must
-   stay green.  (D14: prototype *byte*-parity is a diagnostic instrument, not
-   a requirement — the behavioral gates — bars, watch reports, determinism —
-   are the law.)
+   stay green.  (D23: JS byte parity is retired — the courses gate
+   certifies determinism and behavior in Rust alone; the archived prototype
+   is design reference, not oracle.)
 3. **Boundary audit green** — a stray godot dependency in a sim crate compiles
    fine and rots the core; `check.sh` catches it.  Never skip the gate.
 4. **Fixed tick only** — no system reads wall-clock time; the view's
@@ -94,10 +95,6 @@
    entity lists are THE walk order wherever the JS array order matters
    (contacts pair order, dumps, the harness's index mapping); raw query
    iteration is only safe for order-insensitive pure per-entity passes.
-7. **The h2 JSON shape is frozen (while the fixtures run)** — the state
-   serializer emits the same key set key-for-key (the h2 hashes are over it);
-   touching the serializer means re-dumping every fixture.  (D14: this law
-   retires with the fixture suite — test-compat, not design.)
-8. **The view reads, the sim writes** — Godot touches the simulation only
+7. **The view reads, the sim writes** — Godot touches the simulation only
    through SimHost's methods; the view's only write is `step()` and explicit
    orders.

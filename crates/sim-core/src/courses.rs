@@ -375,6 +375,41 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 order: Some((2000.0, 800.0)),
             });
         }
+        // __LINEUP__
+        "LINE-UP" => {
+            // the deployment battery (D23, Rust-only): the ball to one line (tests/line_up.rs)
+            b.core_mut().field.tiles.fill(0);
+            let (n, files) = shape(level, "pawnL");
+            // the ball: six cohorts jittered inside a disc, random facings
+            let mut s = 20260111u32;
+            let mut rnd = || {
+                s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+                f64::from(s) / 4294967296.0
+            };
+            for k in 0..6usize {
+                let ang = rnd() * std::f64::consts::TAU;
+                let rad = 40.0 + rnd() * 180.0;
+                let x = 700.0 + ang.cos() * rad;
+                let y = 800.0 + ang.sin() * rad;
+                let facing = (rnd() - 0.5) * std::f64::consts::TAU;
+                let name = format!("C{}", b.core().formations.len() + 1);
+                let fi = b.muster_at(0, "pawnL", n, x, y, facing, name, files);
+                b.form_mut(fi).facing0 = Some(facing);
+                watches.push(Watch {
+                    px0: None,
+                    lx: 0.0,
+                    ly: 0.0,
+                    arrive_t: None,
+                    coh_min: f64::INFINITY,
+                    stuck_max: 0.0,
+                    dev_max_sp: 0.0,
+                    walked: 0.0,
+                    name: format!("ball {}", k + 1),
+                    formation: fi,
+                    order: None,
+                });
+            }
+        }
         "CROSS" => {
             b.core_mut().field.tiles.fill(0);
             let (na, fa) = shape(level, "pawnL");

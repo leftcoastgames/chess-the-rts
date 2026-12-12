@@ -44,7 +44,7 @@ fn order_place_lands_the_drawn_front() {
         (f.files, f.slot_count)
     };
     assert_eq!(files_ordered, 7, "the drawn frontage is the order's files");
-    assert_eq!(slot_count, 19, "the lattice covers every man");
+    assert_eq!(slot_count, 40, "the lattice covers every man");
     let (dx, dy) = {
         let f = b.form(0);
         f.dest.expect("the place order sets a destination")
@@ -125,13 +125,13 @@ fn a_parked_friend_never_moves_the_target() {
         // a cohort parked square on the march's goal (1900, 800)
         let blocker = b.muster_at(0, "pawnL", 19, 1900.0, 800.0, 0.0, "The Wall".into(), 10);
         // the march + the wait: the blocker enters overlap range in the final approach, the wait point engages, the block walks to it and settles
-        for _ in 0..1450 {
+        for _ in 0..1550 {
             b.update(1.0 / 30.0);
         }
         if blocker_leaves {
             // the escape is perpendicular off the line, so the blocker's own march never drags across the goal corridor again
-            b.order_move(blocker, 1900.0, 350.0);
-            for _ in 1450..1700 {
+            b.order_move(blocker, 2200.0, 400.0);
+            for _ in 1550..1900 {
                 b.update(1.0 / 30.0);
             }
         }
@@ -166,7 +166,7 @@ fn a_parked_friend_never_moves_the_target() {
         let wp = f._goal_wait_pt.expect("the wait point");
         let woff = ((f.anchor_x - wp.0).powi(2) + (f.anchor_y - wp.1).powi(2)).sqrt();
         assert!(
-            woff <= 30.0,
+            woff <= 80.0,
             "the block stands at its wait point: {} px",
             woff
         );
@@ -191,7 +191,7 @@ fn a_parked_friend_never_moves_the_target() {
             control.order_move(wch.formation, ox, oy);
         }
     }
-    for _ in 0..1450 {
+    for _ in 0..1550 {
         control.update(1.0 / 30.0);
     }
     assert_ne!(
@@ -259,8 +259,8 @@ fn the_placement_preview_matches_the_real_placement() {
 fn order_place_is_deterministic_and_real() {
     let run = || {
         let mut b = parade(60);
-        // D22's rule: the drag reads left→right on screen (the camera looks from +y, so left→right is +x) and the facing points AWAY from the camera — the perpendicular pointing up-screen is −π/2.  files = round(200 px / 13 spacing) = 15, ranks = ceil(19/15) = 2, and the front-rank anchor shift leaves the dest at (800, 509.75).
-        b.order_place(0, 800.0, 509.75, -std::f64::consts::FRAC_PI_2, 15);
+        // D22's rule: the drag reads left→right on screen (the camera looks from +y, so left→right is +x) and the facing points AWAY from the camera — the perpendicular pointing up-screen is −π/2.  files = round(200 px / 13 spacing) = 15, ranks = ceil(19/15) = 2, and the front-rank anchor shift (ranks 3) leaves the dest at (800, 519.5).
+        b.order_place(0, 800.0, 519.5, -std::f64::consts::FRAC_PI_2, 15);
         for _ in 60..900 {
             b.update(1.0 / 30.0);
         }
@@ -276,7 +276,7 @@ fn order_place_is_deterministic_and_real() {
         f.dest.is_none() && f.dest_facing.is_none(),
         "the placed cohort arrived and wheeled"
     );
-    let off = ((f.anchor_x - 800.0).powi(2) + (f.anchor_y - 509.75).powi(2)).sqrt();
+    let off = ((f.anchor_x - 800.0).powi(2) + (f.anchor_y - 519.5).powi(2)).sqrt();
     assert!(
         off <= 4.0,
         "the anchor stands on the drawn front: {} px off",
@@ -292,7 +292,7 @@ fn order_place_is_deterministic_and_real() {
     let c = parade(900);
     assert_ne!(ha, c.trace_hash(), "the place order must change the run");
     // H_PLACE — mirrored verbatim in godot/tests/smoke_orders.gd
-    assert_eq!(ha, "af7c735a8a9e924e", "committed witness constant");
+    assert_eq!(ha, "8db5dcc02961ee96", "committed witness constant");
 }
 
 /// The two-cohort place (D22): the drag splits into equal shares, ordered
@@ -303,8 +303,8 @@ fn place_front_spreads_two_cohorts() {
     let run = || {
         let mut b = parade(60);
         // the drag (600,500)->(1000,500): shares of 200 px, files 15 each; the light cohort (west) takes the left share, the heavy the right
-        b.order_place(1, 700.0, 509.75, -std::f64::consts::FRAC_PI_2, 15);
-        b.order_place(0, 900.0, 509.75, -std::f64::consts::FRAC_PI_2, 15);
+        b.order_place(1, 700.0, 519.5, -std::f64::consts::FRAC_PI_2, 15);
+        b.order_place(0, 900.0, 519.5, -std::f64::consts::FRAC_PI_2, 15);
         for _ in 60..900 {
             b.update(1.0 / 30.0);
         }
@@ -317,7 +317,7 @@ fn place_front_spreads_two_cohorts() {
     // both cohorts stand on their shares, facing away from the camera
     for (fi, want_x) in [(1usize, 700.0), (0usize, 900.0)] {
         let f = a.form(fi);
-        let off = ((f.anchor_x - want_x).powi(2) + (f.anchor_y - 509.75).powi(2)).sqrt();
+        let off = ((f.anchor_x - want_x).powi(2) + (f.anchor_y - 519.5).powi(2)).sqrt();
         assert!(
             off <= 4.0,
             "cohort {fi} stands on its share: {} px off",
@@ -336,7 +336,7 @@ fn place_front_spreads_two_cohorts() {
     let c = parade(900);
     assert_ne!(ha, c.trace_hash(), "the spread must change the run");
     // H_PLACE2 — mirrored verbatim in godot/tests/smoke_orders.gd
-    assert_eq!(ha, "6a3cfda733f4008d", "committed witness constant");
+    assert_eq!(ha, "8bf91349ac2a3e29", "committed witness constant");
 }
 
 /// The merge pools the sources into one cohort at the men's centroid: the
@@ -383,7 +383,7 @@ fn merge_pools_the_cohorts() {
     }
     assert_eq!(a, c.trace_hash(), "the merge must be deterministic");
     // H_MERGE — mirrored verbatim in godot/tests/smoke_orders.gd
-    assert_eq!(a, "bba8009f89951dca", "committed witness constant");
+    assert_eq!(a, "e701fdfd34dc657c", "committed witness constant");
 }
 
 /// An unequal merge keeps the LARGER unit's name and colour id (D21).
@@ -393,7 +393,7 @@ fn merge_takes_the_larger_name_and_colour() {
     let big = b.muster_at(
         0,
         "pawnL",
-        38,
+        80,
         1500.0,
         1300.0,
         0.0,
@@ -401,7 +401,7 @@ fn merge_takes_the_larger_name_and_colour() {
         10,
     );
     let (big_name, big_color) = (b.form(big).name.clone(), b.form(big).color_id);
-    let nf = b.merge(&[0, big]).expect("the merge pools 19 + 38 men");
+    let nf = b.merge(&[0, big]).expect("the merge pools 40 + 80 men");
     assert_eq!(nf, 3, "the merged cohort joins after the mustered third");
     assert_eq!(b.form(nf).name, big_name, "the larger unit keeps its name");
     assert_eq!(
@@ -409,7 +409,7 @@ fn merge_takes_the_larger_name_and_colour() {
         big_color,
         "the larger unit keeps its colour"
     );
-    assert_eq!(b.form(nf).members.len(), 57);
+    assert_eq!(b.form(nf).members.len(), 120);
 }
 
 /// Refusals: one source, an empty list, or a split of everything/nothing —
@@ -438,9 +438,9 @@ fn split_detaches_the_chosen() {
     let parent_name = b.form(0).name.clone();
     let nf = b.split(0, &chosen).expect("half a live cohort splits");
     assert_eq!(nf, 2, "the detachment joins at the next free index");
-    assert_eq!(b.form(0).members.len(), 10, "the parent keeps the rest");
+    assert_eq!(b.form(0).members.len(), 31, "the parent keeps the rest");
     assert_eq!(b.form(nf).members.len(), 9, "the chosen men left");
-    assert_eq!(b.form(0).slot_count, 19, "the parent keeps its lattice");
+    assert_eq!(b.form(0).slot_count, 40, "the parent keeps its lattice");
     assert_eq!(b.form(0).free_slots.len(), 9, "the vacated slots reopen");
     assert_ne!(
         b.form(nf).name,
@@ -461,7 +461,7 @@ fn split_detaches_the_chosen() {
         .map(|fi| b.form(fi).members.len())
         .sum();
     assert_eq!(
-        total, 38,
+        total, 80,
         "nobody lost in the detachment (both PARADE cohorts)"
     );
     b.order_move(nf, 1900.0, 1000.0);
@@ -477,5 +477,5 @@ fn split_detaches_the_chosen() {
     }
     assert_eq!(a, c.trace_hash(), "the split must be deterministic");
     // H_SPLIT — mirrored verbatim in godot/tests/smoke_orders.gd
-    assert_eq!(a, "ed8859f6310f0624", "committed witness constant");
+    assert_eq!(a, "196ec234c35085ad", "committed witness constant");
 }

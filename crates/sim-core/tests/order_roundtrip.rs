@@ -125,7 +125,7 @@ fn parade_is_deterministic() {
         "PARADE must be deterministic"
     );
     // PARADE_T30 — mirrored in tools/check.sh's 3D-scene witness
-    assert_eq!(a.trace_hash(), "8893bb964ac08944");
+    assert_eq!(a.trace_hash(), "ecac289cfbb81cac");
 }
 
 /// The heavy pawn is slower than the light pawn — the ONE table's canon that
@@ -160,5 +160,5 @@ fn the_order_witness_is_deterministic_and_real() {
     }
     assert_ne!(ha, c.trace_hash(), "the order must actually change the run");
     // H_ORDER — mirrored verbatim in godot/tests/smoke_orders.gd
-    assert_eq!(ha, "748bb1ee5760c5e1", "committed witness constant");
+    assert_eq!(ha, "808c0e5b457d1a14", "committed witness constant");
 }
