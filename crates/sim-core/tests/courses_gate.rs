@@ -137,6 +137,9 @@ fn build_and_run(
         if let Some((ox, oy)) = wch.order {
             b.order_move(wch.formation, ox, oy);
         }
+        if let Some((px, py, pf, pfl)) = wch.place {
+            b.order_place(wch.formation, px, py, pf, pfl);
+        }
     }
     let mut t = 0.0f64;
     for _ in 0..ticks {

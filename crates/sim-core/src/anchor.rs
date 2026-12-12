@@ -373,24 +373,29 @@ impl Battle {
             }
         }
 
-        // ---- a friend has right of way: walk to the holding point and stand (set and cleared by Battle.updateTraffic — plan 01e; None here) ----
+        // ---- a friend has right of way: walk to the holding point and stand (set and cleared by Battle.updateTraffic — plan 01e; None here).  D24, from the LINE-UP probe: a packed deployment deadlocked with every cohort holding for a neighbour that itself had an order (hold_d = 0, av = 0, the waiver rotating to the next friend the tick it expired) — a cohort never stand-holds for a friend WITH AN ORDER: marching friends press through, the contacts resolve it, and the march resumes the moment the way opens.  Two gates remain: near home the goal owns the ground outright (within half a body length no hold applies at all — the 95%-short seam freeze), and a friend PARKED on the way still holds (D23; arrival parks a body, and parked bodies are what latecomers queue against). ----
         let mut held = false;
         let mut waiting = false;
         let mut yielding = false;
         {
             let f = form(core, world, fi);
-            if let (Some(hb), Some(_)) = (f._holdback, goal) {
-                yielding = true;
-                let d = ((f.anchor_x - hb.x).powi(2) + (f.anchor_y - hb.y).powi(2)).sqrt();
-                if d > 6.0 {
-                    goal = Some((hb.x, hb.y));
-                    held = true;
-                } else {
-                    goal = None;
-                    let f = form_mut(core, world, fi);
-                    f.avx *= 0.5;
-                    f.avy *= 0.5; // stand
-                    waiting = true;
+            if let (Some(hb), Some(g)) = (f._holdback, goal) {
+                let holder = form(core, world, hb.for_fi);
+                let holder_parked = holder.dest.is_none() && holder.attack_target.is_none();
+                let gd = ((f.anchor_x - g.0).powi(2) + (f.anchor_y - g.1).powi(2)).sqrt();
+                if gd > f.bound_radius * 0.5 && holder_parked {
+                    yielding = true;
+                    let d = ((f.anchor_x - hb.x).powi(2) + (f.anchor_y - hb.y).powi(2)).sqrt();
+                    if d > 6.0 {
+                        goal = Some((hb.x, hb.y));
+                        held = true;
+                    } else {
+                        goal = None;
+                        let f = form_mut(core, world, fi);
+                        f.avx *= 0.5;
+                        f.avy *= 0.5; // stand
+                        waiting = true;
+                    }
                 }
             }
         }
@@ -906,11 +911,16 @@ impl Battle {
                     None => false,
                 };
                 if overhang {
-                    let f = form_mut(core, world, fi);
-                    f.dest = Some(fit.unwrap());
-                    f.path = None;
-                    f._path_key = None;
-                    f._prev_goal = None;
+                    let (fx, fy) = fit.unwrap();
+                    {
+                        let f = form_mut(core, world, fi);
+                        f.dest = Some((fx, fy));
+                        f.path = None;
+                        f._path_key = None;
+                        f._prev_goal = None;
+                    }
+                    // the ground slide moved the order's answer: re-record for the standable spot
+                    Battle::record_dest_slots(core, world, fi, (fx, fy), fa);
                 } else {
                     let f = form_mut(core, world, fi);
                     f.anchor_x = g.0;
@@ -938,6 +948,9 @@ impl Battle {
                         f.dest_facing = None;
                         f.dest_facing_hold = false;
                         f.wheeling = false;
+                        // the wheel is done: the frozen lattice retires with its order (D24)
+                        f.dest_slots = None;
+                        f.dest_anchor = None;
                     }
                 }
             } else {
