@@ -179,25 +179,25 @@ func _right_release(at: Vector2) -> void:
 	else:
 		_right_order(at)
 
-## D22's placement rule: the drawn line is always read LEFT→RIGHT ON SCREEN
-## and the facing points AWAY from the camera — perfectly predictable no
-## matter which way the drag was drawn or where the camera orbits.  Returns
-## [g0, g1, facing] normalized.
+## D24's facing law: the share order still reads left→right ON SCREEN
+## (stable no matter how the drag was drawn — minimal churn), but the facing
+## is the CLOCKWISE perpendicular of the RAW drag: a left→right drag faces
+## away from the camera, a right→left drag faces toward it, and a front/back
+## drag faces left/right accordingly.  The drawn direction decides, not the
+## camera.  Returns [g0, g1, facing] with the normalized share order.
 func _place_line(g0: Vector2, g1: Vector2) -> Array:
 	var cam: Camera3D = g.get_node("CameraRig/Camera3D")
 	var basis: Basis = cam.global_transform.basis
 	var cam_right := Vector2(basis.x.x, basis.x.z).normalized()
-	var cam_fwd := Vector2(-basis.z.x, -basis.z.z).normalized()
 	var a := g0
 	var b := g1
+	## the shares order left→right on screen no matter which way it was drawn
 	if (b - a).dot(cam_right) < 0.0:
 		a = g1
 		b = g0
-	var delta := b - a
+	var delta := g1 - g0
 	var dir := delta / maxf(delta.length(), 0.001)
-	var perp := Vector2(-dir.y, dir.x)
-	if perp.dot(cam_fwd) < 0.0:
-		perp = -perp
+	var perp := Vector2(dir.y, -dir.x)
 	return [a, b, atan2(perp.y, perp.x)]
 
 ## The placement plan for the drawn front (D22): the selected cohorts ordered

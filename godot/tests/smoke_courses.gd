@@ -8,7 +8,7 @@ const CameraRigScript := preload("res://scripts/camera_rig.gd")
 const COURSES := [
 	"PARADE",
 	"GAP-WIDE", "GAP-NARROW", "BOULDERS", "CHANNEL", "OPEN-RANKS",
-	"OVERTAKE", "FRIEND-LINE", "CONVOY", "CROSS",
+	"OVERTAKE", "FRIEND-LINE", "CONVOY", "CROSS", "LINE-UP",
 ]
 
 ## Loads every course × level through the scene's SimHost path.
