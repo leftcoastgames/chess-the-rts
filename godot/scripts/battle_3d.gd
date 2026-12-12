@@ -19,6 +19,7 @@ const TILE_PX := 32.0
 const IND_BAND := 1.0  ## CONFIG LOD_INDIVIDUAL — the individual/cohort cut
 const LOD_HYST := 0.05 ## CONFIG LOD_HYST — no band flicker at the boundary
 const SYM_DARK := 0.4  ## the cohort symbol's cohesion-darkness floor
+const LBLIFT := 16.0   ## the strength label's ground clearance (D24)
 ## the checker's zoom bands — 05_render.js: CELL_TILES [2, 4, 8] tiles per
 ## checker cell at the CONFIG ppu thresholds (mirrored presentation constants)
 const CHECK_LOD_INDIVIDUAL := 1.0
@@ -26,7 +27,7 @@ const CHECK_LOD_COHORT := 0.42
 const CELL_TILES := [2.0, 4.0, 8.0]
 const COURSES := [
 	"PARADE", "GAP-WIDE", "GAP-NARROW", "BOULDERS", "CHANNEL", "OPEN-RANKS",
-	"OVERTAKE", "FRIEND-LINE", "CONVOY", "CROSS",
+	"OVERTAKE", "FRIEND-LINE", "CONVOY", "CROSS", "LINE-UP",
 ]
 
 @onready var terrain: MeshInstance3D = $Terrain
@@ -193,10 +194,14 @@ func _chevron_mesh(len: float, wide: float) -> ArrayMesh:
 	return mesh
 
 ## the facing-mark transform for a cohort at a point: laid flat on the
-## ground, rotated so +X points along the cohort's facing
-func _facing_mark_xform(x: float, y: float, facing: float) -> Transform3D:
-	var v := Vector3(x, _height_at(x, y) + 0.6, y)
-	return Transform3D(Basis(Vector3.UP, -facing), v)
+## ground, rotated so +X points along the cohort's facing, and standing GAP
+## px IN FRONT of the point along that facing (D24 — under the sprite the
+## mark read as a label, not a bearing; in front it reads like the
+## movement-preview arrows it matches)
+func _facing_mark_xform(x: float, y: float, facing: float, gap: float) -> Transform3D:
+	var px := x + cos(facing) * gap
+	var py := y + sin(facing) * gap
+	return Transform3D(Basis(Vector3.UP, -facing), Vector3(px, _height_at(px, py) + 0.6, py))
 
 ## per frame: place every man on the terrain, tint by the cohort colour
 func _update_members() -> void:
@@ -214,6 +219,15 @@ func _update_members() -> void:
 	var sel: Dictionary = input.selected
 	var mm := members.multimesh
 	var fm: MultiMesh = facing_marks.multimesh
+	## D24: the per-man marks ride only the formation's OUTER EDGE (front
+	## rank, both flanks, rear rank) — every man carried one and the ranks
+	## read as a solid field of arrows, not a bearing
+	var slots := sim.member_slots()
+	var files := PackedInt32Array()
+	var mens := PackedInt32Array()
+	for fi in sim.formation_count():
+		files.append(sim.formation_files(fi))
+		mens.append(sim.formation_men(fi))
 	for i in pts.size():
 		var fi: int = fids[i]
 		var p := pts[i]
@@ -237,9 +251,20 @@ func _update_members() -> void:
 		mm.set_instance_color(i, col)
 		## the unit sprite: the atlas cell of the man's cohort's dominant type
 		mm.set_instance_custom_data(i, Color(float(cells[i]), 0.0, 0.0, 0.0))
-		## the facing mark: a small ground chevron pointing where the cohort faces
-		fm.set_instance_transform(i, _facing_mark_xform(p.x, p.y, facings[fi]))
-		fm.set_instance_color(i, Color(0.93, 0.93, 0.88))
+		## the facing mark: in front of the man, on the formation's edge
+		var on_edge := true
+		var s: int = slots[i]
+		if s >= 0:
+			var nfiles: int = maxi(files[fi], 1)
+			var rank := s / nfiles
+			var file := s % nfiles
+			var nranks := ceili(float(mens[fi]) / float(nfiles))
+			on_edge = rank == 0 or rank == nranks - 1 or file == 0 or file == nfiles - 1
+		if on_edge:
+			fm.set_instance_transform(i, _facing_mark_xform(p.x, p.y, facings[fi], 14.0))
+			fm.set_instance_color(i, Color(0.93, 0.93, 0.88))
+		else:
+			fm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
 
 ## cohort-LOD cohorts draw ONE symbol at their centroid — the dominant
 func _update_cohort_symbols() -> void:
@@ -263,8 +288,10 @@ func _update_cohort_symbols() -> void:
 			var lit: float = lerpf(SYM_DARK, 1.0, sim.formation_cohesion(fi))
 			col = Color(base.r * lit, base.g * lit, base.b * lit, 1.0)
 			sym_t = Transform3D(Basis.IDENTITY, Vector3(a.x, _height_at(a.x, a.y) + 22.0, a.y))
-			## the cohort's facing chevron on the ground under the symbol
-			mark_t = _facing_mark_xform(a.x, a.y, sim.formation_facing(fi))
+			## the cohort's facing chevron on the ground, in front of the
+			## symbol (D24 — same bearing law as the per-man marks)
+			var sym_s: float = cohort_symbols.material_override.get_shader_parameter("size_world")
+			mark_t = _facing_mark_xform(a.x, a.y, sim.formation_facing(fi), sym_s * 0.5 + 10.0)
 			mark_c = Color(0.93, 0.93, 0.88)
 		else:
 			## the individual band draws men (with their own chevrons) — and a
@@ -284,7 +311,8 @@ func _update_cohort_symbols() -> void:
 			lbl.text = str(sim.formation_men(fi))
 
 ## the strength label rides the icon's bottom-right corner, camera-relative
-## (repositioned every frame — the camera glides, the labels follow)
+## and lifted clear of the ground (the label's origin is its centre — at
+## shallow pitches a corner-offset alone dips the digits under the terrain)
 func _position_cohort_labels() -> void:
 	var s: float = cohort_symbols.material_override.get_shader_parameter("size_world")
 	var cam_basis: Basis = $CameraRig/Camera3D.global_transform.basis
@@ -296,7 +324,7 @@ func _position_cohort_labels() -> void:
 			continue
 		var a := sim.formation_anchor(fi)
 		lbl.position = (
-			Vector3(a.x, _height_at(a.x, a.y) + 22.0, a.y)
+			Vector3(a.x, _height_at(a.x, a.y) + 22.0 + LBLIFT, a.y)
 			+ right * (s * 0.5 + 8.0)
 			+ down * (s * 0.5 + 4.0)
 		)

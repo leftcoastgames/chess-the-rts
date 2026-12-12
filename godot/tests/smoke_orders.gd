@@ -1,5 +1,5 @@
 ## smoke_orders.gd
-## Produces: the plan-02 gate #3 through the VIEW path — the 3D scene's own input controller issues the same mid-march order at the same tick that crates/sim-core/tests/order_roundtrip.rs drives in pure Rust, and the position hashes must match (determinism through view → bridge → sim).  The 02e legs do the same for the formation orders: MERGE/SPLIT/PLACE/PLACE2 mirror crates/sim-core/tests/formation_orders.rs's witnesses through the controller's merge_selected / alt-select+detach / place_front paths. Prints ORDER_WITNESS_OK, HUD_LEG_OK, PICK_LEG_OK, MERGE_LEG_OK, SPLIT_LEG_OK, PLACE_LEG_OK, PLACE2_LEG_OK on success.  Run headless: godot --headless --path godot --script res://tests/smoke_orders.gd
+## Produces: the plan-02 gate #3 through the VIEW path — the 3D scene's own input controller issues the same mid-march order at the same tick that crates/sim-core/tests/order_roundtrip.rs drives in pure Rust, and the position hashes must match (determinism through view → bridge → sim).  The 02e legs do the same for the formation orders: MERGE/SPLIT/PLACE/PLACE2 mirror crates/sim-core/tests/formation_orders.rs's witnesses through the controller's merge_selected / alt-select+detach / place_front paths. Prints ORDER_WITNESS_OK, HUD_LEG_OK, PICK_LEG_OK, MERGE_LEG_OK, SPLIT_LEG_OK, PLACE_LEG_OK, PLACE2_LEG_OK, PLACE3_LEG_OK on success.  Run headless: godot --headless --path godot --script res://tests/smoke_orders.gd
 ## Consumes: battle_3d.tscn (the scene's sim + InputController).  NOTE: --script runs fire NO _ready during _initialize (the main loop does not exist yet) — the scene work happens in the first _process frame.
 extends SceneTree
 
@@ -217,5 +217,33 @@ func _process(_delta: float) -> bool:
 		quit(1)
 		return true
 	print("PLACE2_LEG_OK ", got_2)
+	## the PLACE3 leg (D24): the SAME line drawn right→left lands the same
+	## shares with the reversed facing — the drawn direction decides; and
+	## the frozen destination lattice (the D24 ordered read) is on the field
+	input.clear_selection()
+	sim.load_course("PARADE", 1)
+	for _i in 60:
+		sim.step()
+	input.selected = {0: true, 1: true}
+	input.place_front(Vector2(1000.0, 500.0), Vector2(600.0, 500.0))
+	var d1r: Vector2 = sim.formation_dest(1)
+	var d0r: Vector2 = sim.formation_dest(0)
+	if absf(d1r.x - 700.0) > 1.0 or absf(d0r.x - 900.0) > 1.0:
+		push_error("the reversed drag moved the shares: c1=%s c0=%s" % [d1r, d0r])
+		quit(1)
+		return true
+	var dfr: float = sim.formation_dest_facing(0)
+	if is_nan(dfr) or absf(dfr - PI / 2.0) > 0.001:
+		push_error("the reversed drag did not reverse the facing: dest_facing=%f want +pi/2 (toward the camera)" % dfr)
+		quit(1)
+		return true
+	if sim.formation_dest_slots(0).size() != sim.formation_men(0) \
+			or not sim.formation_has_dest_anchor(0):
+		push_error("the frozen destination lattice is missing after the order")
+		quit(1)
+		return true
+	for _i in range(60, 900):
+		sim.step()
+	print("PLACE3_LEG_OK ", sim.position_hash())
 	quit(0)
 	return true

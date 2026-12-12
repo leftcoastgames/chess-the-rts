@@ -131,7 +131,7 @@ text = "L-drag select · R-click move · Backspace halt · Esc clear
 R-drag draws a front line (zoomed in) · G merge · Alt+L-drag split-select, then R-click/R-drag detaches
 Space (hold) shows every cohort's orders and destinations
 P pause · H hides this help
-WASD pan · wheel zoom · Q/E orbit · Z/X pitch"
+WASD pan · wheel zoom · Q/E orbit · Z/X pitch · middle-drag orbit+tilt"
 
 [node name="Hint" type="Label" parent="."]
 anchors_preset = 12
@@ -145,4 +145,4 @@ offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 0
 text = "L-drag select · R-click move · R-drag front · G merge · Alt+L-drag split · Backspace halt · Esc clear · P pause · H help
-Space (hold) shows every cohort's orders · WASD pan · wheel zoom · Q/E orbit · Z/X pitch"
+Space (hold) shows every cohort's orders · WASD pan · wheel zoom · Q/E orbit · Z/X pitch · middle-drag orbit+tilt"
