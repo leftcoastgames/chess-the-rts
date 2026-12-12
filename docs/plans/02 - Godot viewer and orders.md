@@ -113,6 +113,23 @@ around the click; and the goal-wait cut is retired — the player's target is
 the single source of truth (CONVOY/OVERTAKE re-scripted in both twins,
 fixtures re-dumped, bars re-derived, the parked-friend gate added).
 
+Tweaked again post-D23 (D24 — see the decision log + dev log 0.14): the
+arrival pipeline got honest — a cohort never stand-holds for a friend that
+itself has an order (the probe-caught packed-ball deadlock), no holds at
+all within half a body length of the goal, and the ordered destination is
+FROZEN at order time (`dest_slots`/`dest_anchor`) so the intents read and
+the order flash stay the final answer through arrival and the wheel
+instead of snapping to the moving body's lattice.  The frontage-drag
+facing is the clockwise perpendicular of the raw drag (L→R away, R→L
+toward, front/back sideways — supersedes D22's half; the smoke's L→R
+witnesses are bit-identical, PLACE3 pins the reversal).  Orbit/tilt moved
+to the middle-drag (the press does nothing).  Facing chevrons stand IN
+FRONT of what they mark, per-man marks only on the outer edge, the
+strength label lifted clear of the ground.  LINE-UP joined the demo
+dropdown (the course carries its own share plan; view/gate/tests issue
+the identical placement); its L1 gate asserts orders cleared + wheeled +
+dressed by tick 2400 (measured 1680/1920).
+
 ## 02f — the drill handbook + the URBAN course (D20)
 
 **Opens with the design pass** (`docs/design/drill_handbook.md` — done; a

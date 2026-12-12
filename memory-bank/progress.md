@@ -1,6 +1,36 @@
 # Progress
 
-## Working now (D23 — Rust canonical, the sizes, the ball-to-line, 2026-12-11)
+## Working now (D24 — the goal owns its ground, the destination frozen, 2026-12-11)
+
+- **The D24 traffic rule** (anchor.rs): a cohort never stand-holds for a
+  friend that itself has an order (the probe caught the packed-ball
+  deadlock: everyone holding for everyone, `hold_d = 0`, the waiver
+  rotating); within half a body length of the goal no hold applies at all
+  (the seam freeze); a PARKED friend still holds (D23 intact).  LINE-UP
+  full deployment measured at tick 1680 (last wheel ~1920).
+- **The frozen destination** (`dest_slots`/`dest_anchor`): recorded at
+  order time in both orders, re-recorded on the arrival ground-slide,
+  retired when the wheel finishes; the intents read and the order flash
+  draw the slots AS ISSUED in the arrival facing — no preview snap.
+- **The drag facing law** (D24, supersedes D22's half): facing = the
+  clockwise perpendicular of the raw drag; share order unchanged
+  (left→right on screen).  L→R witnesses bit-identical; PLACE3 pins the
+  R→L reversal + the frozen lattice.
+- **Camera**: middle-DRAG orbits/tilts; the middle press does nothing;
+  right button orders-only.
+- **Marks/labels**: facing chevrons in front of what they mark (man +14,
+  symbol half +10); per-man marks only on the outer edge
+  (`member_slots`); the strength label lifted (LBLIFT 16).
+- **LINE-UP in the demo** (`Watch::place` carries the share plan; the
+  view, the gate and the tests issue the identical placement);
+  smoke_courses loads it at every level; line_up L1 at 2400 ticks with
+  the frozen-destination retirement asserted.
+- Course bars reproduce UNCHANGED under the new rule (CROSS stuck
+  3.00 → 2.67) — dev log 0.14.
+- Still open: 02f's CONVOY L2 pawn arrival (the one NO_ARRIVE
+  exemption); the windowed editor pass for D24's visual changes.
+
+## D23 (2026-12-11) — Rust canonical, the sizes, the ball-to-line
 
 - **D23 — the JS oracle retired**: Rust is canonical; `tools/proto/` is
   reference reading only.  The ONE table carries 40/80/160/320 (+L4 HOST on

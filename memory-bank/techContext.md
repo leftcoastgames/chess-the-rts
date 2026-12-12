@@ -678,3 +678,12 @@ as long as its neutralizations stay maintainable.
 - **The near-level tick window is 1900** — scripted halts land 1470–1850;
   a course that stops arriving likely grew a jam, not a route.
 
+- **A jam that survives a fix means the repro differed** (D24): the
+  settle-before-place ordering flipped the freeze from goal-wait to the
+  follow-chain — probe the EXACT repro (same settle, same placement
+  source) before writing the fix; cousin repros answer a different
+  question.
+- **Watch which formation a `Holdback.for_fi` names before gating on it**
+  — the lane-keep branch re-issues the hold each tick with the holder's
+  OWN anchor (`hold_d = 0`); a gate on the hold's geometry alone reads it
+  as "pinned in place", a gate on the HOLDER's state reads it correctly.
