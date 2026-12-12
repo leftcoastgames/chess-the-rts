@@ -1,105 +1,81 @@
-//! line_up.rs — the deployment battery (D23): a disorganized ball placed into
-//! ONE battle line by the view's own share math; L1 = full arrival +
-//! determinism, L4 (RUN_L4=1) = no stand-offs, bounded jams (courses::build_course).
+//! line_up.rs — the deployment battery (D23/D24): a settled ball placed into
+//! ONE battle line by the course's own share plan; every cohort completes its
+//! placement (order cleared, wheeled, dressed) — L1 arrival + determinism.
 use sim_core::battle::{Battle, norm_a};
 use sim_core::courses;
 
-/// the drawn line: (500, 300) → (1900, 300), facing north (away)
-const G0X: f64 = 500.0;
-const G0Y: f64 = 300.0;
-const G1X: f64 = 1900.0;
+/// the drawn line's facing (the course owns the geometry; mirrored here for
+/// the wheel assertion)
 const FACING: f64 = -std::f64::consts::FRAC_PI_2;
 
-/// the view's _place_plan math, in Rust: equal shares, ordered left→right
-/// along the line by projection, files floored so the lattice fits its
-/// share, the front rank anchored on the line
-fn place_the_line(b: &mut Battle) -> Vec<(usize, f64, f64)> {
-    let n_coh = b.core().formations.len();
-    let share = (G1X - G0X) / n_coh as f64;
-    let mut order: Vec<usize> = (0..n_coh).collect();
-    order.sort_by(|&x, &y| {
-        let ax = b.form(x).anchor_x;
-        let bx = b.form(y).anchor_x;
-        ax.partial_cmp(&bx).unwrap()
-    });
-    let mut placed: Vec<(usize, f64, f64)> = Vec::new();
-    for (k, fi) in order.iter().enumerate() {
-        let center = G0X + ((k as f64) + 0.5) * share;
-        let n = b.form(*fi).members.len();
-        let sp = b.form(*fi).spacing;
-        let files = ((share / sp).floor() as u32).clamp(1, n as u32);
-        let ranks = (((n as f64) / files as f64).ceil() as u32).max(1);
-        let depth = sp * 1.5;
-        let px = center - FACING.cos() * ((ranks - 1) as f64 * depth) * 0.5;
-        let py = G0Y - FACING.sin() * ((ranks - 1) as f64 * depth) * 0.5;
-        b.order_place(*fi, px, py, FACING, files);
-        placed.push((*fi, center, py));
-    }
-    placed
-}
-
-/// the run result: the battle, the share plan, each cohort's post-placement start
-type RunOut = (Battle, Vec<(usize, f64, f64)>, Vec<(f64, f64)>);
-
-fn run(level: usize, ticks: usize) -> RunOut {
-    let (mut b, _watches) = courses::build_course("LINE-UP", level);
+/// the placement: applied from the course's own share plan (the watches'
+/// place orders), after the settle — the identical order the view issues
+fn run(level: usize, ticks: usize) -> (Battle, Vec<courses::Watch>, Vec<(f64, f64)>) {
+    let (mut b, watches) = courses::build_course("LINE-UP", level);
     for _ in 0..30 {
         b.update(1.0 / 30.0); // the ball settles into a clump first
     }
-    let placed = place_the_line(&mut b);
-    let starts: Vec<(f64, f64)> = placed
+    for wch in &watches {
+        if let Some((px, py, pf, pfl)) = wch.place {
+            b.order_place(wch.formation, px, py, pf, pfl);
+        }
+    }
+    let starts: Vec<(f64, f64)> = watches
         .iter()
-        .map(|&(fi, _, _)| {
-            let f = b.form(fi);
+        .map(|wch| {
+            let f = b.form(wch.formation);
             (f.anchor_x, f.anchor_y)
         })
         .collect();
     for _ in 30..ticks {
         b.update(1.0 / 30.0);
     }
-    (b, placed, starts)
+    (b, watches, starts)
 }
 
 /// THE L1 gate: the ball deploys into the line and every cohort completes
-/// its placement — dest cleared, on its share, the drawn facing wheeled on,
-/// the ranks dressed — twice, deterministically.
+/// its placement — dest cleared, on its planned share anchor, the drawn
+/// facing wheeled on, the ranks dressed — twice, deterministically.
 #[test]
 fn the_ball_deploys_into_the_line_and_every_cohort_arrives() {
-    let (a, _placed, _s1) = run(1, 3000);
-    let n_coh = a.core().formations.len();
-    assert_eq!(n_coh, 6, "the ball musters six cohorts");
-    let share = (G1X - G0X) / n_coh as f64;
-    // the leftmost standing cohort owns the leftmost share
-    let mut order: Vec<usize> = (0..n_coh).collect();
-    order.sort_by(|&x, &y| {
-        let ax = a.form(x).anchor_x;
-        let bx = a.form(y).anchor_x;
-        ax.partial_cmp(&bx).unwrap()
-    });
-    for (k, &fi) in order.iter().enumerate() {
-        let f = a.form(fi);
-        assert!(f.dest.is_none(), "cohort {fi}: the placement completed");
-        let center = G0X + ((k as f64) + 0.5) * share;
-        let off = ((f.anchor_x - center).powi(2) + (f.anchor_y - (G0Y + 19.5)).powi(2)).sqrt();
+    let (a, watches, _s1) = run(1, 2400);
+    assert_eq!(watches.len(), 6, "the ball musters six cohorts");
+    for wch in &watches {
+        let f = a.form(wch.formation);
+        let (px, py, _pf, _fl) = wch.place.expect("the plan carries a place order");
+        assert!(
+            f.dest.is_none(),
+            "cohort {}: the placement completed (dest cleared)",
+            wch.formation
+        );
+        let off = ((f.anchor_x - px).powi(2) + (f.anchor_y - py).powi(2)).sqrt();
         assert!(
             off <= 4.0,
-            "cohort {fi}: {} px from its share of the line",
+            "cohort {}: {} px from its planned share anchor",
+            wch.formation,
             off
         );
         let diff = norm_a(f.facing - FACING).abs();
         assert!(
             diff < 0.02,
-            "cohort {fi}: {} rad off the drawn facing",
+            "cohort {}: {} rad off the drawn facing",
+            wch.formation,
             diff
         );
         assert!(
             f.mean_dev < f.spacing,
-            "cohort {fi}: the ranks dressed (mean_dev {:.1})",
+            "cohort {}: the ranks dressed (mean_dev {:.1})",
+            wch.formation,
             f.mean_dev
+        );
+        assert!(
+            f.dest_slots.is_none() && f.dest_anchor.is_none(),
+            "cohort {}: the frozen destination retired once the wheel finished",
+            wch.formation
         );
     }
     // determinism: the same deployment twice
-    let (b2, _, _s2) = run(1, 3000);
+    let (b2, _w2, _s2) = run(1, 2400);
     assert_eq!(
         a.trace_hash(),
         b2.trace_hash(),
@@ -122,30 +98,34 @@ fn the_ball_converges_at_the_stress_size_without_standoffs() {
         eprintln!("L4 stress deployment skipped (set RUN_L4=1): 320-man cohorts, ~10 min in debug");
         return;
     }
-    let (b, placed, starts) = run(4, 2200);
-    assert_eq!(placed.len(), 6, "six shares planned");
-    for (k, &(fi, center, py)) in placed.iter().enumerate() {
-        let f = b.form(fi);
+    let (b, watches, starts) = run(4, 2200);
+    assert_eq!(watches.len(), 6, "six shares planned");
+    for (k, wch) in watches.iter().enumerate() {
+        let f = b.form(wch.formation);
+        let (px, py, _pf, _fl) = wch.place.expect("the plan carries a place order");
         assert!(
             f._goal_wait_pt.is_none(),
-            "cohort {fi}: goal-waiting at tick 2200 — a stand-off the D23 rule should have prevented"
+            "cohort {}: goal-waiting at tick 2200 — a stand-off the D23 rule should have prevented",
+            wch.formation
         );
-        let dx = f.anchor_x - center;
+        let dx = f.anchor_x - px;
         let dy = f.anchor_y - py;
         let (sx, sy) = starts[k];
         let marched = ((f.anchor_x - sx).powi(2) + (f.anchor_y - sy).powi(2)).sqrt();
         assert!(
             dx * dx + dy * dy <= 160.0 * 160.0 || marched >= 80.0,
-            "cohort {fi}: neither arrived nor marching — ({}, {}) vs its share ({center}, {py}), moved {marched:.0} px",
+            "cohort {cf}: neither arrived nor marching — ({}, {}) vs its planned anchor ({px}, {py}), moved {marched:.0} px",
             f.anchor_x,
-            f.anchor_y
+            f.anchor_y,
+            cf = wch.formation,
         );
         let worst_stuck: f64 = (0..f.members.len())
             .map(|mi| b.mem(f.members[mi]).stuck_t)
             .fold(0.0f64, f64::max);
         assert!(
             worst_stuck <= 8.0,
-            "cohort {fi}: a man stuck {:.1} s at the stress size",
+            "cohort {}: a man stuck {:.1} s at the stress size",
+            wch.formation,
             worst_stuck
         );
     }

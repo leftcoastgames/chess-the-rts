@@ -11,6 +11,9 @@ pub struct Watch {
     pub name: String,
     pub formation: usize,
     pub order: Option<(f64, f64)>,
+    /// a drag-placement order (x, y, facing, files) — the LINE-UP battery's
+    /// share plan; applied as order_place by every builder consumer
+    pub place: Option<(f64, f64, f64, u32)>,
     /// the 09_courses.js tickWatch state and results
     pub px0: Option<f64>,
     pub lx: f64,
@@ -113,6 +116,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 name: nm_h,
                 formation: fh,
                 order: Some((1300.0, 800.0)),
+                place: None,
             });
             let fl = b.muster_at(0, "pawnL", n, 240.0, 800.0, 0.0, nm_l.clone(), files);
             b.form_mut(fl).facing0 = Some(0.0);
@@ -128,6 +132,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 name: nm_l,
                 formation: fl,
                 order: Some((2000.0, 800.0)),
+                place: None,
             });
         }
         "GAP-WIDE" => {
@@ -149,6 +154,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 name: "pawns".into(),
                 formation: fi,
                 order: Some((1900.0, 800.0)),
+                place: None,
             });
         }
         "GAP-NARROW" => {
@@ -170,6 +176,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 name: "pawns".into(),
                 formation: fi,
                 order: Some((1900.0, 800.0)),
+                place: None,
             });
         }
         "BOULDERS" => {
@@ -203,6 +210,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 name: "pawns".into(),
                 formation: fi,
                 order: Some((1900.0, 800.0)),
+                place: None,
             });
         }
         "CHANNEL" => {
@@ -234,6 +242,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 name: "pawns".into(),
                 formation: fi,
                 order: Some((2000.0, 1320.0)),
+                place: None,
             });
         }
         "OPEN-RANKS" | "OVERTAKE" => {
@@ -259,6 +268,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 formation: si,
                 // D22: the goals are distinct (the pawns halt short of the knights') — no cohort's order point is ever parked on by a friend, so the goal-wait cut never fires and the JS oracle stays meaningful
                 order: if moving { Some((1500.0, 800.0)) } else { None },
+                place: None,
             });
             watches.push(Watch {
                 px0: None,
@@ -272,6 +282,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 name: "knights (faster)".into(),
                 formation: fi,
                 order: Some((2000.0, 800.0)),
+                place: None,
             });
         }
         // __SCENES2__
@@ -299,6 +310,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                     name: format!("friend {}", k + 1),
                     formation: fi,
                     order: None,
+                    place: None,
                 });
             }
             let mover_name = format!("C{}", b.core().formations.len() + 1);
@@ -318,6 +330,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                     name: "pawns (mover)".into(),
                     formation: fi,
                     order: Some((2000.0, 800.0)),
+                    place: None,
                 },
             );
         }
@@ -347,6 +360,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 formation: rk,
                 // D22: distinct halts in depth after the gap — the fastest cohort takes the farthest spot, so no order point is ever parked on by a friend
                 order: Some((1400.0, 800.0)),
+                place: None,
             });
             watches.push(Watch {
                 px0: None,
@@ -360,6 +374,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 name: "pawns".into(),
                 formation: pw,
                 order: Some((1700.0, 800.0)),
+                place: None,
             });
             watches.push(Watch {
                 px0: None,
@@ -373,20 +388,26 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 name: "knights".into(),
                 formation: kn,
                 order: Some((2000.0, 800.0)),
+                place: None,
             });
         }
         // __LINEUP__
         "LINE-UP" => {
-            // the deployment battery (D23, Rust-only): the ball to one line (tests/line_up.rs)
+            // the deployment battery: the ball to one line, the share plan living HERE (Watch::place)
             b.core_mut().field.tiles.fill(0);
             let (n, files) = shape(level, "pawnL");
+            const G0X: f64 = 500.0;
+            const G0Y: f64 = 300.0;
+            const G1X: f64 = 1900.0;
+            const FACING: f64 = -std::f64::consts::FRAC_PI_2;
             // the ball: six cohorts jittered inside a disc, random facings
             let mut s = 20260111u32;
             let mut rnd = || {
                 s = s.wrapping_mul(1664525).wrapping_add(1013904223);
                 f64::from(s) / 4294967296.0
             };
-            for k in 0..6usize {
+            let mut ball: Vec<usize> = Vec::new();
+            for _k in 0..6usize {
                 let ang = rnd() * std::f64::consts::TAU;
                 let rad = 40.0 + rnd() * 180.0;
                 let x = 700.0 + ang.cos() * rad;
@@ -395,6 +416,21 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 let name = format!("C{}", b.core().formations.len() + 1);
                 let fi = b.muster_at(0, "pawnL", n, x, y, facing, name, files);
                 b.form_mut(fi).facing0 = Some(facing);
+                ball.push(fi);
+            }
+            // the share plan: equal shares left→right by anchor projection, the front rank on the line
+            let mut order = ball.clone();
+            order.sort_by(|&x, &y| b.form(x).anchor_x.partial_cmp(&b.form(y).anchor_x).unwrap());
+            let share = (G1X - G0X) / ball.len() as f64;
+            for (k, &fi) in order.iter().enumerate() {
+                let center = G0X + ((k as f64) + 0.5) * share;
+                let cnt = b.form(fi).members.len();
+                let sp = b.form(fi).spacing;
+                let fl = ((share / sp).floor() as u32).clamp(1, cnt as u32);
+                let ranks = (((cnt as f64) / fl as f64).ceil() as u32).max(1);
+                let dep = sp * 1.5;
+                let px = center - FACING.cos() * ((ranks - 1) as f64 * dep) * 0.5;
+                let py = G0Y - FACING.sin() * ((ranks - 1) as f64 * dep) * 0.5;
                 watches.push(Watch {
                     px0: None,
                     lx: 0.0,
@@ -407,6 +443,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                     name: format!("ball {}", k + 1),
                     formation: fi,
                     order: None,
+                    place: Some((px, py, FACING, fl)),
                 });
             }
         }
@@ -438,6 +475,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 name: "A (south-east bound)".into(),
                 formation: a,
                 order: Some((1700.0, 1040.0)),
+                place: None,
             });
             watches.push(Watch {
                 px0: None,
@@ -451,6 +489,7 @@ pub fn build_course(id: &str, level: usize) -> (Battle, Vec<Watch>) {
                 name: "B (north-west bound)".into(),
                 formation: c,
                 order: Some((700.0, 560.0)),
+                place: None,
             });
         }
         _ => panic!("no course {id}"),
