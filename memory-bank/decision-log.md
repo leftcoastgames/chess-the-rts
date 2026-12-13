@@ -635,3 +635,20 @@ to avoid.  In force from D31:
 Next (ruled, designed, not built): the propagating bend — D30's "Next",
 now the only open piece of the column-movement law.
 
+## D32 — 2026-12-13 — the propagating bend (built; the channel tuning open)
+
+The column movement as drilled: the pivot is a PLACE on the route (the
+vertex where the leg bearing changes), and each rank turns as IT passes
+it — the front first, the seam sweeping back, the straighten on the far
+side.  Built from the row abstraction: `narrow_rows` (the committed
+folds/pitch as rows) + `bend_slots` (each row at its own arc, abreast of
+the route's smoothed local direction; the rank's cant = the nearest-edge
+fold of the local offset, <= 45 degrees, deadbanded).  `narrow_cant`
+became the march's ENGAGEMENT (0..1 — a standing cohort holds its drawn
+facing).  The commit's width solve went canted (cos·width + sin·depth per
+sample).  The law holds (max |cant| 40.2 on the channel); the channel
+march still jams under the wheel+fold interaction — DEFILE-CANT parked,
+the canted-solve tuning is the open piece.  The battery (9 gates) green;
+the references never enter the bent path.
+
+

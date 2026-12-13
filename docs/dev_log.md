@@ -902,3 +902,37 @@ commit morph is the honest price of a flap-free march (the floors
 re-pinned from measurement: 12/18).  The bend (the propagating pivot) is
 the next slice — ruled, designed, not built.
 
+## Addendum 0.22 — D32: the propagating bend (2026-12-13)
+
+**The machinery.**  `narrow_slots` split into the row layout
+(`narrow_rows`: the committed folds + pitch as abstract rows) and the
+placement.  The new placement — `bend_slots` — puts each row at its OWN
+arc along the route (`anchor arc − row depth`), its rank abreast of the
+LOCAL march direction: the route's direction smoothed over a ±half-rank
+window (exact on straight legs, swinging through the intermediate at a
+vertex — the seam sweeps back rank by rank exactly as drawn).  Each
+rank's cant is the nearest-edge fold of the local offset (<= 45 degrees,
+deadbanded) — the D30 law, per row.  `narrow_cant` stopped being an
+angle: it is the march's ENGAGEMENT (0..1), ramping in as the block moves
+and out when it stands, so a standing cohort holds its drawn facing.
+Three traps fixed on the way: rear rows' arcs go NEGATIVE at the march's
+start (they back-extend along the first leg's line — the old clamp piled
+the whole rear on the route's first point); the front rows' arcs extend
+PAST the goal (the endgame stands the bend down inside the release window
+and hands the men their true places — the old path walked the front
+backward through the arrived ranks); and the fold's doubled rows overflow
+the depth table on any traversal that does not break at the men count.
+The commit's width solve went CANTED: a bent rank presents its diagonal
+cross-section (cos·width + sin·depth) — per sample the stance offset
+shrinks the straight-width allowance, so the fold answers the wheel
+instead of fighting it.
+
+**The honest state.**  The law holds — max |cant| 40.2 degrees on the
+channel (<= 45), the seam forms and sweeps.  But the channel march still
+JAMS under the wheel+fold interaction (contact 100%, floor 0): the
+canted-solve tuning is the next slice.  DEFILE-CANT stays parked with
+that message; the battery (9 gates) is green — the bend is invisible on
+axis-aligned marches (the deadband + the fold) and the references never
+enter the bent path.
+
+
