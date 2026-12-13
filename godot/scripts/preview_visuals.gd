@@ -43,12 +43,11 @@ func _process(_delta: float) -> void:
 	else:
 		mm.clear_surfaces()
 
-## Every friendly cohort's intent (D24): while an order or an arrival wheel
-## is live, draw the FROZEN destination lattice — the slots as issued, in the
-## arrival facing, absolute on the ground — with its route and the front
-## arrow at the frozen anchor.  The answer never snaps to the moving body's
-## lattice mid-march or mid-wheel.  A settled cohort draws its own lattice
-## and front.  Player cohorts only.
+## Every friendly cohort's intent (D26): while an order is live, draw the
+## FROZEN destination lattice — the slots as issued, in the arrival facing,
+## absolute on the ground — with its route and the front arrow at the frozen
+## anchor.  The answer never snaps to the moving body's lattice mid-march.
+## A settled cohort draws its own lattice and front.  Player cohorts only.
 func _draw_intents(sim: SimHost, mm: ImmediateMesh) -> bool:
 	var drew := false
 	for fi in sim.formation_count():
@@ -58,9 +57,7 @@ func _draw_intents(sim: SimHost, mm: ImmediateMesh) -> bool:
 		var half_d: float = sim.formation_half_depth(fi)
 		var frozen := sim.formation_dest_slots(fi)
 		var ordered: bool = sim.formation_has_dest(fi)
-		var df: float = sim.formation_dest_facing(fi)
-		var wheeling: bool = sim.formation_wheeling(fi)
-		if ordered or not is_nan(df) or wheeling:
+		if ordered:
 			## the ordered read: the frozen answer, from order to wheel-done
 			col.a = 0.8
 			var a: Vector2 = sim.formation_anchor(fi)

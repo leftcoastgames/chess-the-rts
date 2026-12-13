@@ -29,6 +29,19 @@ const COURSES := [
 	"PARADE", "GAP-WIDE", "GAP-NARROW", "BOULDERS", "CHANNEL", "OPEN-RANKS",
 	"OVERTAKE", "FRIEND-LINE", "CONVOY", "CROSS", "LINE-UP",
 ]
+## the trial ladder rides behind the courses (separated by a blank item so
+## the picker groups them visually)
+const TRIALS := [
+	"SOLO-PLAIN", "SOLO-BOULDERS", "SOLO-SCATTER",
+	"DEFILE-WIDE", "DEFILE-NARROW", "DEFILE-SNAKE",
+	"CROSS-0", "CROSS-45", "CROSS-90", "CROSS-135", "CROSS-UNEQUAL",
+	"CONVERGE-3", "CONVERGE-4", "CROSS-PILE",
+	"OVERTAKE-OPEN", "OVERTAKE-DEFILE", "OVERTAKE-COLUMN",
+	"BALL-LINE", "BALL-COLUMN",
+	"SWAP-LATERAL", "SWAP-THROUGH", "TRAIN-3", "STREAM-4", "FIELD-MARCH",
+	"PASSAGE-FRONT", "PASSAGE-FLANK", "PASSAGE-OBLIQUE", "PASSAGE-GATE",
+]
+const STYLES := ["BASE", "SWARM", "GOVERNED", "YIELD", "DRILL", "GOVDRILL"]
 
 @onready var terrain: MeshInstance3D = $Terrain
 @onready var water: MeshInstance3D = $Water
@@ -61,6 +74,7 @@ func _ready() -> void:
 	sim = SimHost.new()
 	add_child(sim)
 	sim.reset(20261205)
+	sim.set_style("BASE")
 	grid = sim.field_grid()
 	heights = sim.field_heights()
 	_build_terrain()
@@ -71,15 +85,17 @@ func _ready() -> void:
 
 ## fixed-timestep stepping at the chosen speed — the sim never sees a
 func _process(delta: float) -> void:
-	## variable dt; tick 30 prints the h1 witness (the smoke's grep)
+	## variable dt; tick 30 prints the h1 witness (the smoke's grep) —
+	## printed INSIDE the step loop so a lumpy frame that crosses several
+	## ticks still witnesses the exact tick (a >= check would drift to 31+)
 	if playing:
 		acc += delta * speed
 	while acc >= STEP:
 		sim.step()
 		acc -= STEP
-	if not witnessed and sim.tick() >= 30:
-		witnessed = true
-		print("HASH ", sim.position_hash())
+		if not witnessed and sim.tick() == 30:
+			witnessed = true
+			print("HASH ", sim.position_hash())
 	_update_checker()
 	## the view reads are tick-gated (02d-tweaks-3): the sim only changes on
 	## ticks — rebuild the per-man pass when the tick, the band, the hover,
@@ -208,6 +224,7 @@ func _update_members() -> void:
 	## (the D21 hue-range jitter) and the cohesion curve, hide men when the
 	## global zoom band is COHORT (the symbol carries the display)
 	var pts := sim.member_positions()
+	var vels := sim.member_velocities()
 	var armies := sim.member_armies()
 	var cohs := sim.member_cohesion()
 	var fids := sim.member_formations()
@@ -261,7 +278,14 @@ func _update_members() -> void:
 			var nranks := ceili(float(mens[fi]) / float(nfiles))
 			on_edge = rank == 0 or rank == nranks - 1 or file == 0 or file == nfiles - 1
 		if on_edge:
-			fm.set_instance_transform(i, _facing_mark_xform(p.x, p.y, facings[fi], 14.0))
+			## D26: a man faces where he walks — his velocity while moving,
+			## the formation's facing once he stands (the baseline has no
+			## body pivot; the ranks dress by walking, not wheeling)
+			var v := vels[i]
+			var mf: float = facings[fi]
+			if v.length_squared() > 4.0:
+				mf = atan2(v.y, v.x)
+			fm.set_instance_transform(i, _facing_mark_xform(p.x, p.y, mf, 14.0))
 			fm.set_instance_color(i, Color(0.93, 0.93, 0.88))
 		else:
 			fm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
@@ -348,11 +372,18 @@ func _wire_hud() -> void:
 	var pick: OptionButton = $HUD/TopBar/CoursePick
 	for c in COURSES:
 		pick.add_item(c)
+	pick.add_separator()
+	for t in TRIALS:
+		pick.add_item(t)
 	pick.select(0)
 	var lvl: OptionButton = $HUD/TopBar/LevelPick
 	for l in [1, 2, 3, 4]:
 		lvl.add_item("level %d" % l)
 	lvl.select(0)
+	var sty: OptionButton = $HUD/TopBar/StylePick
+	for s in STYLES:
+		sty.add_item(s)
+	sty.select(0)
 	$HUD/TopBar/PlayPause.pressed.connect(_toggle_play)
 	$HUD/TopBar/Step.pressed.connect(_step_once)
 	$HUD/TopBar/Speed.item_selected.connect(_set_speed)
@@ -361,6 +392,7 @@ func _wire_hud() -> void:
 	$HUD/TopBar/Speed.select(1)
 	pick.item_selected.connect(_load)
 	lvl.item_selected.connect(_load)
+	sty.item_selected.connect(_set_style)
 
 ## pause / resume the stepping
 func _toggle_play() -> void:
@@ -427,17 +459,34 @@ func _step_once() -> void:
 func _set_speed(idx: int) -> void:
 	speed = [0.5, 1.0, 2.0, 4.0][idx]
 
-## switch course/level: reload the sim and rebuild the meshes
+## switch course/level: reload the sim and rebuild the meshes.  A trial id
+## (behind the separator) loads through load_trial — the D27 ladder's own
+## settle pass included.
 func _load(_idx: int) -> void:
 	var course: String = $HUD/TopBar/CoursePick.get_item_text($HUD/TopBar/CoursePick.selected)
 	var level: int = $HUD/TopBar/LevelPick.selected + 1
-	sim.load_course(course, level)
+	var sty: String = $HUD/TopBar/StylePick.get_item_text($HUD/TopBar/StylePick.selected)
+	if course in TRIALS:
+		sim.load_trial(course, level)
+	else:
+		sim.load_course(course, level)
+	if not sty.is_empty():
+		sim.set_style(sty)
 	grid = sim.field_grid()
 	heights = sim.field_heights()
 	_build_terrain()
 	_build_water()
 	_setup_members()
 	_update_members()
+
+## the style dial: re-apply to the live battle (the dial never reloads the
+## course — the style is per-battle state, switchable mid-run)
+func _set_style(_idx: int) -> void:
+	var sty: String = $HUD/TopBar/StylePick.get_item_text($HUD/TopBar/StylePick.selected)
+	if sty.is_empty():
+		return
+	sim.set_style(sty)
+	flash("style " + sty)
 
 ## the live readout: tick, men, formations, mean slot deviation
 func _update_readout() -> void:

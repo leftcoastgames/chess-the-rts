@@ -5,6 +5,8 @@
 use godot::prelude::*;
 use sim_core::battle::Battle;
 use sim_core::courses;
+use sim_core::styles::Style;
+use sim_core::trials;
 use sim_core::view_terrain;
 use sim_data::tables;
 
@@ -55,6 +57,60 @@ impl SimHost {
         self.battle = Some(b);
     }
 
+    /// Load a stress trial from the D27 ladder (trials.rs) posed and
+    /// ordered — the movement-workshop equivalent.  The setup's own settle
+    /// pass (the balls settle first) is included.
+    #[func]
+    pub fn load_trial(&mut self, trial: String, level: i32) {
+        let id = trial.to_string();
+        let (b, _watches) = trials::setup_trial(&id, level.max(1) as usize);
+        self.battle = Some(b);
+    }
+
+    /// The trial ladder's ids, in ladder order (family order is stable).
+    #[func]
+    pub fn trial_ids(&self) -> PackedStringArray {
+        let mut a = PackedStringArray::new();
+        for id in trials::TRIALS {
+            a.push(&GString::from(*id));
+        }
+        a
+    }
+
+    /// One line's family (for the report's grouping).
+    #[func]
+    pub fn trial_family(&self, trial: String) -> String {
+        trials::family(&trial).to_string()
+    }
+
+    /// The movement-style keys, ordinal-stable (the dial and the bench key
+    /// on the same order).
+    #[func]
+    pub fn style_keys(&self) -> PackedStringArray {
+        let mut a = PackedStringArray::new();
+        for s in Style::ALL {
+            a.push(&GString::from(s.key()));
+        }
+        a
+    }
+
+    /// Set the movement style by its key ("BASE" … "GOVDRILL").  Ignored
+    /// while no battle is loaded.
+    #[func]
+    pub fn set_style(&mut self, key: String) {
+        if let (Some(b), Some(s)) = (self.battle.as_mut(), Style::from_key(&key)) {
+            b.set_style(s);
+        }
+    }
+
+    /// The current movement style's key ("" while no battle is loaded).
+    #[func]
+    pub fn style_key(&self) -> String {
+        self.battle
+            .as_ref()
+            .map_or(String::new(), |b| b.style().key().to_string())
+    }
+
     /// Advance the simulation one fixed tick (1/30 s).  The view calls this on
     /// its own fixed-step accumulator — never once per frame.
     #[func]
@@ -97,6 +153,22 @@ impl SimHost {
                     continue;
                 }
                 arr.push(Vector2::new(m.x as f32, m.y as f32));
+            }
+        }
+        arr
+    }
+
+    /// The per-member velocity, parallel to member_positions.
+    #[func]
+    pub fn member_velocities(&self) -> PackedVector2Array {
+        let mut arr = PackedVector2Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            for (i, _) in b.core().members.iter().enumerate() {
+                let m = b.mem(i);
+                if m.dead {
+                    continue;
+                }
+                arr.push(Vector2::new(m.vx as f32, m.vy as f32));
             }
         }
         arr
@@ -947,14 +1019,19 @@ impl SimHost {
         arr
     }
 
-    /// The facing at the end of the ordered movement (radians); NaN when
-    /// unordered (the view falls back to the current facing).
+    /// The facing the ordered movement ends at (radians) — D26: the order's
+    /// facing, set the moment the order is given; NaN when unordered.
     #[func]
     pub fn formation_dest_facing(&self, formation: i32) -> f32 {
         self.battle.as_ref().map_or(f32::NAN, |b| {
             let fi = formation.max(0) as usize;
             if fi < b.core().formations.len() {
-                b.form(fi).dest_facing.map_or(f32::NAN, |v| v as f32)
+                let f = b.form(fi);
+                if f.dest.is_some() {
+                    f.facing as f32
+                } else {
+                    f32::NAN
+                }
             } else {
                 f32::NAN
             }
@@ -1019,14 +1096,6 @@ impl SimHost {
         self.battle
             .as_ref()
             .is_some_and(|b| b.form(formation.max(0) as usize).dest_anchor.is_some())
-    }
-
-    /// Whether the body is still wheeling onto its ordered facing (D24).
-    #[func]
-    pub fn formation_wheeling(&self, formation: i32) -> bool {
-        self.battle
-            .as_ref()
-            .is_some_and(|b| b.form(formation.max(0) as usize).wheeling)
     }
 
     /// The pressure gauge (design: the cracking-glass effect) — plan 03
