@@ -62,6 +62,11 @@ text = "▶|"
 layout_mode = 2
 focus_mode = 0
 
+[node name="StylePick" type="OptionButton" parent="TopBar"]
+layout_mode = 2
+focus_mode = 0
+custom_minimum_size = Vector2(120, 0)
+
 [node name="Readout" type="Label" parent="TopBar"]
 layout_mode = 2
 text = "t=0"
@@ -130,6 +135,7 @@ theme_override_font_sizes/font_size = 16
 text = "L-drag select · R-click move · Backspace halt · Esc clear
 R-drag draws a front line (zoomed in) · G merge · Alt+L-drag split-select, then R-click/R-drag detaches
 Space (hold) shows every cohort's orders and destinations
+Style dropdown switches the movement model (BASE…GOVDRILL) — live, mid-run · the trial ladder sits behind the separator in the course picker
 P pause · H hides this help
 WASD pan · wheel zoom · Q/E orbit · Z/X pitch · middle-drag orbit+tilt"
 
@@ -145,4 +151,4 @@ offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 0
 text = "L-drag select · R-click move · R-drag front · G merge · Alt+L-drag split · Backspace halt · Esc clear · P pause · H help
-Space (hold) shows every cohort's orders · WASD pan · wheel zoom · Q/E orbit · Z/X pitch · middle-drag orbit+tilt"
+Space (hold) shows every cohort's orders · WASD pan · wheel zoom · Q/E orbit · Z/X pitch · middle-drag orbit+tilt · Style dropdown = the movement model"

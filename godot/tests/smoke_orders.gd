@@ -3,11 +3,14 @@
 ## Consumes: battle_3d.tscn (the scene's sim + InputController).  NOTE: --script runs fire NO _ready during _initialize (the main loop does not exist yet) — the scene work happens in the first _process frame.
 extends SceneTree
 
-const H_ORDER := "808c0e5b457d1a14"
-const H_MERGE := "e701fdfd34dc657c"
-const H_SPLIT := "196ec234c35085ad"
-const H_PLACE := "8db5dcc02961ee96"
-const H_PLACE2 := "8bf91349ac2a3e29"
+## the D27 re-pin: every mirror is the constant its Rust test pins
+## (order_roundtrip.rs H_ORDER; formation_orders.rs H_PLACE / H_PLACE2 /
+## H_MERGE / H_SPLIT) — the view path must land the SAME hash as pure Rust.
+const H_ORDER := "52b888987ba41194"
+const H_MERGE := "bf41ac204e427071"
+const H_SPLIT := "486f2aa55d529ef5"
+const H_PLACE := "9ada3c8d3d7a9b4e"
+const H_PLACE2 := "ef9dd34999a0dc33"
 
 var _scene: Node
 var _ran := false
@@ -179,8 +182,10 @@ func _process(_delta: float) -> bool:
 		push_error("the drawn facing did not land (away from the camera): dest_facing=%f" % df)
 		quit(1)
 		return true
-	if sim.formation_files(0) != 15:
-		push_error("the drawn frontage did not land: files=%d want 15" % sim.formation_files(0))
+	## D26 spacing: files = round(200 px / 14) = 14 (the Rust test asserts
+	## the same frontage — formation_orders.rs order_place_is_deterministic_and_real)
+	if sim.formation_files(0) != 14:
+		push_error("the drawn frontage did not land: files=%d want 14" % sim.formation_files(0))
 		quit(1)
 		return true
 	for _i in range(60, 900):
@@ -205,8 +210,8 @@ func _process(_delta: float) -> bool:
 		push_error("the shares did not spread left→right: c1=%s c0=%s" % [d1, d0])
 		quit(1)
 		return true
-	if sim.formation_files(0) != 15 or sim.formation_files(1) != 15:
-		push_error("the shares did not set the frontages: f0=%d f1=%d want 15" % [sim.formation_files(0), sim.formation_files(1)])
+	if sim.formation_files(0) != 14 or sim.formation_files(1) != 14:
+		push_error("the shares did not set the frontages: f0=%d f1=%d want 14" % [sim.formation_files(0), sim.formation_files(1)])
 		quit(1)
 		return true
 	for _i in range(60, 900):
