@@ -11,7 +11,7 @@ import csv
 import sys
 from collections import defaultdict
 
-STYLES = ["BASE", "SWARM", "GOVERNED", "YIELD", "DRILL", "GOVDRILL"]
+STYLES = ["BASE", "SWARM", "GOVERNED", "YIELD", "DRILL", "GOVDRILL", "SMOOTH"]
 
 
 def load(path):
@@ -46,12 +46,13 @@ def main(csv_path, md_path):
     levels = sorted({r["level"] for r in rows})
 
     out = []
-    out.append("# The movement-style benchmark — D27 turn 3\n")
+    out.append("# The movement-style benchmark — D28\n")
     out.append(
         f"{len(courses)} stress courses × levels "
         f"{'/'.join(str(l) for l in levels)} (L1=40 · L2=80 · L3=160 · L4=320 "
-        "men/cohort) × 6 styles (turn 3 adds GOVERNED+DRILL and the four "
-        "passage courses with a standing holder; a holder is scored against "
+        "men/cohort) × 7 styles (D27's six references plus D28's SMOOTH, the "
+        "candidate paradigm — the four passage courses and the sidle passage "
+        "run against a standing holder, scored against "
         "its CLOSED lattice place).  Metrics per ordered cohort: time to "
         "destination (NA = never completed in the window), the body's mean "
         "pace and worst 1-second pace, mean/lowest cohesion (shape-keeping), "
