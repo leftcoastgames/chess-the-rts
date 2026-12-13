@@ -1,4 +1,4 @@
-## smoke_trials.gd — the viewer gate: the D28 trial ladder loads in the viewer, the style dial round-trips and changes the march, SMOOTH's world-relative morph diverges from BASE's rotation, and the PARADE witness is unchanged.
+## smoke_trials.gd — the viewer gate: the D29 trial ladder loads in the viewer, the style dial round-trips and changes the march, SMOOTH's world-relative morph diverges from BASE's rotation, and the PARADE witness is unchanged.
 ## Run headless: godot --headless --path godot --script res://tests/smoke_trials.gd
 ## Consumes: the chess_sim GDExtension (SimHost: load_trial / trial_ids / style_keys / set_style / position_hash).
 extends SceneTree
@@ -13,12 +13,13 @@ func _init() -> void:
 
 	## 1. the trial ladder ids — the bridge and trials.rs agree, in order
 	var ids := sim.trial_ids()
-	if ids.size() != 32:
-		push_error("trial_ids: expected 32, got %d" % ids.size())
+	if ids.size() != 35:
+		push_error("trial_ids: expected 35, got %d" % ids.size())
 		fails += 1
 	var expect := [
 		"SOLO-PLAIN", "SOLO-BOULDERS", "SOLO-SCATTER",
 		"DEFILE-WIDE", "DEFILE-NARROW", "DEFILE-SNAKE",
+		"DEFILE-CLOSE", "DEFILE-FILE", "DEFILE-CANT",
 		"CROSS-0", "CROSS-45", "CROSS-90", "CROSS-135", "CROSS-UNEQUAL",
 		"CONVERGE-3", "CONVERGE-4", "CROSS-PILE",
 		"OVERTAKE-OPEN", "OVERTAKE-DEFILE", "OVERTAKE-COLUMN",
@@ -58,7 +59,7 @@ func _init() -> void:
 			if sim.tick() < 30:
 				push_error("trial %s L%d: tick %d after 30 steps" % [t, l, sim.tick()])
 				fails += 1
-	print("TRIALS_ALL 128 built+stepped")
+	print("TRIALS_ALL 140 built+stepped")
 
 	## 3. the style dial round-trip: keys, set, read back on a live battle
 	var keys := sim.style_keys()
