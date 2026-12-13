@@ -284,3 +284,18 @@ deadbanded), and the whole thing engages only on the march — a standing
 cohort holds its drawn facing.  A canted rank presents its diagonal
 cross-section, so the committed width answers the wheel (the fold deepens
 where the march bends).
+
+### The drill route, the wheel's tempo, the front rank (D33)
+
+Three refinements and a promotion.  The march executes against the route
+SIMPLIFIED to the fewest straight legs that clear the ground — the column
+movement fires once per real turn, never at the A*'s octile jitter.  The
+wheel's tempo is the classic one: the seam window is the block's
+half-frontage and the anchor eases only while the rows disagree (the
+shear) — a uniformly canted stance marches at full pace.  The gate is the
+front rank: after the march it reads as a straight line perpendicular to
+the travel direction, the ranks behind at the rank depth and straight, the
+block recovered to good order (DEFILE-CANT, un-parked on it).  And SMOOTH
+is the product's default march — the dial's first entry, the engine's
+default, the viewer's boot style — the references marching on as exhibits.
+
