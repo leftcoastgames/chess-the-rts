@@ -66,6 +66,11 @@ func _init() -> void:
 	if keys.size() != 7 or keys[0] != "BASE" or keys[6] != "SMOOTH":
 		push_error("style_keys: %s" % str(keys))
 		fails += 1
+	## the product default: a fresh host marches SMOOTH with no dial touch (D33)
+	sim.load_trial("SOLO-PLAIN", 1)
+	if sim.style_key() != "SMOOTH":
+		push_error("the default style: expected SMOOTH, got %s" % sim.style_key())
+		fails += 1
 	for k in keys:
 		sim.set_style(k)
 		if sim.style_key() != k:
