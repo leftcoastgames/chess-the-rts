@@ -198,6 +198,8 @@ pub struct Formation {
     pub anchor_x: f64,
     pub anchor_y: f64,
     pub facing: f64,
+    /// D28 SMOOTH: the slot lattice's orientation (the footprint) — during a march the body facing follows the travel bearing while the footprint keeps the arrival facing; equal to `facing` for every other style
+    pub lat_facing: f64,
     pub avx: f64,
     pub avy: f64,
     pub dest: Option<(f64, f64)>,
@@ -311,6 +313,7 @@ impl Formation {
             anchor_x: x,
             anchor_y: y,
             facing: norm_a(facing),
+            lat_facing: norm_a(facing),
             avx: 0.0,
             avy: 0.0,
             dest: None,

@@ -129,7 +129,7 @@ impl Battle {
         let (sp, dep) = (form(core, world, fi).spacing, form(core, world, fi).depth);
         let (facing, ax, ay) = {
             let f = form(core, world, fi);
-            (f.facing, f.anchor_x, f.anchor_y)
+            (f.lat_facing, f.anchor_x, f.anchor_y)
         };
         let slots = static_slots(core, files, ranks, sp, dep, n, ax, ay, facing);
         let now_t = core.time;
@@ -294,7 +294,7 @@ impl Battle {
         };
         let (fx, fy) = {
             let f = form(core, world, fi);
-            (v8_trig::cos(f.facing), v8_trig::sin(f.facing))
+            (v8_trig::cos(f.lat_facing), v8_trig::sin(f.lat_facing))
         };
         let (rx, ry) = (-fy, fx);
         let (ax, ay) = {
@@ -374,6 +374,112 @@ impl Battle {
             if !t {
                 form_mut(core, world, fi).free_slots.push(i as i32);
             }
+        }
+    }
+
+    /// D28 SMOOTH: world-relative slot assignment — the four world-corner men
+    /// are locked to the arrival lattice's four world corners first (the law:
+    /// the SW man keeps the SW corner), then the remaining men take places by
+    /// the globally closest free (man, place) pairs, one greedy pass scored at
+    /// the MARCHER'S pose (indices are translate-invariant, so
+    /// `record_dest_slots` maps the same places onto the destination).
+    /// Scoring at the marcher (never the destination) is the law — scored at
+    /// the destination the march distance dominates and the orders invert.
+    fn assign_slots_world_relative(
+        core: &mut CoreState,
+        world: &mut World,
+        fi: usize,
+        _dest: (f64, f64),
+        facing: f64,
+    ) {
+        let (n, members) = {
+            let f = form(core, world, fi);
+            (f.slot_count, f.members.clone())
+        };
+        if n == 0 || members.is_empty() {
+            return;
+        }
+        let (files, ranks, sp, dep) = {
+            let f = form(core, world, fi);
+            (f.files, f.lattice_ranks, f.spacing, f.depth)
+        };
+        let (ax, ay) = {
+            let f = form(core, world, fi);
+            (f.anchor_x, f.anchor_y)
+        };
+        let slots = static_slots(core, files, ranks, sp, dep, n, ax, ay, facing);
+        let (fx, fy) = (v8_trig::cos(facing), v8_trig::sin(facing));
+        let (ux, uy) = (-fy, fx);
+        // each man's offset on the arrival lattice's own axes (lat = its right, back = against its facing) — quantised to half pixels for stable ordering
+        let mut lat: Vec<f64> = Vec::with_capacity(n);
+        let mut back: Vec<f64> = Vec::with_capacity(n);
+        for &mp in members.iter() {
+            let (mx, my) = (mem(core, world, mp).x, mem(core, world, mp).y);
+            let (rx, ry) = (mx - ax, my - ay);
+            lat.push(rx * ux + ry * uy);
+            back.push(-(rx * fx + ry * fy));
+        }
+        let (lat_min, lat_max) = (
+            lat.iter().cloned().fold(f64::INFINITY, f64::min),
+            lat.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
+        );
+        let (back_min, back_max) = (
+            back.iter().cloned().fold(f64::INFINITY, f64::min),
+            back.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
+        );
+        let (files_i, ranks_i) = (files as usize, ranks as usize);
+        // the corner lock: (min lat, min back) man -> slot (col 0, row 0) etc.
+        let corners = [
+            (lat_min, back_min, 0usize),
+            (lat_max, back_min, files_i - 1),
+            (lat_min, back_max, (ranks_i - 1) * files_i),
+            (lat_max, back_max, n - 1),
+        ];
+        let mut man_slot: Vec<Option<usize>> = vec![None; n];
+        let mut slot_taken = vec![false; n];
+        for (lat_want, back_want, slot) in corners {
+            if slot >= n || slot_taken[slot] {
+                continue;
+            }
+            let mut best: Option<(f64, usize)> = None;
+            for (mi, _) in members.iter().enumerate() {
+                if man_slot[mi].is_some() {
+                    continue;
+                }
+                let d = (lat[mi] - lat_want).abs() + (back[mi] - back_want).abs();
+                if best.is_none_or(|(bd, _)| d < bd) {
+                    best = Some((d, mi));
+                }
+            }
+            if let Some((_, mi)) = best {
+                man_slot[mi] = Some(slot);
+                slot_taken[slot] = true;
+            }
+        }
+        // the rest: globally closest free (man, place) pairs lock first
+        let mut pairs: Vec<(f64, usize, usize)> = Vec::with_capacity(n * n);
+        for (mi, &mp) in members.iter().enumerate() {
+            if man_slot[mi].is_some() {
+                continue;
+            }
+            let (mx, my) = (mem(core, world, mp).x, mem(core, world, mp).y);
+            for (si, &(sx, sy)) in slots.iter().enumerate() {
+                if !slot_taken[si] {
+                    pairs.push(((mx - sx).hypot(my - sy), mi, si));
+                }
+            }
+        }
+        pairs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        for &(_, mi, si) in &pairs {
+            if man_slot[mi].is_none() && !slot_taken[si] {
+                man_slot[mi] = Some(si);
+                slot_taken[si] = true;
+            }
+        }
+        form_mut(core, world, fi).free_slots.clear();
+        for (mi, &mp) in members.iter().enumerate() {
+            // full coverage is guaranteed (n places, n men, every pair scanned); the fallback keeps the index in bounds should a member list race
+            mem_mut(core, world, mp).slot = man_slot[mi].unwrap_or(mi.min(n - 1)) as i32;
         }
     }
 }
@@ -640,6 +746,20 @@ impl Battle {
         files: u32,
     ) {
         let n = form(core, world, fi).members.len() as u32;
+        // D28 SMOOTH: a turn in place — the placement lands on the standing anchor with the same files: only the BODY facing turns, the places keep their standing layout (compute_slots reads lat_facing, which stays), so nobody moves — the footprint re-lays on the next move order
+        if core.movement_style.smooth_laws() {
+            let (ax, ay, spacing, cur_files) = {
+                let f = form(core, world, fi);
+                (f.anchor_x, f.anchor_y, f.spacing, f.files)
+            };
+            if ((ax - x).powi(2) + (ay - y).powi(2)).sqrt()
+                < cfg::TURN_IN_PLACE_MAX_SPACING * spacing
+                && files.clamp(1, n.max(1)) == cur_files
+            {
+                form_mut(core, world, fi).facing = norm_a(facing);
+                return;
+            }
+        }
         {
             let f = form_mut(core, world, fi);
             f.files_ordered = true;
@@ -659,9 +779,10 @@ impl Battle {
         let facing_n = norm_a(facing);
         let now = core.time;
         {
-            // D26: the facing is the order's from the moment it is given — the block never turns; the men walk onto a lattice already laid out at the arrival pose (each man keeps his slot index, so the man at the block's north-west always walks to the block's north-west)
+            // D26: the facing is the order's from the moment it is given — and D28 SMOOTH: the footprint (lat_facing) takes the arrival facing too, so the in-flight cloud IS the destination lattice in transit (the world-relative assignment's places)
             let f = form_mut(core, world, fi);
             f.facing = facing_n;
+            f.lat_facing = facing_n;
             f.dest = Some((dx, dy));
             f.attack_target = None;
             f.path = None;
@@ -670,6 +791,10 @@ impl Battle {
             f._order_t = Some(now);
             f._replan = false;
             f._plan_pending = false;
+        }
+        // D28 SMOOTH: world-relative slots — the globally closest (man, place) pairs lock first, so the world-SW man walks to the world-SW corner and the block translates into the drawn shape instead of rotating through it (the reference styles keep their indices)
+        if core.movement_style.world_relative_slots() {
+            Self::assign_slots_world_relative(core, world, fi, (dx, dy), facing_n);
         }
         Self::record_dest_slots(core, world, fi, (dx, dy), facing_n);
     }
@@ -724,9 +849,10 @@ impl Battle {
         let facing_n = norm_a(arr_f);
         let now = core.time;
         {
-            // D26: the facing is the order's from the moment it is given
+            // D26: the facing is the order's from the moment it is given — and D28 SMOOTH: the footprint (lat_facing) takes the arrival facing too, so the in-flight cloud IS the destination lattice in transit
             let f = form_mut(core, world, fi);
             f.facing = facing_n;
+            f.lat_facing = facing_n;
             f.dest = Some((dx, dy));
             f.attack_target = None;
             f.path = None;
@@ -735,6 +861,10 @@ impl Battle {
             f._order_t = Some(now);
             f._replan = false;
             f._plan_pending = false;
+        }
+        // D28 SMOOTH: world-relative slots — the globally closest (man, place) pairs lock first, so the world-SW man walks to the world-SW corner and the block translates into the drawn shape instead of rotating through it (the reference styles keep their indices)
+        if core.movement_style.world_relative_slots() {
+            Self::assign_slots_world_relative(core, world, fi, (dx, dy), facing_n);
         }
         Self::record_dest_slots(core, world, fi, (dx, dy), facing_n);
     }

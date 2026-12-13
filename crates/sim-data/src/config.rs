@@ -65,6 +65,15 @@ pub mod cfg {
     pub const SLOT_EPS: f64 = 2.0; // a man this close to his slot has arrived
     pub const SLOT_MELT: f64 = 60.0; // the stretch melts over this approach
 
+    // D28 — the GOVERNED/SMOOTH pace governor (styles.rs): the anchor's cruise factor scales with the fraction of men in place
+    pub const GOV_MIN: f64 = 0.35; // the cruise floor while the ranks catch up
+    pub const GOV_SPAN: f64 = 0.65; // cruise = GOV_MIN + GOV_SPAN x the in-place fraction
+    pub const GOV_IN_SLOT: f64 = 0.8; // a man within this fraction of a spacing of his place counts as in place
+
+    // D28 — the SMOOTH march: the body faces its travel bearing, places are world-relative, the footprint keeps the arrival facing
+    pub const SMOOTH_MARCH_SPEED2: f64 = 1.0; // the anchor speed² above which the SMOOTH body faces its travel bearing
+    pub const TURN_IN_PLACE_MAX_SPACING: f64 = 0.5; // a placement within this fraction of a spacing of the standing anchor is a turn in place
+
     // P16 — the passage of lines (styles.rs / passage.rs): a standing cohort opens lanes for a genuine passer, the passer extends its files; every place walks at PASS_OPEN_V, and opens exactly when that walk just fits before the passer's body arrives
     pub const PASS_EXT: f64 = 1.0; // the passer's files open to pitch ×(1 + this)
     pub const PASS_OPEN_V: f64 = 24.0; // px/s a place walks out at (the men keep it)

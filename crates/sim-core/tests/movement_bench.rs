@@ -42,8 +42,8 @@ struct Row {
 /// one (course, level, style) cell → one row per watch (movers AND holders)
 fn run_cell_full(course: &str, level: usize, style: Style) -> Vec<Row> {
     let ticks = trials::window_ticks(course, level);
-    let (mut b, watches) = trials::setup_trial(course, level);
-    b.set_style(style);
+    // the style is set BEFORE the orders: order-time laws (SMOOTH's world-relative assignment) must see it
+    let (mut b, watches) = trials::setup_trial_with(course, level, style);
     let nw = watches.len();
     let is_mover: Vec<bool> = watches
         .iter()
@@ -238,6 +238,10 @@ fn courses_to_run() -> Vec<&'static str> {
             "DEFILE-NARROW",
             "BALL-LINE",
             "PASSAGE-FRONT",
+            "TURN-90",
+            "MARCH-TURN",
+            "TURN-IN-PLACE",
+            "PASSAGE-SIDLE",
         ];
     }
     TRIALS.to_vec()
