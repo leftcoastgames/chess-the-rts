@@ -112,6 +112,95 @@ impl Battle {
 }
 // __SLOTS__
 impl Battle {
+    /// D29 SMOOTH: the in-flight narrowed layout — `pitch` compresses the
+    /// lateral spacing, and folding the outer `fold` files steps those men
+    /// back into the inter-rank gaps and in to the inner edge, narrowing the
+    /// frontage by `fold`.  The ranks open to make room: the rows stand
+    /// `min_row` apart (the bodies cannot share a rank spacing tighter than
+    /// their diameter), evenly down the re-spaced column.  The shape is
+    /// re-centred on the anchor; n places in row order, clearance-unslid
+    /// (the corridor is clear — that is why we narrowed).
+    #[allow(clippy::too_many_arguments)]
+    pub fn narrow_slots(
+        core: &CoreState,
+        files: u32,
+        ranks: u32,
+        pitch: f64,
+        dep: f64,
+        min_row: f64,
+        fold: u32,
+        n: usize,
+        x: f64,
+        y: f64,
+        facing: f64,
+    ) -> Vec<(f64, f64)> {
+        let _ = core;
+        let (fx, fy) = (v8_trig::cos(facing), v8_trig::sin(facing));
+        let (rx, ry) = (-fy, fx);
+        // the abstract shape: rows of lateral offsets (anchor frame, along the RIGHT axis), each row at its rank depth
+        let fold = fold.min(files.max(1) - 1);
+        let row_dep = if fold > 0 {
+            (dep * 0.5).max(min_row) // the ranks open: the interstices must hold two bodies
+        } else {
+            dep
+        };
+        let rows_total = (ranks as usize) * 2;
+        let mut rows: Vec<Vec<f64>> = (0..rows_total)
+            .map(|_| {
+                (0..files as usize)
+                    .map(|c| (c as f64 - (files as f64 - 1.0) / 2.0) * pitch)
+                    .collect::<Vec<f64>>()
+            })
+            .collect();
+        let row_depth: Vec<f64> = (0..rows_total).map(|r| r as f64 * row_dep).collect();
+        if fold > 0 {
+            let keep = (files as usize).saturating_sub(fold as usize);
+            let mut next: Vec<Vec<f64>> = Vec::with_capacity(rows.len());
+            for row in rows.iter() {
+                next.push(row[..keep].to_vec());
+                // the folders: the outer files' men, re-laid from the inner edge, in the gap row behind their rank
+                let gap: Vec<f64> = (0..fold as usize)
+                    .map(|j| (j as f64 - (files as f64 - 1.0) / 2.0) * pitch)
+                    .collect();
+                next.push(gap);
+            }
+            rows = next;
+        }
+        // centre the shape on the anchor (the anchor is the block's centre; the march steers it)
+        let mut m_lat = 0.0;
+        let mut m_dep = 0.0;
+        let mut count = 0usize;
+        for (r, row) in rows.iter().enumerate() {
+            for &off in row {
+                m_lat += off;
+                m_dep += row_depth[r];
+                count += 1;
+                if count >= n {
+                    break;
+                }
+            }
+            if count >= n {
+                break;
+            }
+        }
+        if count > 0 {
+            m_lat /= count as f64;
+            m_dep /= count as f64;
+        }
+        let mut slots = Vec::with_capacity(n);
+        'rows: for (r, row) in rows.iter().enumerate() {
+            for &off in row {
+                let off = off - m_lat;
+                let back = row_depth[r] - m_dep;
+                slots.push((x + rx * off - fx * back, y + ry * off - fy * back));
+                if slots.len() == n {
+                    break 'rows;
+                }
+            }
+        }
+        slots
+    }
+
     /// computeSlots' static path (D26): the close-order lattice at the
     /// anchor's pose, the clearance slide, and the per-place motion
     /// feed-forward.  In flight the slot targets are overwritten by
@@ -131,7 +220,24 @@ impl Battle {
             let f = form(core, world, fi);
             (f.lat_facing, f.anchor_x, f.anchor_y)
         };
-        let slots = static_slots(core, files, ranks, sp, dep, n, ax, ay, facing);
+        // D29 SMOOTH: the narrowed in-flight shape overrides the plain lattice (the pitch compression and the folds; the corridor is clear, so the clearance slide is skipped)
+        let narrow = {
+            let f = form(core, world, fi);
+            f.narrow_fold > 0 || f.narrow_pitch < f.spacing - 0.5
+        };
+        let slots = if narrow {
+            let (p, fo, min_row) = {
+                let f = form(core, world, fi);
+                (
+                    f.narrow_pitch,
+                    f.narrow_fold,
+                    tables::unit(f.dominant).body_r * 2.0 + 1.5,
+                )
+            };
+            Self::narrow_slots(core, files, ranks, p, dep, min_row, fo, n, ax, ay, facing)
+        } else {
+            static_slots(core, files, ranks, sp, dep, n, ax, ay, facing)
+        };
         let now_t = core.time;
         let f = form_mut(core, world, fi);
         if f.slots.len() < n {
@@ -408,6 +514,31 @@ impl Battle {
             (f.anchor_x, f.anchor_y)
         };
         let slots = static_slots(core, files, ranks, sp, dep, n, ax, ay, facing);
+        Self::assign_slots_to(core, world, fi, &slots, facing);
+    }
+
+    /// the shared body of the world-relative assignment: lock the world-corner
+    /// men to the slot list's world corners, then the remaining men take the
+    /// globally closest free (man, place) pairs.  `slots` is any layout at the
+    /// marcher's pose (the plain lattice, or D29's narrowed fold).
+    pub(crate) fn assign_slots_to(
+        core: &mut CoreState,
+        world: &mut World,
+        fi: usize,
+        slots: &[(f64, f64)],
+        facing: f64,
+    ) {
+        let (n, members) = {
+            let f = form(core, world, fi);
+            (f.slot_count, f.members.clone())
+        };
+        if n == 0 || members.is_empty() || slots.len() < n {
+            return;
+        }
+        let (ax, ay) = {
+            let f = form(core, world, fi);
+            (f.anchor_x, f.anchor_y)
+        };
         let (fx, fy) = (v8_trig::cos(facing), v8_trig::sin(facing));
         let (ux, uy) = (-fy, fx);
         // each man's offset on the arrival lattice's own axes (lat = its right, back = against its facing) — quantised to half pixels for stable ordering
@@ -419,35 +550,32 @@ impl Battle {
             lat.push(rx * ux + ry * uy);
             back.push(-(rx * fx + ry * fy));
         }
-        let (lat_min, lat_max) = (
-            lat.iter().cloned().fold(f64::INFINITY, f64::min),
-            lat.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
-        );
-        let (back_min, back_max) = (
-            back.iter().cloned().fold(f64::INFINITY, f64::min),
-            back.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
-        );
-        let (files_i, ranks_i) = (files as usize, ranks as usize);
-        // the corner lock: (min lat, min back) man -> slot (col 0, row 0) etc.
-        let corners = [
-            (lat_min, back_min, 0usize),
-            (lat_max, back_min, files_i - 1),
-            (lat_min, back_max, (ranks_i - 1) * files_i),
-            (lat_max, back_max, n - 1),
-        ];
+        // the layout's own corners are found per corner below: the corner law is directional — the man extreme along each outward diagonal takes the place extreme along it (the world-SW man to the world-SW corner), which is shape-independent (plain lattice or fold alike)
         let mut man_slot: Vec<Option<usize>> = vec![None; n];
         let mut slot_taken = vec![false; n];
-        for (lat_want, back_want, slot) in corners {
-            if slot >= n || slot_taken[slot] {
-                continue;
+        for (sl, sb) in [(-1.0f64, -1.0f64), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            // the corner's outward diagonal: (sl, sb) on the (lat, back) axes — NW, NE, SW, SE
+            let mut best_slot: Option<(f64, usize)> = None;
+            for (si, &(sx, sy)) in slots.iter().enumerate() {
+                if slot_taken[si] {
+                    continue;
+                }
+                let (rx, ry) = (sx - ax, sy - ay);
+                let d = sl * (rx * ux + ry * uy) + sb * (-(rx * fx + ry * fy));
+                if best_slot.is_none_or(|(bd, _)| d > bd) {
+                    best_slot = Some((d, si));
+                }
             }
+            let Some((_, slot)) = best_slot else {
+                continue;
+            };
             let mut best: Option<(f64, usize)> = None;
             for (mi, _) in members.iter().enumerate() {
                 if man_slot[mi].is_some() {
                     continue;
                 }
-                let d = (lat[mi] - lat_want).abs() + (back[mi] - back_want).abs();
-                if best.is_none_or(|(bd, _)| d < bd) {
+                let d = sl * lat[mi] + sb * back[mi];
+                if best.is_none_or(|(bd, _)| d > bd) {
                     best = Some((d, mi));
                 }
             }
@@ -783,6 +911,9 @@ impl Battle {
             let f = form_mut(core, world, fi);
             f.facing = facing_n;
             f.lat_facing = facing_n;
+            f.narrow_pitch = f.spacing;
+            f.narrow_fold = 0;
+            f.narrow_cant = 0.0;
             f.dest = Some((dx, dy));
             f.attack_target = None;
             f.path = None;
@@ -853,6 +984,9 @@ impl Battle {
             let f = form_mut(core, world, fi);
             f.facing = facing_n;
             f.lat_facing = facing_n;
+            f.narrow_pitch = f.spacing;
+            f.narrow_fold = 0;
+            f.narrow_cant = 0.0;
             f.dest = Some((dx, dy));
             f.attack_target = None;
             f.path = None;

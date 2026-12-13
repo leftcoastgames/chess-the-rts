@@ -222,11 +222,21 @@ pub struct Formation {
     /// P16 passage of lines: the opening ramp, 0 (closed) → 1 (open).  A
     /// stand's places walk out along it; a passer's files open along it.
     pub pass_k: f64,
+    /// D29 SMOOTH: the mobile stand's lane ramp — a mover yielding to a
+    /// faster mover opens lanes along it (the extension keeps pass_k; a
+    /// mover holds both roles at once without the ramps fighting).
+    pub lane_k: f64,
     /// the latched passage plan (the road's bands) — set the tick a stand
     /// begins to open, kept while it closes, then dropped.
     pub pass_frame: Option<crate::passage::PassFrame>,
     /// frontage — persistent, set at muster or by an explicit placement
     pub files: u32,
+    /// D29 SMOOTH: the in-flight lateral pitch while the corridor demands the ranks closed (≤ spacing; = spacing otherwise)
+    pub narrow_pitch: f64,
+    /// D29 SMOOTH: how many OUTER files have folded back into the inter-rank gaps in flight (0 = the drawn frontage; the count is the minimum the corridor allows)
+    pub narrow_fold: u32,
+    /// D29 SMOOTH: the footprint's wheel against the gap's skew, rad (0 = the drawn orientation; strictly in flight, undone on exit)
+    pub narrow_cant: f64,
     pub files_ordered: bool,
     pub slots: Vec<Slot>,
     pub slot_count: usize,
@@ -334,6 +344,10 @@ impl Formation {
             inspired: false,
             fallen_fired: false,
             spacing: 14.0,
+            narrow_pitch: 14.0,
+            narrow_fold: 0,
+            narrow_cant: 0.0,
+            lane_k: 0.0,
             depth: 21.0,
             speed: 29.0,
             bound_radius: 40.0,

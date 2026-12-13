@@ -1,5 +1,5 @@
 //! trials.rs
-//! Produces: the movement stress-course ladder (D27 turn 2; D28 adds the turn trio + the sidle passage) — 32 trials in seven families (solo marches, defiles, crossings, overtakes, balls, swaps+multi, the passage four) × levels L1–L4 (40/80/160/320 men per cohort), geometry scaled WITH the level so every size marches a proportionally identical course.  Conventions are courses.rs' own: plain field, rock walls, muster_at + Watch with order/place, paint before orders.  The ladder's doctrine lives in docs/design/movement_styles.md.
+//! Produces: the movement stress-course ladder (D27 turn 2; D28 the turn trio + the sidle passage; D29 the two corridor gates) — 34 trials in seven families (solo marches, defiles, crossings, overtakes, balls, swaps+multi, the passage four) × levels L1–L4 (40/80/160/320 men per cohort), geometry scaled WITH the level so every size marches a proportionally identical course.  Conventions are courses.rs' own: plain field, rock walls, muster_at + Watch with order/place, paint before orders.  The ladder's doctrine lives in docs/design/movement_styles.md.
 //! Consumes: battle.rs (Battle/ScenarioSpec/muster_at/order_place), courses.rs (Watch, shape), sim-data (tables).  Run by tests/movement_bench.rs, the gates and the bridge's load_trial.
 
 use crate::battle::{Battle, ScenarioSpec};
@@ -19,6 +19,9 @@ pub const TRIALS: &[&str] = &[
     "DEFILE-WIDE",
     "DEFILE-NARROW",
     "DEFILE-SNAKE",
+    "DEFILE-CLOSE",
+    "DEFILE-FILE",
+    "DEFILE-CANT",
     // crossings
     "CROSS-0",
     "CROSS-45",
@@ -57,7 +60,8 @@ pub const TRIALS: &[&str] = &[
 pub fn family(id: &str) -> &'static str {
     match id {
         "SOLO-PLAIN" | "SOLO-BOULDERS" | "SOLO-SCATTER" => "solo",
-        "DEFILE-WIDE" | "DEFILE-NARROW" | "DEFILE-SNAKE" => "defile",
+        "DEFILE-WIDE" | "DEFILE-NARROW" | "DEFILE-SNAKE" | "DEFILE-CLOSE" | "DEFILE-FILE"
+        | "DEFILE-CANT" => "defile",
         "CROSS-0" | "CROSS-45" | "CROSS-90" | "CROSS-135" | "CROSS-UNEQUAL" | "CONVERGE-3"
         | "CONVERGE-4" | "CROSS-PILE" => "cross",
         "OVERTAKE-OPEN" | "OVERTAKE-DEFILE" | "OVERTAKE-COLUMN" => "overtake",
@@ -76,6 +80,7 @@ pub fn window_ticks(id: &str, level: usize) -> usize {
         "SOLO-PLAIN" => 1900,
         "SOLO-BOULDERS" | "SOLO-SCATTER" => 2100,
         "DEFILE-WIDE" | "DEFILE-NARROW" => 2700,
+        "DEFILE-CLOSE" | "DEFILE-FILE" | "DEFILE-CANT" => 2700,
         "DEFILE-SNAKE" => 3300,
         "CROSS-0" | "CROSS-45" | "CROSS-90" | "CROSS-135" => 2400,
         "CROSS-UNEQUAL" | "CONVERGE-3" | "CONVERGE-4" | "CROSS-PILE" => 2400,
@@ -292,6 +297,54 @@ pub fn build_trial(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             b.core_mut().field.tiles.fill(0);
             let gt = ((w_front * 1.15) / 32.0).round().max(3.0) as i64;
             wall_with_gap(&mut b, 37, 38, gt);
+            let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
+            b.form_mut(fi).facing0 = Some(0.0);
+            watches.push(watch("solo", fi, Some((1900.0, 800.0))));
+        }
+        "DEFILE-FILE" => {
+            b.core_mut().field.tiles.fill(0);
+            // D29: the corridor fits only the FOLDED block — the outer files step back half a rank and in (the fold), the pitch relaxing after; the drawn frontage cannot pass at any pitch
+            let br = tables::unit("pawnL").body_r * 2.0;
+            let min_p = br + 1.5;
+            let width = |cols: u32, p: f64| (cols as f64 - 1.0) * p + br;
+            let fold_cols = files.div_ceil(2);
+            let gt = ((width(fold_cols, min_p) + width(files, min_p)) / 2.0 / 32.0)
+                .round()
+                .max(2.0) as i64;
+            wall_with_gap(&mut b, 37, 38, gt);
+            let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
+            b.form_mut(fi).facing0 = Some(0.0);
+            watches.push(watch("solo", fi, Some((1900.0, 800.0))));
+        }
+        "DEFILE-CLOSE" => {
+            b.core_mut().field.tiles.fill(0);
+            // D29: the corridor fits the CLOSED ranks but not the drawn frontage — the pitch compresses, no fold.  D30: one tile under the drawn width (the probe's envelope reads gap+40: the walk's margin), so the compression is forced at every level and no fold is ever honest
+            let br = tables::unit("pawnL").body_r * 2.0;
+            let width = |cols: u32, p: f64| (cols as f64 - 1.0) * p + br;
+            let gt = ((width(files, tables::unit("pawnL").spacing) / 32.0).floor() as i64 - 1)
+                .clamp(2, 12);
+            wall_with_gap(&mut b, 37, 38, gt);
+            let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
+            b.form_mut(fi).facing0 = Some(0.0);
+            watches.push(watch("solo", fi, Some((1900.0, 800.0))));
+        }
+        "DEFILE-CANT" => {
+            b.core_mut().field.tiles.fill(0);
+            // D29: a NARROW DIAGONAL channel — the drawn square front cannot thread it at any pitch or fold: the footprint wheels to the channel's skew for the passage, then realigns on exit
+            let cols_f = b.core().field.cols;
+            let rows_f = b.core().field.rows as i64;
+            let last = rows_f - 1;
+            tile_rect(&mut b, 28, 0, 43, last, 3);
+            let (ra, rb, ca, cb, wd) = (4i64, 42i64, 28i64, 43i64, 3i64);
+            for c in ca..=cb {
+                let rr = ra as f64 + ((c - ca) as f64 * (rb - ra) as f64) / (cb - ca) as f64;
+                for kk in -(wd >> 1)..(wd >> 1) + 1 {
+                    let r = rr.round() as i64 + kk;
+                    if r >= 0 && r < rows_f {
+                        b.core_mut().field.tiles[(r as usize) * cols_f + c as usize] = 0;
+                    }
+                }
+            }
             let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
             b.form_mut(fi).facing0 = Some(0.0);
             watches.push(watch("solo", fi, Some((1900.0, 800.0))));
