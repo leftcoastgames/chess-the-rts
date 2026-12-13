@@ -66,6 +66,83 @@ pub fn line_cost(
     }
     c
 }
+/// D33: the drill route — the fewest straight legs that clear the ground.
+/// Greedy farthest-visibility over the string-pulled waypoints: from the
+/// current point take the farthest waypoint that every intermediate original
+/// point stays within half a tile of, and whose leg `line_cost` clears the
+/// hard floor (a simplification can only straighten where the block
+/// genuinely fits).  Charges its line costs to core.work like any other
+/// plan-time search, so the determinism budget stays honest.
+fn simplify_route(
+    core: &mut CoreState,
+    ax: f64,
+    ay: f64,
+    out: &[(f64, f64)],
+    want: f64,
+) -> Vec<(f64, f64)> {
+    let tol = cfg::TILE as f64 * 0.5;
+    let mut pts = Vec::with_capacity(out.len() + 1);
+    pts.push((ax, ay));
+    pts.extend_from_slice(out);
+    let n = pts.len();
+    let mut keep = vec![false; n];
+    keep[0] = true;
+    keep[n - 1] = true;
+    let mut i = 0usize;
+    while i + 1 < n {
+        let mut j = n - 1;
+        while j > i + 1 {
+            if chord_ok(&pts, i, j, tol)
+                && line_cost(core, pts[i].0, pts[i].1, pts[j].0, pts[j].1, want, 0.0) >= 0.0
+            {
+                break;
+            }
+            j -= 1;
+        }
+        keep[j] = true;
+        i = j;
+    }
+    let mut r = Vec::new();
+    for (k, p) in pts.iter().enumerate() {
+        if keep[k] && k > 0 {
+            r.push(*p);
+        }
+    }
+    if std::env::var("ROUTE_DEBUG").as_deref() == Ok("1") {
+        let legs: Vec<String> = r
+            .iter()
+            .map(|p| format!("({:.0},{:.0})", p.0, p.1))
+            .collect();
+        println!(
+            "ROUTE {} -> {} legs: {}",
+            out.len(),
+            r.len(),
+            legs.join(" ")
+        );
+    }
+    r
+}
+
+/// every original point strictly between i and j stays within `tol` of the chord i→j
+fn chord_ok(pts: &[(f64, f64)], i: usize, j: usize, tol: f64) -> bool {
+    let (ax, ay) = (pts[i].0, pts[i].1);
+    let (bx, by) = (pts[j].0, pts[j].1);
+    let dx = bx - ax;
+    let dy = by - ay;
+    let len2 = dx * dx + dy * dy;
+    if len2 < 1e-9 {
+        return false;
+    }
+    for p in &pts[i + 1..j] {
+        let t = (((p.0 - ax) * dx + (p.1 - ay) * dy) / len2).clamp(0.0, 1.0);
+        let (qx, qy) = (ax + dx * t, ay + dy * t);
+        if (p.0 - qx) * (p.0 - qx) + (p.1 - qy) * (p.1 - qy) > tol * tol {
+            return false;
+        }
+    }
+    true
+}
+
 /// The three ways _planRoute can answer (the JS returns an array, null, or
 /// undefined — three distinct meanings).
 pub enum PlanOutcome {
@@ -153,8 +230,22 @@ impl Battle {
         } else {
             0.0
         };
-        let Some(cells) = Battle::astar(core, ax, ay, gx, gy, want, floor, k_eff) else {
+        let mut cells = Battle::astar(core, ax, ay, gx, gy, want, floor, k_eff);
+        if cells.is_none() && floor > 0.0 {
+            // the stance floor starves the search (a channel thinner than the column stance, a sliver thread): fall back to the walkable-anywhere search — the corridor law folds the block to what the ground holds.  The old goal-point fallback here is what made the anchor GHOST through walls.
+            cells = Battle::astar(core, ax, ay, gx, gy, want, 0.0, k_eff);
+        }
+        let Some(cells) = cells else {
             // no way for the block: a lone man can still walk it, and then the straight line is fine; otherwise the goal point alone is the route, priced above any real detour so the caller prefers what it had
+            if std::env::var("PLAN_DEBUG").as_deref() == Ok("1") {
+                println!(
+                    "  PLAN astar=NONE floor={:.0} want={:.0} walkable0={} style={:?}",
+                    floor,
+                    want,
+                    crate::movement::line_walkable(&core.field, ax, ay, gx, gy, 0.0),
+                    core.movement_style
+                );
+            }
             if crate::movement::line_walkable(&core.field, ax, ay, gx, gy, 0.0) {
                 return PlanOutcome::Straight;
             }
@@ -223,6 +314,10 @@ impl Battle {
             fy = pts[j].1;
             base = cost[j];
             i = j;
+        }
+        // D33 SMOOTH: the drill route — collapse the tile zigzag into the fewest straight legs that still clear the ground (half-a-tile chord tolerance, every candidate leg re-tested at the search's hard floor), so the column movement fires once per real turn instead of jittering at octile vertices.  The references keep their exact routes (law B's ruling).
+        if core.movement_style == crate::styles::Style::Smooth && out.len() > 2 {
+            out = simplify_route(core, ax, ay, &out, want);
         }
         let mut total = 0.0f64;
         fx = ax;

@@ -354,15 +354,18 @@ impl Battle {
             // JS `Math.sqrt(...) || 1` — a zero-guard, not a clamp
             let d_raw = (dx * dx + dy * dy).sqrt();
             let d = if d_raw == 0.0 { 1.0 } else { d_raw };
-            let (f_speed, pending, creep) = {
+            let (f_speed, pending, creep, seam) = {
                 let f = form(core, world, fi);
-                (f.speed, f._plan_pending, f.creep_mul)
+                (f.speed, f._plan_pending, f.creep_mul, f._seam_slow)
             };
             // D27 GOVERNED: the governor's cruise factor scales the whole pace; 0 is the not-set default of the other styles (BASE etc. never write it — their march is at full pace)
             let creep_eff = if creep > 0.0 { creep } else { 1.0 };
-            let v_full = f_speed * cfg::WALK_ANCHOR * terr * creep_eff;
+            // D33: the column takes the wheel at a walk — the anchor eases while a bend seam is live (styles.rs sets the flag; 0 is the not-set default)
+            let seam_eff = if seam > 0.0 { seam } else { 1.0 };
+            let v_full = f_speed * cfg::WALK_ANCHOR * terr * creep_eff * seam_eff;
             let v_stop = (2.0 * (v_walk / cfg::ANCHOR_DECEL) * (d_rem - 0.3).max(0.0)).sqrt()
-                * creep_eff.sqrt();
+                * creep_eff.sqrt()
+                * seam_eff.sqrt();
             let v = if pending {
                 0.0
             } else {

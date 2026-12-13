@@ -222,7 +222,10 @@ impl Battle {
     /// directions at ± the blend window, averaged): exact on straight legs, swinging through the
     /// intermediate at a vertex — the seam sweeps front to back as the block advances.  Each rank's
     /// cant from the footprint is the nearest-edge fold of the local march offset (<= 45 degrees,
-    /// deadbanded), scaled by the march's engagement.
+    /// deadbanded), scaled by the march's engagement.  Returns the slots, the
+    /// deepest row cant applied this tick (radians), and whether the formation is
+    /// SHEARING (rows disagreeing — a seam is inside the block; that, not the
+    /// uniform stance, is the wheel-in-progress that eases the pace).
     #[allow(clippy::too_many_arguments)] // the mirrored signature family (narrow_slots)
     pub fn bend_slots(
         core: &CoreState,
@@ -238,12 +241,23 @@ impl Battle {
         lat_facing: f64,
         engagement: f64,
         anchor_arc: f64,
-    ) -> Vec<(f64, f64)> {
+    ) -> (Vec<(f64, f64)>, f64, bool) {
         let (rows, depths, m_lat, m_dep) = narrow_rows(files, ranks, pitch, dep, min_row, fold, n);
         let lens = form(core, world, fi)._route_len.clone().unwrap_or_default();
         let total = lens.last().copied().unwrap_or(0.0);
-        let w = (dep * cfg::BEND_BLEND_RANKS).max(8.0);
+        // D33: the seam window is the block's HALF-FRONTAGE (floored at the rank blend) — the classic wheel: the swing spreads over the outer man's own natural sweep distance, so the ranks never chase a target moving faster than a walk
+        let cols = files.saturating_sub(fold);
+        let front = if cols <= 1 {
+            min_row
+        } else {
+            (cols as f64 - 1.0) * pitch + min_row
+        };
+        let w = (front * cfg::BEND_BLEND_FRONT)
+            .max(dep * cfg::BEND_BLEND_RANKS)
+            .max(8.0);
         let mut slots = Vec::with_capacity(n);
+        let mut max_cant: Option<f64> = None;
+        let mut min_cant: Option<f64> = None;
         'rows: for (r, row) in rows.iter().enumerate() {
             let back = depths[r] - m_dep;
             let s = anchor_arc - back;
@@ -276,6 +290,14 @@ impl Battle {
                 cant = 0.0;
             }
             cant *= engagement;
+            max_cant = Some(match max_cant {
+                Some(m) => m.max(cant),
+                None => cant,
+            });
+            min_cant = Some(match min_cant {
+                Some(m) => m.min(cant),
+                None => cant,
+            });
             let bb = crate::battle::norm_a(lat_facing + cant);
             let (fx, fy) = (v8_trig::cos(bb), v8_trig::sin(bb));
             let (rx, ry) = (-fy, fx);
@@ -287,7 +309,15 @@ impl Battle {
                 }
             }
         }
-        slots
+        // the deepest |cant| (the law's number) and the SHEAR: rows disagreeing by more than the deadband means a seam is inside the block — the wheel in progress
+        let deepest = max_cant
+            .map_or(0.0, |m| m.abs())
+            .max(min_cant.map_or(0.0, |m| m.abs()));
+        let shearing = match (max_cant, min_cant) {
+            (Some(a), Some(b)) => a - b > cfg::NARROW_STANCE_DEADBAND,
+            _ => false,
+        };
+        (slots, deepest, shearing)
     }
 
     /// computeSlots' static path (D26): the close-order lattice at the
@@ -314,11 +344,23 @@ impl Battle {
             let f = form(core, world, fi);
             (f.dest, f._route.is_some(), f._route_s, f.narrow_cant)
         };
-        // D32: the bend stands down inside the release window — the front rows' arcs extend PAST the goal, and the endgame must hand the men their true places (the drawn lattice at the anchor ≈ the destination) instead of walking them backward through the arrived ranks
+        // D32: the bend stands down inside the release window — but only once the WHOLE block fits the remaining route (D33): a long column's head lands while its tail is still on the old legs — freeing the slots then drags the tail off the road (the L2 furball)
         let near_goal = dest_set.is_some() && {
             let f = form(core, world, fi);
             let g = dest_set.unwrap();
-            ((f.anchor_x - g.0).powi(2) + (f.anchor_y - g.1).powi(2)).sqrt() < 150.0
+            let d_goal = ((f.anchor_x - g.0).powi(2) + (f.anchor_y - g.1).powi(2)).sqrt();
+            if d_goal >= 150.0 {
+                false
+            } else {
+                let cols = f.files.saturating_sub(f.narrow_fold).max(1);
+                let ranks_now = f.slot_count.div_ceil(cols as usize) as f64;
+                let total = f
+                    ._route_len
+                    .as_ref()
+                    .and_then(|l| l.last().copied())
+                    .unwrap_or(0.0);
+                total - f._route_s < ranks_now * f.depth
+            }
         };
         let narrow = {
             let f = form(core, world, fi);
@@ -331,7 +373,7 @@ impl Battle {
         {
             // D32 the propagating bend: each row rides its own arc along the route — a straight route degenerates to the uniform edge-on stance (narrow or not: the committed pitch/fold ride inside)
             let min_row = tables::unit(form(core, world, fi).dominant).body_r * 2.0 + 1.5;
-            Self::bend_slots(
+            let (slots, _max_cant, shearing) = Self::bend_slots(
                 core,
                 world,
                 fi,
@@ -345,7 +387,10 @@ impl Battle {
                 facing,
                 g_now,
                 arc,
-            )
+            );
+            // D33: the column takes the wheel at a walk — the anchor eases ONLY while the rows DISAGREE (a seam inside the block); a uniformly canted stance marches at full pace.  The flag rides the one-tick lag like creep_mul.
+            form_mut(core, world, fi)._seam_slow = if shearing { cfg::SEAM_SLOW } else { 0.0 };
+            slots
         } else if narrow {
             let (p, fo, min_row) = {
                 let f = form(core, world, fi);

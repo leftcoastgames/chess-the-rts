@@ -7,6 +7,7 @@ use sim_core::courses;
 /// PARADE posed + ordered (the course's own watch orders), stepped to `ticks`.
 fn parade(ticks: u64) -> Battle {
     let (mut b, watches) = courses::build_course("PARADE", 1);
+    b.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
     for wch in &watches {
         if let Some((ox, oy)) = wch.order {
             b.order_move(wch.formation, ox, oy);
@@ -21,6 +22,7 @@ fn parade(ticks: u64) -> Battle {
 /// GAP-WIDE posed + ordered, stepped to `ticks`.
 fn gap_wide(ticks: u64) -> Battle {
     let (mut b, watches) = courses::build_course("GAP-WIDE", 1);
+    b.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
     for wch in &watches {
         if let Some((ox, oy)) = wch.order {
             b.order_move(wch.formation, ox, oy);
@@ -114,6 +116,7 @@ fn order_place_slides_onto_ground() {
 fn a_parked_friend_never_moves_the_target() {
     let run = |blocker_leaves: bool| -> (Battle, usize) {
         let (mut b, watches) = courses::build_course("GAP-WIDE", 1);
+        b.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
         for wch in &watches {
             if let Some((ox, oy)) = wch.order {
                 b.order_move(wch.formation, ox, oy);
@@ -191,6 +194,7 @@ fn a_parked_friend_never_moves_the_target() {
     let (waiting_again, _) = run(false);
     assert_eq!(waiting.trace_hash(), waiting_again.trace_hash());
     let (mut control, watches) = courses::build_course("GAP-WIDE", 1);
+    control.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
     for wch in &watches {
         if let Some((ox, oy)) = wch.order {
             control.order_move(wch.formation, ox, oy);
@@ -219,6 +223,7 @@ fn the_placement_preview_matches_the_real_placement() {
     ];
     for (course, x, y, facing, files) in cases {
         let (mut b, watches) = courses::build_course(course, 1);
+        b.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
         for wch in &watches {
             if let Some((ox, oy)) = wch.order {
                 b.order_move(wch.formation, ox, oy);
