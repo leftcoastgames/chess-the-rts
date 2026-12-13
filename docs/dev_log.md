@@ -777,3 +777,90 @@ map across a transpose — corner-lock + greedy is the honest answer.
 (4) Quadrant gates must measure about the geometric anchor and exempt
 centre-line men: a drifting centroid flags the men standing exactly on the
 boundary (12 of L2's 80 "flips" were that artifact).
+
+## Addendum 0.19 — D29: the corridor law and mobile-to-mobile lanes (2026-12-12)
+
+**The gaps** (the user's eye + the bench).  (1) SMOOTH never narrowed in
+flight: the drawn frontage marched into any gap with only the per-place
+clearance slide as the squeeze — and no trial demanded more (DEFILE-NARROW's
+gap is 1.15× the frontage; 0% contact).  (2) P16's lanes opened only when
+one formation was stationary — `passage_of_lines` hard-assigned the roles
+by `dest.is_none()` and the link excluded a moving stand outright; on
+OVERTAKE-OPEN the overtaker NEVER arrived under the references and the
+contact read 21-91%.
+
+**The build** (the user's two-stage ruling, minimum first).  Corridor law:
+probe the span along the line of march in whole tiles (the pixel walk lied
+by a tile — the clearance map is tile-quantised; caught when L1 compressed
+and L2 didn't, same code), then close ranks (pitch only — the slot indices
+hold, no re-assignment) and fold the MINIMUM number of outer files into
+the inter-rank gaps (the men re-assigned world-relative over the folded
+layout, on fold changes only).  Mobile lanes: roles per pair (the slower
+opens for the faster; ties to the higher index), the link counts the
+closing pace, the ramp on its own `lane_k` field so a mover holding both
+roles never fights its own extension.
+
+**Measured**: CLOSE compresses the pitch 14 → 12.6 with cohesion floor
+94.8 at 10% worst contact (BASE: the slide alone, 0% contact — the slide
+suffices there and SMOOTH's compression costs nothing); FILE folds 3 of 10
+files, frontage 91.9 px inside the 96 px gap, restores, arrives 50.2 s;
+the overtake — BASE 91% contact and the overtaken never completing —
+SMOOTH opens lanes to full, both cohorts complete at 64% worst contact.
+Suite green (19 binaries), witnesses byte-identical, bench matrix
+7 × 34 × 4 regenerated.
+
+**Lessons.**  (1) A probe built on the clearance map inherits its tile
+quantisation — walk the tiles themselves when the walls are tile-aligned.
+(2) State initialised in a helper that runs every tick (`recompute_stats`)
+is not initialised, it is RESET — the corridor's writes were being wiped
+invisibly (the pitch's 13.4/14.0 oscillation was the tell).  (3) The
+minimum-necessary fold is a SOLVER (how many files must fold), not a
+fixed halving — the 10→5 fold moved half the block through itself and
+jammed; the 3-file fold walks the outer men a couple of spacings.
+(4) Two ramps sharing one field is two laws fighting — the mobile stand's
+lanes got their own `lane_k` the moment the roles could coexist.
+
+## Addendum 0.20 — D30: the stance law, the corridor-aware planner (2026-12-13)
+
+**The 90-degree wheel** (the user's eye, twice).  The first column-movement
+candidate (the D-stance) wheeled the FULL bearing offset on wall proximity —
+up to 90 degrees, on ordinary R-drags.  The law as ruled: the wheel is the
+NEAREST EDGE onto the line of march — hard-capped at 45 degrees, engaged
+only by the march's obliqueness (the offset from the footprint axis, an
+8-degree deadband), never by ground proximity.  A 90-degree path turn
+folds the offset to zero: no column movement, just the D28 facing change.
+The wheel is impossible by construction for axis-aligned marches.
+
+**Two probe lies.**  (1) The tile-step lateral walk runs DOWN a diagonal
+channel (143 px measured where the width is 96) — the 8-direction fine
+walk cuts what it measures.  (2) `passable()` carries a body margin — the
+envelope read 168 px where the tiles say 128; the lattice's places need
+tile truth (`cell_at`), so the probes measure the tile map directly.
+
+**The ghost, found.**  The CORR trace nailed the real DEFILE-CANT failure:
+the anchor marching ux=1.00 through the WALL to the goal while the men
+jammed at the face — the planner rejected every sub-frontage gap (want =
+the drawn half-frontage), the A* failed, and the lone-man fallback
+returned the straight line.  The fix: SMOOTH's search plans at the column
+stance (`2\u00b7body_r + margin`) so the fold can honour the route; the
+straight weigher and the string-pull keep the drawn stance.  DEFILE-FILE
+now passes end-to-end: the route threads, the fold engages, restores.
+
+**The privilege is SMOOTH's.**  The style-agnostic version regressed
+BOULDERS BASE to cohesion 0 — the reference anchor threaded boulder
+cracks its block could not hold.  The search's narrow stance is
+corridor-law-gated; the references plan at the drawn want everywhere.
+
+**DEFILE-CLOSE, honestly sized.**  One tile under the drawn width (the
+envelope reads gap+40): the compression is forced at every level, the
+contact is real (62.5/50%), the block dresses on the far side.  The gate
+re-lawed: folds <= 2 (the corner dips), contact <= 70%, floors >= 40.
+
+**The viewer ruling**: the R-drag places fronts at BOTH LOD bands — the
+band gate retired (at 1080p the default zoom reads band 1: fronts were
+un-earnable at the default view); a transient ray miss no longer converts
+a front into a move.
+
+**Next**: the propagating bend — the column movement as drilled: the
+pivot is the route VERTEX, each rank turns as it passes it (the user's
+diagram; the bent-lattice slot generator).

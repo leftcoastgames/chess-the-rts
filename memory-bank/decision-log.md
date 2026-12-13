@@ -520,3 +520,85 @@ retire.  In force from D28:
    references never opens lanes and stretches the mover).  The full bench
    matrix regenerates with the report at landing.
 
+## D29 — 2026-12-12 — the corridor law (the JIT narrowing) and mobile-to-mobile lanes
+
+Ruled by the user from two SMOOTH gaps seen in free play and the bench.
+Both laws are SMOOTH-only — the references stay byte-identical.  In force
+from D29:
+
+1. **The corridor law (styles.rs `smooth_corridor`)**: a marching SMOOTH
+   cohort narrows in flight by the MINIMUM necessary to fit the ground
+   ahead, as a just-in-time transformation — no phase, no snap.  The
+   corridor is probed along the line of march (the anchor plus the
+   look-ahead; the span walked in whole tiles, exact against the
+   tile-aligned walls — the clearance map is tile-quantised and lies by up
+   to a tile either way).  Two stages, minimum first, per the ruling:
+   **close ranks** — the lateral pitch compresses to fit (no man changes
+   his relative place; no re-assignment); when even the closed ranks
+   cannot fit, **the fold** — the minimum number of OUTER files steps back
+   into the inter-rank gaps and in to the inner edge (`narrow_slots`), the
+   ranks opening to hold the bodies (`min_row` = the body diameter + skin:
+   the half-depth interstice overlapped the contact distance and jammed —
+   measured, then fixed), the men re-assigned world-relative over the
+   folded layout on each fold-count change (only then).  Restore in
+   reverse as the corridor widens (hysteresis `NARROW_WIDEN`; the fold
+   fires within `NARROW_LOOK_T`/`NARROW_LOOK_MIN` of the ground).  The
+   destination lattice stays the drawn shape; the per-place clearance
+   slide remains the sub-place fallback.
+2. **Mobile-to-mobile lanes (passage.rs)**: P16's roles are per-pair, not
+   per-formation — a MOVING cohort yields to a faster mover on its course
+   (the slower opens for the faster; ties to the higher index) and opens
+   lanes on the line of march while both keep marching.  The link's
+   closing pace counts the stand's own motion (`(p.av − h.av)·road` — for
+   a standing stand this is byte-identical to before); the plan's
+   per-place offsets ride the moving cloud unchanged.  The mobile stand's
+   ramp lives on its own field (`lane_k`) — the extension keeps `pass_k` —
+   so a mover holding both roles never fights itself; the stationary
+   path's `pass_k` semantics are untouched.
+3. **The trials** grow to 34: DEFILE-CLOSE (the corridor fits the closed
+   ranks only — the pitch compresses, no fold) and DEFILE-FILE (the
+   corridor fits only the folded block — the fold fires, restores after).
+   The gates (`tests/smooth.rs`, eight): the corner law, the quadrant law,
+   order preservation, no-collapse, the arrival turn, the turn in place,
+   the march-frame road, the pitch-without-fold gate, the fold-and-restore
+   gate, the mobile-lane overtake gate, determinism.
+4. Measured (the gates): CLOSE compresses the pitch 14 → 12.6 at 10%
+   worst contact, cohesion floor 94.8; FILE folds 3 of 10 files (the
+   minimum), frontage 91.9 px inside the 96 px gap, restores, arrives at
+   50.2 s; the overtake — where BASE's overtaker never arrives and the
+   contact reads 91% — SMOOTH's overtaken cohort opens lanes to full and
+   BOTH cohorts complete at 64% contact.  Bench matrix 7 × 35 × 4,
+   regenerated at landing.
+
+
+## D30 — 2026-12-13 — the stance law (column movements) and the corridor-aware planner
+
+Ruled by the user from free play: a 90-degree wheel on ordinary R-drags,
+then the ghost march (the anchor through the wall, the men at the face).
+SMOOTH-only.  In force from D30:
+
+1. **The stance law**: the wheel is the nearest EDGE onto the line of
+   march — capped at 45 degrees, engaged only by the march's obliqueness
+   (the offset from the footprint axis, deadband ~8 degrees), never by
+   ground proximity.  A 90-degree path turn folds the offset to zero: no
+   column movement, just the D28 facing change.  Equal-and-opposite
+   realignment on exit; the arrival turn restores the drawn facing.
+2. **The corridor-aware planner (routes.rs)**: SMOOTH's A* plans at the
+   column stance (`2*body_r + margin`) — the corridor law can honour the
+   route it draws.  The straight weigher and the string-pull keep the
+   drawn stance.  The references plan at the drawn want everywhere (the
+   style-agnostic version regressed BOULDERS BASE to cohesion 0: the
+   search's narrow stance is a SMOOTH privilege).
+3. **The probes measure tile truth** in 8 directions (a diagonal
+   channel's width only shows in a walk that cuts it; `passable()`'s body
+   margin lied by 40 px).  The fold RELAXES when the wider stance fits.
+4. **The trials** stand at 35 (DEFILE-CLOSE re-sized one tile under the
+   drawn width; DEFILE-FILE threads end-to-end; DEFILE-CANT parked for
+   the propagating bend).  The gates re-lawed from measurement: CLOSE —
+   compression forced, folds <= 2 (the corner dips), contact <= 70%,
+   floors >= 40; FILE unchanged (the fold engages, restores, arrives).
+5. **The viewer ruling**: the R-drag places fronts at BOTH LOD bands;
+   a transient pick miss no longer degrades a front into a move.
+
+Next (ruled, not built): the propagating bend — the pivot is the route
+VERTEX; each rank turns as it passes it; the bent-lattice generator.
