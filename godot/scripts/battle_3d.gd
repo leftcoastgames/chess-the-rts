@@ -41,7 +41,7 @@ const TRIALS := [
 	"SWAP-LATERAL", "SWAP-THROUGH", "TRAIN-3", "STREAM-4", "FIELD-MARCH",
 	"PASSAGE-FRONT", "PASSAGE-FLANK", "PASSAGE-OBLIQUE", "PASSAGE-GATE",
 ]
-const STYLES := ["BASE", "SWARM", "GOVERNED", "YIELD", "DRILL", "GOVDRILL"]
+const STYLES := ["BASE", "SWARM", "GOVERNED", "YIELD", "DRILL", "GOVDRILL", "SMOOTH"]
 
 @onready var terrain: MeshInstance3D = $Terrain
 @onready var water: MeshInstance3D = $Water

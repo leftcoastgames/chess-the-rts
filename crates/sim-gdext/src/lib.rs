@@ -21,13 +21,19 @@ unsafe impl ExtensionLibrary for ChessSimExtension {}
 #[class(base = Node)]
 pub struct SimHost {
     battle: Option<Battle>,
+    /// the style the next load starts under (the dial before there is a battle; order-time laws need it set before the orders)
+    pending_style: Option<Style>,
     base: Base<Node>,
 }
 
 #[godot_api]
 impl INode for SimHost {
     fn init(base: Base<Node>) -> Self {
-        Self { battle: None, base }
+        Self {
+            battle: None,
+            pending_style: None,
+            base,
+        }
     }
 }
 
@@ -46,6 +52,9 @@ impl SimHost {
     #[func]
     pub fn load_course(&mut self, course: String, level: i32) {
         let (mut b, watches) = courses::build_course(&course, level.max(1) as usize);
+        if let Some(s) = self.pending_style {
+            b.set_style(s);
+        }
         for wch in &watches {
             if let Some((ox, oy)) = wch.order {
                 b.order_move(wch.formation, ox, oy);
@@ -63,7 +72,11 @@ impl SimHost {
     #[func]
     pub fn load_trial(&mut self, trial: String, level: i32) {
         let id = trial.to_string();
-        let (b, _watches) = trials::setup_trial(&id, level.max(1) as usize);
+        let (b, _watches) = trials::setup_trial_with(
+            &id,
+            level.max(1) as usize,
+            self.pending_style.unwrap_or(Style::Base),
+        );
         self.battle = Some(b);
     }
 
@@ -94,21 +107,27 @@ impl SimHost {
         a
     }
 
-    /// Set the movement style by its key ("BASE" … "GOVDRILL").  Ignored
-    /// while no battle is loaded.
+    /// Set the movement style by its key ("BASE" … "SMOOTH").  Applies to the
+    /// live battle AND is remembered for the next load — order-time laws
+    /// (SMOOTH's world-relative assignment) need the style before the orders.
     #[func]
     pub fn set_style(&mut self, key: String) {
-        if let (Some(b), Some(s)) = (self.battle.as_mut(), Style::from_key(&key)) {
-            b.set_style(s);
+        if let Some(s) = Style::from_key(&key) {
+            self.pending_style = Some(s);
+            if let Some(b) = self.battle.as_mut() {
+                b.set_style(s);
+            }
         }
     }
 
-    /// The current movement style's key ("" while no battle is loaded).
+    /// The current movement style's key (the dial's pending style while no battle is loaded).
     #[func]
     pub fn style_key(&self) -> String {
-        self.battle
-            .as_ref()
-            .map_or(String::new(), |b| b.style().key().to_string())
+        if let Some(b) = self.battle.as_ref() {
+            return b.style().key().to_string();
+        }
+        self.pending_style
+            .map_or(String::new(), |s| s.key().to_string())
     }
 
     /// Advance the simulation one fixed tick (1/30 s).  The view calls this on
