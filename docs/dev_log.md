@@ -936,3 +936,59 @@ axis-aligned marches (the deadband + the fold) and the references never
 enter the bent path.
 
 
+## Addendum 0.23 — D33: the drill route, the shear-paced wheel, the front-rank metric (2026-12-13)
+
+**The two viewer complaints, decoded.**  (1) "A series of rapid 5-degree
+turns": the A*'s tile path zigzags at octile granularity and every surviving
+vertex is an order the bend obeys — the engine was obeying a jittery order.
+Fix: the drill route — a greedy farthest-visibility pass over the string-pulled
+waypoints (SMOOTH only): from each point take the farthest waypoint that every
+intermediate original point stays within half a tile of AND whose leg
+`line_cost` clears the search's hard floor; a simplification can only
+straighten where the block genuinely fits.  (2) "The formation degenerates
+into a blob": the seam window was half a rank depth (a 40-degree swing in 0.3 s
+— the outer men's slots swept faster than a walk) and the anchor never eased.
+Fix: the window is the block's HALF-FRONTAGE (the classic wheel — the swing
+spreads over the outer man's own sweep distance) and the anchor runs SEAM_SLOW
+(0.5x) while — and only while — the rows DISAGREE (the shear; a uniformly
+canted stance marches at full pace; `bend_slots` now returns the deepest cant
+and the shear flag).
+
+**The four bugs the traces found.**  (a) The span sampler lied twice: the
+8-direction MIN read the wall face ahead on the open approach (spurious full
+folds — fold 9 of 10 on a straight march) and the oblique crossing inside a
+skewed channel; replaced by `span_dir` — the span ACROSS THE ROUTE'S OWN
+BEARING (the block must fit across the line it will actually march).
+(b) The planner's desperation fallback returned the GOAL ALONE as the route
+when the stance-floor A* failed — the anchor ghosted through walls by
+construction; now the search retries at floor 0 (the corridor law folds to
+what the ground holds) before any fallback.  (c) The DEFILE-CANT carve was
+DISCONNECTED at the tile level (3-row band, 2.53 rows per column — adjacent
+columns shared no rows and the no-corner-cutting rule forbids the diagonals):
+the trial was impossible; rebuilt as a true 45-degree carve (adjacent columns
+share rows; perpendicular width ~68 px).  (d) The commitment churned on
+replans (7→9 mid-march — each replan re-committed); it is now MONOTONE
+(replans may deepen, never relax — the width relaxes only in the arrival
+release) and the cascade gained URGENCY (when the ground ahead cannot hold the
+current shape, folding through the crush beats jamming at the wall — the old
+settle-gate deadlocked wide in front of the gap it had to thread).
+
+**The front-rank metric (the gate).**  After the march: dress 2 s, then the
+front rank must read as a straight line perpendicular to the travel direction
+(along-dev <= 0.6 spacing) with rank-wide lateral span, the ranks behind at the
+rank depth (gap err <= 45%), each straight (dev <= 0.75 spacing), and the block
+recovered to cohesion >= 60 — the urgent-fold crush may dip the floor, never
+the end state.
+
+**SMOOTH is the product default** (the bridge's pending style, the engine's
+`Battle::new`, the viewer's dial order and boot style, the bench smoke subset,
+a smoke assert: a fresh host marches SMOOTH untouched).  The reference styles
+keep their batteries via explicit `setup_trial_with`.
+
+**Measured (DEFILE-CANT, un-parked).**  L1: max |cant| 45.0 (the cap), floor
+37.2, arrives 96 s, the metric: 4 bands, front dev 0.1 px, gap err 0.0 px,
+rank dev 0.1 px.  L2 (80 men, the deeper column): arrives 117 s, the metric
+front dev 0.4 px / gap err 0.1 px.  BASE's contrast rows print un-bent (floors
+17.4 / 0.0).  The battery is 10/10 green; the smokes hold (35 trials, the dial,
+PARADE_T30 unchanged, the SMOOTH default asserted, both divergence witnesses).
+

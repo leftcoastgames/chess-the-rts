@@ -652,3 +652,40 @@ the canted-solve tuning is the open piece.  The battery (9 gates) green;
 the references never enter the bent path.
 
 
+
+## D33 — 2026-12-13 — the drill route, the shear-paced wheel, the front-rank metric; SMOOTH is the default
+
+Four rulings from the viewer, one law each.  (1) THE DRILL ROUTE: the
+march is executed against the route SIMPLIFIED to the fewest straight legs
+that clear the ground (greedy farthest-visibility, half-a-tile chord
+tolerance, every candidate leg re-tested at the search's hard floor) — the
+column movement fires once per REAL turn, never at octile jitter.  SMOOTH
+only; the references keep their exact routes.  (2) THE WHEEL'S TEMPO: the
+seam window is the block's HALF-FRONTAGE and the anchor eases 0.5x ONLY
+while the rows disagree (the shear) — a uniformly canted stance marches at
+full pace; the wheel is a local, transient event, not a march-wide crawl.
+(3) THE FRONT-RANK METRIC is the gate: after the march the front rank is a
+straight line perpendicular to the travel (<= 0.6 spacing), the ranks
+behind hold the rank depth and straightness, and the block recovers to
+cohesion >= 60 — the DEFILE-CANT gate un-parked on it.  (4) SMOOTH IS THE
+PRODUCT DEFAULT: the bridge, the engine ctor, the viewer's dial and boot,
+the bench smoke subset, and a smoke assert all default to it; the
+references retire toward exhibits.
+
+Engineering truths banked with the rulings: the span across a march is
+measured ACROSS THE ROUTE'S OWN BEARING (an 8-direction min lies twice —
+the wall face ahead on open ground, the oblique crossing in a skewed
+slot); the stance-floor A* falls back to floor 0 (never to the goal ghost
+— the old desperation fallback ghosted anchors through walls); the DEFILE-
+CANT carve must be tile-CONNECTED (a 2.53-rows-per-column strip is not a
+corridor — rebuilt at 45 degrees, ~68 px); the width commitment is
+MONOTONE against replans (deepen, never relax — the release owns the
+relax) and the fold cascade carries URGENCY (the ground ahead demands the
+fold now: fold through the crush, never deadlock wide at the wall).
+
+Measured: DEFILE-CANT L1 arrives 96 s / L2 117 s through the diagonal with
+max |cant| at the 45-degree cap, the metric reading front dev 0.1 / 0.4 px,
+rank gap err 0.0 / 0.1 px — the drill-book end state to a tenth of a
+pixel.  The battery 10/10; PARADE_T30 and every reference witness
+unchanged; SMOKE_TRIALS OK with the SMOOTH-default assert.
+

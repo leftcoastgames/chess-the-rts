@@ -368,6 +368,39 @@ as long as its neutralizations stay maintainable.
 - Cost: SMOOTH ≈ GOVDRILL per tick (~+15% over BASE at L1; the passage
   courses dominate the bill everywhere).
 
+### The D29–D33 corridor/stance/bend facts (2026-12-13)
+
+- The span a march must fit is measured ACROSS THE ROUTE'S OWN BEARING
+  (`span_dir`) — an 8-direction min walk lies twice: on the open approach
+  it reads the wall face ahead (spurious full folds — fold 9 of 10 on a
+  straight march), and inside a skewed channel it reads the oblique
+  crossing instead of the slot's width.
+- The stance-floor A* (`routes.rs` `plan_route_inner`) retries at floor 0
+  before any fallback.  The old desperation fallback returned the GOAL
+  ALONE as the route — the anchor ghosted through walls by construction.
+- The width commitment is MONOTONE against replans (a replan may deepen
+  the fold, never relax it — the arrival release owns the relaxation) and
+  the fold cascade carries URGENCY: when the remaining route cannot hold
+  the current shape, fold through the crush — a settle-gate paused by its
+  own crush deadlocks wide in front of the gap it must thread.
+- The seam-slow trigger is the SHEAR (rows disagreeing past the deadband),
+  never the march engagement (`narrow_cant` is 0..1 on EVERY march).  The
+  seam window is the block's half-frontage; the wheel is a local transient.
+- A diagonal carve in a trial must be tile-CONNECTED: adjacent carve
+  columns must share rows (the A*'s no-corner-cutting rule forbids the
+  diagonal steps) — a 2.53-rows-per-column strip is not a corridor.
+- The march executes against the SIMPLIFIED route (greedy farthest-
+  visibility, half-a-tile chord, every leg re-tested at the hard floor) —
+  SMOOTH only.  The reference batteries (courses_gate, order_roundtrip,
+  formation_orders, line_up) PIN BASE explicitly: `Battle::new` defaults
+  to SMOOTH and a battery that relies on the default now tests the wrong
+  march (the bars were calibrated for the references).
+- Bench artifacts: `RUN_BENCH=1 BENCH_OUT=/tmp cargo test --release -p
+  sim-core --test movement_bench` (levels 1–2; `RUN_L34` adds 3–4), the
+  CSV consumed by `tools/bench_report.py` (the header's level legend is
+  generated from the rows).
+
+
 ### 02a-1 step-A lessons (Member → entity, 2026-12-09)
 
 - **bevy_ecs 0.20 has NO `World::get_many_mut`** — disjoint entity fetches go
