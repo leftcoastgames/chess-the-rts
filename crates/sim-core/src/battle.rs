@@ -305,6 +305,8 @@ pub struct Formation {
     pub _at_foe: bool,
     /// JS `_creepMul` — the stall-creep pace factor
     pub creep_mul: f64,
+    /// D33: the seam-slow cruise factor (SEAM_SLOW while a bend seam is live; 0.0 = full pace — the not-set default, like creep_mul)
+    pub _seam_slow: f64,
     /// JS `_stallY` — the stall-clock anchor's y (with `_stallX`)
     pub _stall_y: Option<f64>,
     /// JS `enemyGap` — edge-to-edge distance to the nearest enemy (plan 03)
@@ -365,6 +367,7 @@ impl Formation {
             foe_near: None,
             _at_foe: false,
             creep_mul: 0.0,
+            _seam_slow: 0.0,
             _stall_y: None,
             enemy_gap: 9999.0,
             in_contact_t: 0.0,
@@ -471,7 +474,7 @@ pub struct CoreState {
     pub rng: Mulberry32,
     pub time: f64,
     pub tick: u64,
-    /// D27: the movement-style dial (see styles.rs).  DEFAULT BASE.
+    /// D27: the movement-style dial (see styles.rs).  DEFAULT SMOOTH (D33 — the product's march; the tests pick explicitly).
     pub movement_style: Style,
     /// route-search work, this tick and in all (03b `_work`/`_planWork`)
     pub work: f64,
@@ -601,7 +604,7 @@ impl Battle {
             rng,
             time: 0.0,
             tick: 0,
-            movement_style: Style::Base,
+            movement_style: Style::Smooth,
             work: 0.0,
             plan_work: 0.0,
             plan_tick: -1,

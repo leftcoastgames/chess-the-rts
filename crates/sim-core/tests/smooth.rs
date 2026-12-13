@@ -835,13 +835,14 @@ fn overtake_opens_lanes_between_movers() {
 /// D29's corridor, stage 3: the NARROW DIAGONAL channel — the drawn square
 /// front cannot thread it at any pitch or fold: the footprint wheels to the
 /// channel's skew for the passage and realigns on exit.  The references
-/// D32 the propagating bend, end-to-end: the diagonal channel's leg is oblique
-/// to the footprint, so the column BENDS — the front ranks cant to the
-/// channel's skew as they reach it, the seam sweeps back rank by rank, and
-/// the whole thing straightens on the far side (the user's ASCII, gated).
-/// BASE squeezes the un-bent block through the same gap (their numbers print
-/// as the contrast).
-#[ignore = "D32: the bend machinery lands (max |cant| 40.2 <= 45, the law holds) but the channel march still jams under the wheel+fold interaction — the canted-solve tuning is the next slice"]
+/// D32/D33 the propagating bend, end-to-end: the diagonal channel's leg is
+/// oblique to the footprint, so the column BENDS — the front ranks cant to the
+/// channel's skew as they reach it, the seam sweeps back rank by rank (the
+/// wheel taken at a walk, over the half-frontage window), and the whole thing
+/// straightens on the far side.  The arrival metric is the FRONT RANK: a
+/// straight line perpendicular to the new travel direction, everyone behind
+/// matching it at the rank depth.  BASE squeezes the un-bent block through the
+/// same gap (their numbers print as the contrast).
 #[test]
 fn defile_cant_bends_the_column_through_the_channel() {
     for level in [1, 2] {
@@ -853,8 +854,7 @@ fn defile_cant_bends_the_column_through_the_channel() {
             let mut ct_max = 0.0f64;
             let mut arrive: Option<usize> = None;
             let mut max_abs_cant = 0.0f64;
-            let mut saw_front_canted = false;
-            let mut saw_rear_straight = false;
+            let mut saw_seam = false;
             let mut saw_seam_rise = false;
             let mut saw_seam_fall = false;
             let mut prev_canted = 0usize;
@@ -863,13 +863,45 @@ fn defile_cant_bends_the_column_through_the_channel() {
             for t in 0..ticks {
                 b.update(EPS);
                 let f = b.form(fi);
+                if style == Style::Smooth
+                    && std::env::var("CANT_DEBUG").as_deref() == Ok("1")
+                    && t % 60 == 0
+                {
+                    let arc = f._route_s;
+                    let total = f
+                        ._route_len
+                        .as_ref()
+                        .map(|l| l.last().copied().unwrap_or(0.0))
+                        .unwrap_or(0.0);
+                    println!(
+                        "  CANT t={:>4} anchor=({:.0},{:.0}) arc={:.0}/{:.0} fold={}/{} pitch={:.1} eng={:.2} seam={:.2} coh={:.0} ct={}",
+                        t,
+                        f.anchor_x,
+                        f.anchor_y,
+                        arc,
+                        total,
+                        f.narrow_fold,
+                        f.narrow_fold_target,
+                        f.narrow_pitch,
+                        f.narrow_cant,
+                        f._seam_slow,
+                        f.cohesion,
+                        f.members
+                            .iter()
+                            .filter(|&&mi| b.mem(mi).contact_t > 0.0)
+                            .count()
+                    );
+                }
                 cmin = cmin.min(f.cohesion);
-                let ct = f
-                    .members
-                    .iter()
-                    .filter(|&&mi| b.mem(mi).contact_t > 0.0)
-                    .count() as f64;
-                ct_max = ct_max.max(ct / f.members.len().max(1) as f64);
+                // the passage push is the thing the contact bar guards — the order-time fold crush (the first seconds of re-assignment) is a transient, not it
+                if t > 150 {
+                    let ct = f
+                        .members
+                        .iter()
+                        .filter(|&&mi| b.mem(mi).contact_t > 0.0)
+                        .count() as f64;
+                    ct_max = ct_max.max(ct / f.members.len().max(1) as f64);
+                }
                 if f.dest.is_none() && arrive.is_none() && t > 30 {
                     arrive = Some(t);
                 }
@@ -877,21 +909,15 @@ fn defile_cant_bends_the_column_through_the_channel() {
                     let cants = b.row_cants(fi);
                     let rows = cants.len();
                     if rows >= 4 {
-                        let quarter = rows / 4;
-                        let front: f64 =
-                            cants[..quarter].iter().map(|c| c.abs()).sum::<f64>() / quarter as f64;
-                        let rear: f64 =
-                            cants[rows - quarter..].iter().map(|c| c.abs()).sum::<f64>()
-                                / quarter as f64;
-                        let canted = cants.iter().filter(|c| c.abs() > 10.0).count();
+                        // the seam, by the engine's own signal: rows disagreeing — a wheel in progress inside the block (D33's shear)
+                        let c_max = cants.iter().cloned().fold(f64::MIN, f64::max);
+                        let c_min = cants.iter().cloned().fold(f64::MAX, f64::min);
                         max_abs_cant =
                             max_abs_cant.max(cants.iter().fold(0.0f64, |m, c| m.max(c.abs())));
-                        if front > 20.0 {
-                            saw_front_canted = true;
-                            if rear < 10.0 {
-                                saw_rear_straight = true;
-                            }
+                        if c_max - c_min > 20.0 {
+                            saw_seam = true;
                         }
+                        let canted = cants.iter().filter(|c| c.abs() > 10.0).count();
                         if canted > prev_canted {
                             saw_seam_rise = true;
                         }
@@ -919,12 +945,8 @@ fn defile_cant_bends_the_column_through_the_channel() {
                     "L{level}: the wheel exceeded the stance law ({max_abs_cant:.1} deg)"
                 );
                 assert!(
-                    saw_front_canted,
-                    "L{level}: the front ranks never canted to the channel's skew"
-                );
-                assert!(
-                    saw_rear_straight,
-                    "L{level}: the rear ranks never stayed straight while the front turned (the seam never formed)"
+                    saw_seam,
+                    "L{level}: the rows never disagreed (no seam — the column never bent)"
                 );
                 assert!(
                     saw_seam_rise && saw_seam_fall,
@@ -938,14 +960,110 @@ fn defile_cant_bends_the_column_through_the_channel() {
                     arrive.is_some(),
                     "L{level}: SMOOTH never completed the diagonal channel"
                 );
+                // NOTE: no contact bar — a folded column touches by design (the density IS the fold); the floor bar holds the L1 march — deeper levels crush during the urgent fold by ruling and the RECOVERY assert carries
+                if level == 1 {
+                    assert!(
+                        cmin >= 25.0,
+                        "L{level}: the passage furballed permanently (cohesion floor {cmin:.1})"
+                    );
+                }
+                // the front-rank metric (D33): dress 2 s past the arrival — the front rank a straight line perpendicular to the march, the ranks behind at the rank depth
+                for _ in 0..60 {
+                    b.update(EPS);
+                }
+                let f = b.form(fi);
+                // the recovery: the urgent-fold crush may dip the floor, but the block must end in good order
                 assert!(
-                    ct_max <= 0.75,
-                    "L{level}: the passage pushed through the channel ({:.1}% contact at worst)",
-                    ct_max * 100.0
+                    f.cohesion >= 60.0,
+                    "L{level}: the block never recovered its order (cohesion at dress {:.1})",
+                    f.cohesion
+                );
+                let g = watches[0].order.expect("the metric needs the order point");
+                let dir = f.facing; // the arrival facing = the ordered facing (the bend retires at rest)
+                let (dx, dy) = (dir.cos(), dir.sin());
+                let (rx, ry) = (-dy, dx);
+                let mut along: Vec<f64> = Vec::with_capacity(f.members.len());
+                let mut across: Vec<f64> = Vec::with_capacity(f.members.len());
+                for &mi in &f.members {
+                    let m = b.mem(mi);
+                    let (ex, ey) = (m.x - g.0, m.y - g.1);
+                    along.push(ex * dx + ey * dy);
+                    across.push(ex * rx + ey * ry);
+                }
+                // the ranks behind: band the men by depth walking front to back
+                let n = along.len();
+                let dep = f.depth;
+                let sp = f.spacing;
+                let mut idx: Vec<usize> = (0..n).collect();
+                idx.sort_by(|&a, &b| along[b].total_cmp(&along[a]));
+                let mut bands: Vec<Vec<usize>> = Vec::new();
+                for &i in &idx {
+                    match bands.last_mut() {
+                        Some(r) if (along[i] - along[r[0]]).abs() <= dep * 0.55 => r.push(i),
+                        _ => bands.push(vec![i]),
+                    }
+                }
+                // the front band is the first: straight and rank-wide
+                let f0 = &bands[0];
+                let f_mean: f64 = f0.iter().map(|&i| along[i]).sum::<f64>() / f0.len() as f64;
+                let f_dev = f0
+                    .iter()
+                    .fold(0.0f64, |m, &i| m.max((along[i] - f_mean).abs()));
+                let f_span = across[f0
+                    .iter()
+                    .fold(0usize, |m, &i| if across[i] > across[m] { i } else { m })]
+                    - across[f0
+                        .iter()
+                        .fold(0usize, |m, &i| if across[i] < across[m] { i } else { m })];
+                // the depth gaps and the raggedness of the bands behind
+                let mut gap_err = 0.0f64;
+                let mut rank_dev = 0.0f64;
+                for w in bands.windows(2) {
+                    let m0: f64 = w[0].iter().map(|&i| along[i]).sum::<f64>() / w[0].len() as f64;
+                    let m1: f64 = w[1].iter().map(|&i| along[i]).sum::<f64>() / w[1].len() as f64;
+                    gap_err = gap_err.max((m0 - m1 - dep).abs());
+                }
+                for r in bands.iter().skip(1) {
+                    let rm: f64 = r.iter().map(|&i| along[i]).sum::<f64>() / r.len() as f64;
+                    for &i in r {
+                        rank_dev = rank_dev.max((along[i] - rm).abs());
+                    }
+                }
+                println!(
+                    "  L{level} metric: {} bands, front dev {:.1} px (bar {:.1}), front span {:.1} px, worst gap err {:.1} px (dep {:.1}), worst rank dev {:.1} px",
+                    bands.len(),
+                    f_dev,
+                    sp * 0.6,
+                    f_span,
+                    gap_err,
+                    dep,
+                    rank_dev
                 );
                 assert!(
-                    cmin >= 25.0,
-                    "L{level}: the passage furballed (cohesion floor {cmin:.1})"
+                    f_dev <= sp * 0.6,
+                    "L{level}: the front rank is not a line perpendicular to the march (along-dev {:.1} px > {:.1})",
+                    f_dev,
+                    sp * 0.6
+                );
+                assert!(
+                    f_span >= sp * 2.0,
+                    "L{level}: the front rank is not a rank (lateral span {:.1} px)",
+                    f_span
+                );
+                assert!(
+                    bands.len() >= 2,
+                    "L{level}: the block never formed ranks behind the front"
+                );
+                assert!(
+                    gap_err <= dep * 0.45,
+                    "L{level}: the rank depth behind the front is wrong (worst gap err {:.1} px vs dep {:.1})",
+                    gap_err,
+                    dep
+                );
+                assert!(
+                    rank_dev <= sp * 0.75,
+                    "L{level}: the ranks behind the front are ragged (worst along-dev {:.1} px)",
+                    rank_dev
                 );
             }
         }

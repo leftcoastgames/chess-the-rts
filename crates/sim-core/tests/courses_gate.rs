@@ -137,6 +137,8 @@ fn build_and_run(
     ticks: usize,
 ) -> (Battle, Vec<courses::Watch>, String, String) {
     let (mut b, mut watches) = courses::build_course(course, level);
+    // D33: the courses battery keeps testing the REFERENCE march — the bars are D27-rebaselined for BASE and the product's default is now SMOOTH, so the style is pinned before the order-time laws see the orders
+    b.set_style(sim_core::styles::Style::Base);
     for wch in &watches {
         if let Some((ox, oy)) = wch.order {
             b.order_move(wch.formation, ox, oy);

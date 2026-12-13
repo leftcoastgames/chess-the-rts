@@ -80,7 +80,9 @@ pub fn window_ticks(id: &str, level: usize) -> usize {
         "SOLO-PLAIN" => 1900,
         "SOLO-BOULDERS" | "SOLO-SCATTER" => 2100,
         "DEFILE-WIDE" | "DEFILE-NARROW" => 2700,
-        "DEFILE-CLOSE" | "DEFILE-FILE" | "DEFILE-CANT" => 2700,
+        "DEFILE-CLOSE" | "DEFILE-FILE" => 2700,
+        // D33: the CANT course rides the real diagonal (1823 px with two doglegs and the wheel's walk) — the window holds the march plus the bends plus the dress
+        "DEFILE-CANT" => 3300,
         "DEFILE-SNAKE" => 3300,
         "CROSS-0" | "CROSS-45" | "CROSS-90" | "CROSS-135" => 2400,
         "CROSS-UNEQUAL" | "CONVERGE-3" | "CONVERGE-4" | "CROSS-PILE" => 2400,
@@ -330,16 +332,16 @@ pub fn build_trial(id: &str, level: usize) -> (Battle, Vec<Watch>) {
         }
         "DEFILE-CANT" => {
             b.core_mut().field.tiles.fill(0);
-            // D29: a NARROW DIAGONAL channel — the drawn square front cannot thread it at any pitch or fold: the footprint wheels to the channel's skew for the passage, then realigns on exit
+            // D29: a NARROW DIAGONAL channel — the drawn square front cannot thread it at any pitch or fold: the footprint wheels to the channel's skew for the passage, then realigns on exit.  D33: the carve walks at exactly 45 degrees so adjacent columns SHARE rows — the tile thread is connected (the old 2.5-rows-per-column slope left the strip disconnected and the planner fell back to the goal ghost); the perpendicular width is ~68 px.
             let cols_f = b.core().field.cols;
             let rows_f = b.core().field.rows as i64;
             let last = rows_f - 1;
             tile_rect(&mut b, 28, 0, 43, last, 3);
-            let (ra, rb, ca, cb, wd) = (4i64, 42i64, 28i64, 43i64, 3i64);
+            let (ra, ca, cb, wd) = (10i64, 28i64, 43i64, 3i64);
             for c in ca..=cb {
-                let rr = ra as f64 + ((c - ca) as f64 * (rb - ra) as f64) / (cb - ca) as f64;
+                let rr = ra + (c - ca);
                 for kk in -(wd >> 1)..(wd >> 1) + 1 {
-                    let r = rr.round() as i64 + kk;
+                    let r = rr + kk;
                     if r >= 0 && r < rows_f {
                         b.core_mut().field.tiles[(r as usize) * cols_f + c as usize] = 0;
                     }
