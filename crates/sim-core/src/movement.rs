@@ -78,6 +78,9 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
     let t = tables::unit(m.type_key);
     m.push_t = (m.push_t - dt).max(0.0);
     m.pressure_t = (m.pressure_t - dt).max(0.0);
+    m.mover_t = (m.mover_t - dt).max(0.0);
+    // D27: contact_t decays like its sibling markers (the D26 wiring never decayed it, so "in contact" meant "ever touched" — the SWARM press fraction ratcheted to max on first contact and the bench's contact metric read the same inflation)
+    m.contact_t = (m.contact_t - dt).max(0.0);
     let mut tx;
     let mut ty;
     let vmax; // assigned in both branches (the JS `let vmax = t.speed` default is dead)
@@ -298,7 +301,6 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
         field,
         time,
         dt,
-        f.wheeling,
         f.dest.is_some(),
         f.state == MoraleState::Routing,
     );
@@ -307,15 +309,7 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
 /// 03b_battle.js integrate — position integration with the axis-wise clearance
 /// gate, the six-bearing obstacle slide, the moved flag, the stuck checkpoints
 /// (two alternating pairs, net progress over ~0.5 s) and the routing exit.
-pub fn integrate(
-    m: &mut Member,
-    field: &Field,
-    time: f64,
-    dt: f64,
-    wheeling: bool,
-    has_dest: bool,
-    routing: bool,
-) {
+pub fn integrate(m: &mut Member, field: &Field, time: f64, dt: f64, has_dest: bool, routing: bool) {
     let mut nx = m.x + m.vx * dt;
     let mut ny = m.y + m.vy * dt;
     // each axis is judged on ITS OWN step: a man whose diagonal step is cut off by a wall still walks along it
@@ -394,10 +388,10 @@ pub fn integrate(
         }
     }
     let spacing = tables::unit(m.type_key).spacing;
-    let wants = m.dev > spacing * 2.5 || has_dest;
-    // a man keeping his place in a wheeling body is not stuck (r × turnRate sweeps under any checkpoint's threshold near the pivot — C10)
-    let on_place_in_wheel = wheeling && m.dev < spacing * 0.8;
-    if wants && !on_place_in_wheel {
+    // D27: a man is only "wanting" when he actually misses his place by more than a dressing error — never merely because his cohort has an order (the old `|| has_dest` clause read every man waiting at his slot while the anchor caught up as a stuck man, capping the stuck clock on clean courses)
+    let _ = has_dest;
+    let wants = m.dev > spacing * 2.5;
+    if wants {
         let dxa = match (m.hx, m.hy) {
             (Some(hx), Some(hy)) => (m.x - hx).abs() + (m.y - hy).abs(),
             _ => 99.0,
