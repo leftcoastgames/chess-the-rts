@@ -1,4 +1,4 @@
-## smoke_trials.gd — the turn-3 viewer gate: the D27 trial ladder loads in the viewer, the style dial round-trips and changes the march, and the PARADE witness is unchanged.
+## smoke_trials.gd — the viewer gate: the D28 trial ladder loads in the viewer, the style dial round-trips and changes the march, SMOOTH's world-relative morph diverges from BASE's rotation, and the PARADE witness is unchanged.
 ## Run headless: godot --headless --path godot --script res://tests/smoke_trials.gd
 ## Consumes: the chess_sim GDExtension (SimHost: load_trial / trial_ids / style_keys / set_style / position_hash).
 extends SceneTree
@@ -13,8 +13,8 @@ func _init() -> void:
 
 	## 1. the trial ladder ids — the bridge and trials.rs agree, in order
 	var ids := sim.trial_ids()
-	if ids.size() != 28:
-		push_error("trial_ids: expected 28, got %d" % ids.size())
+	if ids.size() != 32:
+		push_error("trial_ids: expected 32, got %d" % ids.size())
 		fails += 1
 	var expect := [
 		"SOLO-PLAIN", "SOLO-BOULDERS", "SOLO-SCATTER",
@@ -25,6 +25,7 @@ func _init() -> void:
 		"BALL-LINE", "BALL-COLUMN",
 		"SWAP-LATERAL", "SWAP-THROUGH", "TRAIN-3", "STREAM-4", "FIELD-MARCH",
 		"PASSAGE-FRONT", "PASSAGE-FLANK", "PASSAGE-OBLIQUE", "PASSAGE-GATE",
+		"TURN-90", "MARCH-TURN", "TURN-IN-PLACE", "PASSAGE-SIDLE",
 	]
 	for i in expect.size():
 		if ids[i] != expect[i]:
@@ -57,11 +58,11 @@ func _init() -> void:
 			if sim.tick() < 30:
 				push_error("trial %s L%d: tick %d after 30 steps" % [t, l, sim.tick()])
 				fails += 1
-	print("TRIALS_ALL 112 built+stepped")
+	print("TRIALS_ALL 128 built+stepped")
 
 	## 3. the style dial round-trip: keys, set, read back on a live battle
 	var keys := sim.style_keys()
-	if keys.size() != 6 or keys[0] != "BASE" or keys[5] != "GOVDRILL":
+	if keys.size() != 7 or keys[0] != "BASE" or keys[6] != "SMOOTH":
 		push_error("style_keys: %s" % str(keys))
 		fails += 1
 	for k in keys:
@@ -109,6 +110,25 @@ func _init() -> void:
 		push_error("the style dial changed nothing: BASE and DRILL hash alike on CROSS-90")
 		fails += 1
 	print("STYLE_DIVERGE ", base_hash, " vs ", drill_hash)
+
+	## 7. the SMOOTH laws change the march: on the 90-degree order BASE's
+	## cohort-relative indices rotate the block through its centre while
+	## SMOOTH's world-relative assignment translates it into the drawn shape
+	## (tests/smooth.rs gates the laws; this proves the viewer sees them)
+	sim.load_trial("TURN-90", 1)
+	sim.set_style("BASE")
+	for _i in 900:
+		sim.step()
+	var turn_base := sim.position_hash()
+	sim.load_trial("TURN-90", 1)
+	sim.set_style("SMOOTH")
+	for _i in 900:
+		sim.step()
+	var turn_smooth := sim.position_hash()
+	if turn_base == turn_smooth:
+		push_error("the SMOOTH laws changed nothing: BASE and SMOOTH hash alike on TURN-90")
+		fails += 1
+	print("SMOOTH_DIVERGE ", turn_base, " vs ", turn_smooth)
 
 	if fails == 0:
 		print("SMOKE_TRIALS OK")
