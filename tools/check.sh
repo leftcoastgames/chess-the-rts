@@ -72,7 +72,7 @@ fi
 # h1 must match the PARADE_T30 constant (the scene's default showcase course;
 # pinned by order_roundtrip.rs::parade_is_deterministic — battle_3d.gd prints
 # it at tick 30).  The courses' behavioral coverage lives in the courses gate.
-WANT="ecac289cfbb81cac"
+WANT="3c59c0a2f4265147"
 if ! grep -q "HASH $WANT" /tmp/cts_smoke.log; then
   echo "the 3D scene's tick-30 hash did not match PARADE_T30 (want $WANT)"
   grep 'HASH' /tmp/cts_smoke.log | head -3

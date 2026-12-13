@@ -25,3 +25,6 @@ Thumbs.db
 *.swo
 *~
 godot/extension_api.json
+
+# ── Experiments ─────────────────────────────────────────────
+experimental/

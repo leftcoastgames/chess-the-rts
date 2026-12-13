@@ -11,9 +11,8 @@ use sim_data::tables;
 fn max_body_r() -> f64 {
     tables::TYPES
         .iter()
-        .map(|t| t.spacing)
+        .map(|t| t.body_r)
         .fold(f64::NEG_INFINITY, f64::max)
-        * cfg::BODY_K
 }
 
 /// the sidestep politics (the JS `sidestep` closure): the blocked man steps
@@ -84,12 +83,12 @@ impl Battle {
         let nf = core.formations.len();
         let mut army_of = vec![0usize; nf];
         let mut routing_of = vec![false; nf];
-        let mut lane_t_of = vec![0.0f64; nf];
+        let mut ordered_of = vec![false; nf];
         for fi in 0..nf {
             let f = form(core, world, fi);
             army_of[fi] = f.army;
             routing_of[fi] = f.state == MoraleState::Routing;
-            lane_t_of[fi] = f.lane_t;
+            ordered_of[fi] = f.dest.is_some();
         }
         // CONTACT_PHASES sub-timers (D13; zero cost when unset)
         let timed = std::env::var("CONTACT_PHASES").is_ok();
@@ -138,7 +137,6 @@ impl Battle {
                     let m_routing = routing_of[mfi];
                     let o_routing = routing_of[ofi];
                     let same_f = mfi == ofi;
-                    let m_lane_t = lane_t_of[mfi];
                     let friend = m_army == o_army;
                     // disjoint mutable borrows of the pair (two live entities)
                     let (m, o) =
@@ -155,6 +153,18 @@ impl Battle {
                     let lim = if sweep > 0 { rr - slop } else { rr };
                     if d2 >= lim * lim {
                         continue;
+                    }
+                    // D26: a friend overlap marks both men — the cohort's
+                    // stretch pressure's input (contact_t decays 0.2 s);
+                    // mover_t marks a press involving a formation with a
+                    // live order — only that widens a stationary cohort
+                    if friend {
+                        m.contact_t = 0.2;
+                        o.contact_t = 0.2;
+                        if ordered_of[mfi] || ordered_of[ofi] {
+                            m.mover_t = 0.2;
+                            o.mover_t = 0.2;
+                        }
                     }
                     let d = d2.sqrt();
                     let (nx, ny) = if d < 0.01 {
@@ -312,15 +322,7 @@ impl Battle {
                     }
                     // the charge-bleed / knock-back block is enemy-only (plan 03); every course cohort is army 0, so `friend` is always true here
                     if friend && (m_go || o_go) {
-                        let lane_f = same_f && m_lane_t > 0.0;
-                        if lane_f && m_go != o_go {
-                            // the block's ranks are held open for this very pusher: the man in the lane stands his place, the pusher goes on
-                            if m_go {
-                                sidestep(m, o, false);
-                            } else {
-                                sidestep(o, m, false);
-                            }
-                        } else if m_go && o_go {
+                        if m_go && o_go {
                             // both pressing: both give way
                             sidestep(m, o, false);
                             sidestep(o, m, false);

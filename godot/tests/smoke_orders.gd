@@ -3,11 +3,11 @@
 ## Consumes: battle_3d.tscn (the scene's sim + InputController).  NOTE: --script runs fire NO _ready during _initialize (the main loop does not exist yet) — the scene work happens in the first _process frame.
 extends SceneTree
 
-const H_ORDER := "808c0e5b457d1a14"
-const H_MERGE := "e701fdfd34dc657c"
-const H_SPLIT := "196ec234c35085ad"
-const H_PLACE := "8db5dcc02961ee96"
-const H_PLACE2 := "8bf91349ac2a3e29"
+const H_ORDER := "1dd9b4b98a0c839c"
+const H_MERGE := "fe8d7390da8fc4f0"
+const H_SPLIT := "71882e78ea1c0dac"
+const H_PLACE := "cd6ccbf07f66d7b3"
+const H_PLACE2 := "4aae3e2f538c19f1"
 
 var _scene: Node
 var _ran := false

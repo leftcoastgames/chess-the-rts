@@ -76,6 +76,13 @@ pub struct Member {
     pub detouring: f64,
     pub pressure_t: f64,
     pub push_t: f64,
+    /// D26: friend-contact marker (any friend overlap this pass; decays
+    /// 0.2 s) — the stretch pressure's input
+    pub contact_t: f64,
+    /// D26: marks a press involving a formation with a live order (decays
+    /// 0.2 s) — only this widens a stationary cohort (two standers pressing
+    /// each other never trigger widening)
+    pub mover_t: f64,
     pub dvx: f64,
     pub dvy: f64,
     pub side_x: f64,
@@ -143,6 +150,8 @@ impl Member {
             detouring: 0.0,
             pressure_t: 0.0,
             push_t: 0.0,
+            contact_t: 0.0,
+            mover_t: 0.0,
             dvx: 0.0,
             dvy: 0.0,
             side_x: 0.0,
@@ -170,35 +179,6 @@ impl Member {
     }
 }
 
-// __FORMATION__
-/// 03b `_holdback` — where a block stands to let another by, and for whom
-/// (the holding point is a place to wait, not an order).
-#[derive(Clone, Copy, Debug, PartialEq)]
-/// The hold/blocks state the traffic politics negotiate — who holds for
-/// whom, where, and until when (03b follow/yield).
-pub struct Holdback {
-    pub x: f64,
-    pub y: f64,
-    /// how far off the holding point is (0: stand right here)
-    pub d: f64,
-    /// the friend this block is held for (formation index)
-    pub for_fi: usize,
-}
-/// 03_sim `_pass` — one probe's verdict on the way ahead (03_sim.js:790), kept
-/// until the formation's next probe tick.
-#[derive(Clone, Copy, Debug)]
-pub struct PassState {
-    /// the narrowest way across the ranks where the block stands now
-    pub w_cur: f64,
-    /// the narrowest way across the ranks along the look-ahead steps
-    pub w_adv: f64,
-    /// the sideways glide window (the lattice steps to stand squarely in the room)
-    pub lo: f64,
-    pub hi: f64,
-    /// the ground an outer file needs beyond its centre (spacing·BODY_K + margin)
-    pub need: f64,
-}
-
 /// A formation — a rigid body: an anchor pose and a fixed slot lattice hanging
 /// off it (03_sim.js Formation ctor + every field the movement systems touch).
 /// One bevy Entity per cohort (D10.1): the formation is the command-level
@@ -220,8 +200,6 @@ pub struct Formation {
     pub avx: f64,
     pub avy: f64,
     pub dest: Option<(f64, f64)>,
-    pub dest_facing: Option<f64>,
-    pub dest_facing_hold: bool,
     /// the ordered destination lattice (D24): the slots as issued, in
     /// absolute sim coords — the frozen final answer the view draws from the
     /// order until the arrival wheel completes (recomputing it from the
@@ -231,6 +209,9 @@ pub struct Formation {
     /// in-front base; survives the arrival snap so the wheel keeps the read)
     pub dest_anchor: Option<(f64, f64)>,
     pub attack_target: Option<usize>, // plan 03
+    /// the whole-block widening (D26): 1.0 = close order, up to SPACE_MAX
+    /// under friend pressure — in flight, or stationary under a mover's press
+    pub space_k: f64,
     /// frontage — persistent, set at muster or by an explicit placement
     pub files: u32,
     pub files_ordered: bool,
@@ -238,31 +219,6 @@ pub struct Formation {
     pub slot_count: usize,
     pub lattice_ranks: u32,
     pub free_slots: Vec<i32>,
-    /// the frontage to open out into again after a passage
-    pub files_line: u32,
-    /// closed up into a narrower, deeper lattice to thread a passage
-    pub column: bool,
-    /// the lattice stands this far to one side of its anchor
-    pub lat_shift: f64,
-    /// the passage probe's cached verdict (03_sim `_pass`) — recomputed when
-    /// absent or on the formation's probe tick `(tick + id) % 3 == 0`
-    pub _pass: Option<PassState>,
-    /// JS `_filesAuto` — the fold changed files that the player had not ordered
-    /// (undefined until the first fold; only read after it is set)
-    pub _files_auto: bool,
-    pub _col_t: f64,
-    // ---- traffic between friends (plan 01e) ----
-    pub lane_t: f64,
-    pub lane_half: f64,
-    pub lane_axis: f64,
-    pub lane_off: f64,
-    pub lane_side: f64,
-    pub lane_for: u32,
-    pub _lane_w: f64,
-    pub _lane_wt: Option<f64>,
-    pub _lane_done: Option<f64>,
-    pub _lane_t2: Vec<f64>,
-    pub keep_facing: bool,
     /// dominant unit type key
     pub dominant: &'static str,
     pub inspired: bool,
@@ -272,7 +228,6 @@ pub struct Formation {
     pub speed: f64,
     pub bound_radius: f64,
     pub half_depth: f64,
-    pub turn_rate: f64,
     pub cohesion: f64,
     pub shock: f64,
     pub morale: f64,
@@ -281,9 +236,6 @@ pub struct Formation {
     pub initial_count: u32,
     /// indices into Battle::members
     pub members: Vec<usize>,
-    pub compress_t: f64,
-    pub _compact_done: bool,
-    pub flank_contact_t: f64,
     pub in_contact_t: f64,
     pub death_t: f64,
     pub charging_count: u32,
@@ -295,15 +247,6 @@ pub struct Formation {
     pub _path_time: f64,
     pub _prev_goal: Option<(f64, f64)>,
     pub _order_t: Option<f64>,
-    pub _goal_wait_pt: Option<(f64, f64)>,
-    pub _goal_wait_t: f64,
-    pub _leader: Option<usize>,
-    pub _lead_gap: f64,
-    pub _lead_v: f64,
-    pub _queue_wait: bool,
-    pub _yield_wait: f64,
-    pub _yield_off: Option<(u32, f64)>,
-    pub _lane_ready: bool,
     pub _route: Option<Vec<(f64, f64)>>,
     pub _route_len: Option<Vec<f64>>,
     pub _route_s: f64,
@@ -311,37 +254,18 @@ pub struct Formation {
     pub _look: (f64, f64),
     pub _replan: bool,
     pub _plan_pending: bool,
-    pub moving: bool,
-    pub wheeling: bool,
-    pub body_drag: bool,
-    pub hold_t: f64,
-    pub stall_t: f64,
-    pub _stall_x: Option<f64>,
-    pub creeping: bool,
-    pub far_frac: f64,
-    pub block_frac: f64,
     pub mean_dev: f64,
-    pub compact_t2: f64,
-    pub _settle_t: f64,
-    pub dress_t2: f64,
-    pub _dress_t: f64,
-    pub _dress_done: bool,
+    /// the D26 pitch state: 1.0 = close order (the table pitch, 2.5r); it
+    /// stretches toward SPACE_MAX (5r) while the men are in contact and
+    /// relaxes when the way is clear.  The destination is NEVER stretched —
+    /// this scales only the in-flight slot targets.
     pub dirty: bool,
     pub removed: bool,
     pub stats_t: f64,
-    // ---- glide (plan 01f) ----
-    pub _m_t: f64,
-    pub _m_dur: f64,
-    pub _m_a: Vec<f64>,
-    pub _m_b: Vec<f64>,
-    pub _m_k: Vec<f64>,
-    pub _holdback: Option<Holdback>,
     pub _rp: (f64, f64, f64, f64),
     /// JS `routX`/`routY` — the rout bearing (plan 03; `|| 1` / `|| 0`)
     pub rout_x: f64,
     pub rout_y: f64,
-    /// JS `_laneT0` — when the lane last opened (cohesion window)
-    pub lane_t0: Option<f64>,
     /// JS `_stragglerPath(T)` — the shared straggler detour (plan 01d)
     pub straggler_path: Option<Vec<(f64, f64)>>,
     pub straggler_path_t: Option<f64>,
@@ -365,12 +289,6 @@ pub struct Formation {
 }
 // __IMPL__
 impl Formation {
-    /// a synthetic shape for the separating-axis tests (the traffic pass's
-    /// ghost presser): the ctor defaults, with the caller overriding metrics.
-    pub fn ghost() -> Self {
-        Self::new(0, 0.0, 0.0, 0.0, String::new(), 0)
-    }
-
     /// 03_sim.js Formation ctor defaults.
     #[allow(clippy::too_many_arguments)]
     pub fn new(army: usize, x: f64, y: f64, facing: f64, name: String, id: u32) -> Self {
@@ -385,34 +303,16 @@ impl Formation {
             avx: 0.0,
             avy: 0.0,
             dest: None,
-            dest_facing: None,
-            dest_facing_hold: false,
             dest_slots: None,
             dest_anchor: None,
             attack_target: None,
+            space_k: 1.0,
             files: 0,
             files_ordered: false,
             slots: Vec::new(),
             slot_count: 0,
             lattice_ranks: 1,
             free_slots: Vec::new(),
-            files_line: 0,
-            column: false,
-            lat_shift: 0.0,
-            _pass: None,
-            _files_auto: false,
-            _col_t: -99.0,
-            lane_t: 0.0,
-            lane_half: 0.0,
-            lane_axis: 0.0,
-            lane_off: 0.0,
-            lane_side: 0.0,
-            lane_for: 0,
-            _lane_w: 0.0,
-            _lane_wt: None,
-            _lane_done: None,
-            _lane_t2: Vec::new(),
-            keep_facing: false,
             dominant: "pawnL",
             inspired: false,
             fallen_fired: false,
@@ -421,7 +321,6 @@ impl Formation {
             speed: 29.0,
             bound_radius: 40.0,
             half_depth: 10.0,
-            turn_rate: 0.3,
             cohesion: 100.0,
             shock: 0.0,
             morale: 70.0,
@@ -434,9 +333,6 @@ impl Formation {
             creep_mul: 0.0,
             _stall_y: None,
             enemy_gap: 9999.0,
-            compress_t: 0.0,
-            _compact_done: false,
-            flank_contact_t: 0.0,
             in_contact_t: 0.0,
             death_t: 99.0,
             charging_count: 0,
@@ -448,15 +344,6 @@ impl Formation {
             _path_time: -99.0,
             _prev_goal: None,
             _order_t: None,
-            _goal_wait_pt: None,
-            _goal_wait_t: 0.0,
-            _leader: None,
-            _lead_gap: 0.0, // 03_sim:142 ctor — traffic rewrites it (Infinity when leaderless)
-            _lead_v: 0.0,
-            _queue_wait: false,
-            _yield_wait: 0.0,
-            _yield_off: None,
-            _lane_ready: false,
             _route: None,
             _route_len: None,
             _route_s: 0.0,
@@ -464,34 +351,14 @@ impl Formation {
             _look: (0.0, 0.0),
             _replan: false,
             _plan_pending: false,
-            moving: false,
-            wheeling: false,
-            body_drag: false,
-            hold_t: 0.0,
-            stall_t: 0.0,
-            _stall_x: None,
-            creeping: false,
-            far_frac: 0.0,
-            block_frac: 0.0,
             mean_dev: 0.0,
-            compact_t2: -9.0,
-            _settle_t: 0.0,
-            dress_t2: -99.0,
-            _dress_t: 0.0,
-            _dress_done: false,
+
             dirty: true,
             removed: false,
             stats_t: -9.0,
-            _m_t: 1.0,
-            _m_dur: 1.0,
-            _m_a: Vec::new(),
-            _m_b: Vec::new(),
-            _m_k: Vec::new(),
-            _holdback: None,
             _rp: (0.0, 0.0, 1.0, 0.0),
             rout_x: 0.0,
             rout_y: 0.0,
-            lane_t0: None,
             straggler_path: None,
             straggler_path_t: None,
             esc_path: None,
@@ -565,15 +432,11 @@ pub struct CoreState {
     pub grid: SpatialGrid,
     /// JS `lastPlan` — what the freshest plan would cost
     pub last_plan: Option<LastPlan>,
-    /// JS `_fc` — the friend-fee overlay cache (f32, like the JS)
-    pub fc: Vec<f32>,
     /// JS `_astar` — the reused search scratch (f32 gs/fs, gen counters)
     pub astar_scratch: crate::routes::AstarScratch,
     pub rng: Mulberry32,
     pub time: f64,
     pub tick: u64,
-    /// JS `_trafficT` — when updateTraffic last ran (Option: never so far)
-    pub _traffic_t: Option<f64>,
     /// route-search work, this tick and in all (03b `_work`/`_planWork`)
     pub work: f64,
     pub plan_work: f64,
@@ -698,12 +561,10 @@ impl Battle {
             form2_q,
             grid: SpatialGrid::new(-40.0, -40.0, w + 40.0, h + 40.0, 32.0),
             last_plan: None,
-            fc: Vec::new(),
             astar_scratch: crate::routes::AstarScratch::default(),
             rng,
             time: 0.0,
             tick: 0,
-            _traffic_t: None,
             work: 0.0,
             plan_work: 0.0,
             plan_tick: -1,
@@ -760,14 +621,6 @@ impl Battle {
         core.tick += 1;
 
         // AI (blue) every 2 s — none in the courses (plan 03/04)
-
-        // 0. traffic between friendly blocks: lanes held open, right of way
-        if core.tick.is_multiple_of(5) {
-            Battle::update_traffic(&mut core, world);
-        }
-        if bench_on {
-            stamp(world, 1);
-        }
 
         // 1. formation anchors, slots — LIVE (plan 01c)
         for fi in 0..core.formations.len() {
@@ -1255,7 +1108,6 @@ impl Battle {
         let plan_work0 = core.plan_work;
         let plan_tick0 = core.plan_tick;
         let last_plan0 = core.last_plan.clone();
-        let fc0 = core.fc.clone();
         let scratch0 = core.astar_scratch.clone();
         let out = match Battle::plan_route(&mut core, &mut self.world, fi, gx, gy) {
             PlanOutcome::Route(r) => Some(r),
@@ -1265,7 +1117,6 @@ impl Battle {
         core.plan_work = plan_work0;
         core.plan_tick = plan_tick0;
         core.last_plan = last_plan0;
-        core.fc = fc0;
         core.astar_scratch = scratch0;
         self.world.insert_resource(core);
         out
@@ -1556,7 +1407,8 @@ impl Battle {
     }
 
     /// 03_sim.js updateCohesion — mean deviation against a tolerance that
-    /// widens in melee, in squeezes and while the ranks are held open.
+    /// widens while the cohort is pressed (D26: the stretch counts as open
+    /// ground, so the window follows the contact state alone).
     pub fn update_cohesion(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
         let n = form(core, world, fi).members.len();
         if n == 0 {
@@ -1568,24 +1420,9 @@ impl Battle {
             .map(|&mi| mem(core, world, mi).dev)
             .sum();
         let mean = sum / n as f64;
-        let now = core.time;
         let f = form_mut(core, world, fi);
         f.mean_dev = mean;
-        // the window opens with the parting and stays open until the wings are home
-        let opening = ((f.lane_half > 0.0 || f.lane_t > 0.0)
-            && f.lane_t0.is_some()
-            && now - f.lane_t0.unwrap() < 1.2 + (f.lane_half * 2.0) / (f.speed * 0.5).max(12.0))
-            || f._m_t < 1.0;
-        let tol = f.spacing
-            * (if f.in_contact_t > 0.0 {
-                4.5
-            } else if f.body_drag || opening {
-                4.5 + (f.lane_half / f.spacing) * 0.9 + if f._m_t < 1.0 { 1.2 } else { 0.0 }
-            } else if f.column {
-                3.6
-            } else {
-                2.4
-            });
+        let tol = f.spacing * if f.in_contact_t > 0.0 { 4.5 } else { 2.4 };
         let geo = (1.0 - mean / tol).clamp(0.0, 1.0);
         f.shock = (f.shock - 0.35 * dt).max(0.0);
         let val = (geo - f.shock).clamp(0.0, 1.0) * 100.0;

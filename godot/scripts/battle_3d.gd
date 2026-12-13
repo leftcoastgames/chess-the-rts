@@ -71,15 +71,17 @@ func _ready() -> void:
 
 ## fixed-timestep stepping at the chosen speed — the sim never sees a
 func _process(delta: float) -> void:
-	## variable dt; tick 30 prints the h1 witness (the smoke's grep)
+	## variable dt; tick 30 prints the h1 witness (the smoke's grep) —
+	## printed INSIDE the step loop so a lumpy frame that crosses several
+	## ticks still witnesses the exact tick (a >= check would drift to 31+)
 	if playing:
 		acc += delta * speed
 	while acc >= STEP:
 		sim.step()
 		acc -= STEP
-	if not witnessed and sim.tick() >= 30:
-		witnessed = true
-		print("HASH ", sim.position_hash())
+		if not witnessed and sim.tick() == 30:
+			witnessed = true
+			print("HASH ", sim.position_hash())
 	_update_checker()
 	## the view reads are tick-gated (02d-tweaks-3): the sim only changes on
 	## ticks — rebuild the per-man pass when the tick, the band, the hover,
@@ -208,6 +210,7 @@ func _update_members() -> void:
 	## (the D21 hue-range jitter) and the cohesion curve, hide men when the
 	## global zoom band is COHORT (the symbol carries the display)
 	var pts := sim.member_positions()
+	var vels := sim.member_velocities()
 	var armies := sim.member_armies()
 	var cohs := sim.member_cohesion()
 	var fids := sim.member_formations()
@@ -261,7 +264,14 @@ func _update_members() -> void:
 			var nranks := ceili(float(mens[fi]) / float(nfiles))
 			on_edge = rank == 0 or rank == nranks - 1 or file == 0 or file == nfiles - 1
 		if on_edge:
-			fm.set_instance_transform(i, _facing_mark_xform(p.x, p.y, facings[fi], 14.0))
+			## D26: a man faces where he walks — his velocity while moving,
+			## the formation's facing once he stands (the baseline has no
+			## body pivot; the ranks dress by walking, not wheeling)
+			var v := vels[i]
+			var mf: float = facings[fi]
+			if v.length_squared() > 4.0:
+				mf = atan2(v.y, v.x)
+			fm.set_instance_transform(i, _facing_mark_xform(p.x, p.y, mf, 14.0))
 			fm.set_instance_color(i, Color(0.93, 0.93, 0.88))
 		else:
 			fm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))

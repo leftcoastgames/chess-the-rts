@@ -102,6 +102,22 @@ impl SimHost {
         arr
     }
 
+    /// The per-member velocity, parallel to member_positions.
+    #[func]
+    pub fn member_velocities(&self) -> PackedVector2Array {
+        let mut arr = PackedVector2Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            for (i, _) in b.core().members.iter().enumerate() {
+                let m = b.mem(i);
+                if m.dead {
+                    continue;
+                }
+                arr.push(Vector2::new(m.vx as f32, m.vy as f32));
+            }
+        }
+        arr
+    }
+
     /// The per-member cohort index, parallel to member_positions.
     #[func]
     pub fn member_formations(&self) -> PackedInt32Array {
@@ -947,14 +963,19 @@ impl SimHost {
         arr
     }
 
-    /// The facing at the end of the ordered movement (radians); NaN when
-    /// unordered (the view falls back to the current facing).
+    /// The facing the ordered movement ends at (radians) — D26: the order's
+    /// facing, set the moment the order is given; NaN when unordered.
     #[func]
     pub fn formation_dest_facing(&self, formation: i32) -> f32 {
         self.battle.as_ref().map_or(f32::NAN, |b| {
             let fi = formation.max(0) as usize;
             if fi < b.core().formations.len() {
-                b.form(fi).dest_facing.map_or(f32::NAN, |v| v as f32)
+                let f = b.form(fi);
+                if f.dest.is_some() {
+                    f.facing as f32
+                } else {
+                    f32::NAN
+                }
             } else {
                 f32::NAN
             }
@@ -1019,14 +1040,6 @@ impl SimHost {
         self.battle
             .as_ref()
             .is_some_and(|b| b.form(formation.max(0) as usize).dest_anchor.is_some())
-    }
-
-    /// Whether the body is still wheeling onto its ordered facing (D24).
-    #[func]
-    pub fn formation_wheeling(&self, formation: i32) -> bool {
-        self.battle
-            .as_ref()
-            .is_some_and(|b| b.form(formation.max(0) as usize).wheeling)
     }
 
     /// The pressure gauge (design: the cracking-glass effect) — plan 03
