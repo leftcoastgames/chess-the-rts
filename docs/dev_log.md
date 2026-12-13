@@ -466,3 +466,265 @@ be invisible to well-separated courses; measure the bars again anyway —
 unchanged bars are evidence, not an assumption.  (3) The stale-`.so`
 trap has two flavors: the demo release build AND the debug build — check
 which one the symlink names before believing any smoke result.
+
+## Addendum 0.15 — D27 turn 2: the trials ladder, the style bench, and the first measured verdict (2026-12-12)
+
+The turn-1 handoff's plate, delivered: the 24-course stress ladder, the
+full 5-style × 24-course × 4-level benchmark (1,220 measured cohort
+runs), and the honest findings.  Suite: **41 passed / 0 failed** (release).
+
+**The trials ladder** (`crates/sim-core/src/trials.rs`, 24 courses):
+solo marches (plain, boulders, dense scatter), defiles (wide, narrow, the
+S-snake), crossings (0°/45°/90°/135°, unequal sizes, 3- and 4-way
+converge, the contested-destination pile), overtakes (open, in a defile,
+the three-speed column), balls (line, column), and swaps/multi (lateral
+X-swap, dead-center exchange, the arrival train, the four-stream weave,
+the field march).  Geometry scales BY LEVEL (gap widths and lane pitches
+derive from the level's frontage: 137 → 333 px), so every size marches a
+proportionally identical course.  Runner: `tests/movement_bench.rs`
+(RUN_BENCH=1 for the matrix, RUN_L34=1 for the 160/320 sizes; smoke
+subset in CI).  Metrics per cohort: time to destination (NA = never),
+the body's mean and worst-1s pace, mean/lowest cohesion, the deepest
+stuck clock, the friend-contact share (the push load), and wall-clock
+cost.
+
+**Two real bugs the bench flushed out, both fixed:**
+1. `contact_t` was SET (0.2 s) but never DECAYED — "in contact" meant
+   "ever touched".  The SWARM breathing's press fraction ratcheted to
+   max on first contact (part of why it never arrives), and every
+   contact-based metric lied.  Decay now lives beside its siblings in
+   move_member (BASE traces are untouched — nothing in BASE reads it).
+2. My first trial geometries were level-blind (L1-tuned lanes at L4,
+   where frontages grow 137 → 333, put rest lattices IN overlap — the
+   courses then measured muster-jams, not movement).  STREAM-4 lanes,
+   FIELD-MARCH spacing, BALL-COLUMN depth, TRAIN-3/CONVERGE halts now
+   derive from the frontage, D22-compliant (CROSS-PILE stays the one
+   deliberate violation exhibit).
+
+**The style fixes the failures forced** (both are the user's spec,
+made precise): YIELD's displacement direction originally pointed "away
+from the nearest presser" — it DITHERED as pressers swapped (targets
+jumped ±1 spacing per tick; ball deployments never completed).  The fix
+is the drill answer: one spacing along the man's OWN formation's right
+vector — the "dress right" step (direction depends only on the man's
+own cohort, crossing cohorts step opposite world directions
+automatically).  DRILL's rank-opening originally snapped open/closed —
+a straggler displaced 44 px during the opening wedged among parked
+friends when the targets snapped back.  The fix: a ramped `drill_k`
+(opens 1/0.8 s⁻¹ under contest, closes 1/1.2 s⁻¹ — a march, not a snap)
+plus the same PASSER GATE both styles now share: a displacement is only
+warranted when the presser is a GENUINE PASSER (its formation still
+more than 4 spacings from its own destination); co-settling neighbors
+near their shares must not be stepped aside for — contacts resolve
+that, and mutual yielding would lock the deployment forever.
+
+**The verdict** (release, 24 courses × L1–L4 × 5 styles; full tables in
+download/movement_bench.md + .csv):
+
+| style | arrive | mean s | coh avg | coh min |
+|---|---|---|---|---|
+| BASE | 203/244 | 54.1 | 63.0 | 18.3 |
+| SWARM | 104/244 | 50.6 | 41.0 | 0.0 |
+| GOVERNED | 202/244 | 57.3 | **66.8** | **22.1** |
+| YIELD | 200/244 | 54.3 | 63.1 | 18.4 |
+| DRILL | 199/244 | **52.9** | 63.6 | 17.4 |
+
+- The finished baseline is SMOOTH where the user asked: solo 91.5 / 98
+  (defiles) mean cohesion, all arrivals clean, worst 1s pace ≥ 15 px/s.
+- SWARM is the exhibit: 43 % arrivals, cohesion 0 — the retired law
+  quantitatively retired.
+- GOVERNED is the cohesion champion (Total-War governor: pays ~3 s).
+- DRILL is the overtake specialist: OVERTAKE-OPEN 78.0/26.5 cohesion
+  vs BASE 62.8/4.3 at 30.9 % contact (vs 43.7) — the interleave pass
+  is the overtake answer — and the fastest mean arrival overall.
+- YIELD ≈ BASE in aggregate: the dress-right step is honest but too
+  weak to move the needle; keep it as the substrate the next play
+  (P16 passage of lines) builds on.
+- CROSS-PILE (order points parked on friends, D22 violated): 0/8 for
+  EVERY style — the engine honestly has no contested-destination law.
+  Pinned as a witness (probe_d26's friend-shove now asserts the
+  behavior) — turn-3 work.
+
+**Gates re-baselined at D27 semantics.**  courses_gate: 2,700-tick L1/L2
+window (the channel route needs 85 s), bars re-derived from these runs
+(solo floors 92/8/56; crossing floors honestly 0 — the cost the style
+bench measures improvements against), NO_ARRIVE now empty (CONVOY L2
+pawns arrive, 56.7 s).  Witness constants re-pinned: formation_orders
+9ada3c8d3d7a9b4e / ef9dd34999a0dc33 / bf41ac204e427071 / 486f2aa55d529ef5,
+order_roundtrip 169d799ae0fb1493 (PARADE_T30) / 52b888987ba41194
+(H_ORDER) — the D26-era pins were stale; the smoke_orders.gd mirror
+still needs the same numbers once godot/ is recovered.
+
+**Lessons.**  (1) A marker without a decay is a ratchet — every
+"sticky" flag needs its decay wired in the same commit.  (2) Course
+geometry must scale with the cohort ladder, or the size axis measures
+muster overlap instead of movement.  (3) Displacement styles need the
+passer/settler distinction — yielding to a co-settler is a permanent
+displacement traded for a transient squeeze.  (4) A stable lateral
+axis (own-right) beats a clever per-tick direction — dithering IS the
+jitter the user rejected.  (5) Pin the limitation you won't fix this
+turn (CROSS-PILE, the friend-shove witness) — an honest NA is a
+measurement, not a failure to hide.
+
+## Addendum 0.16 — D27 turn 3: the passage of lines (2026-12-13)
+
+**P16** (`crates/sim-core/src/passage.rs`): a standing cohort (no order in
+hand) opens lanes for a genuine crossing passer, and the passer opens its
+files to passage pitch; both walk at PASS_OPEN_V (24 px/s), starting
+exactly when the longest walk just fits before the passer's body arrives.
+The plan is drawn ONCE from the closed stand and latched in
+`Formation.pass_frame` (every place's full walk `off`, the longest
+`walk`); each tick lays `k × off`, `k` ramping at PASS_OPEN_V/walk.  The
+passer's rear clears by PASS_MARGIN_PX, the lanes walk home the same way.
+Carried by YIELD, DRILL and the new composite GOVERNED+DRILL; YIELD's
+dress-right step stands down while a lane is open (it walked a man one
+spacing INTO the neighbouring lane).
+
+**Three real bugs the tracing flushed out, all fixed.**
+(1) The passage window measured each body's extent about its ANCHOR —
+at order issue `record_dest_slots` lays the slots at the destination
+pose while the anchor is still at the start, so `p_along` read 1,739 px
+on a 4-rank cohort and the `g < 0` "already in the ground" branch
+latched a bogus plan on tick 1 of every course.  Extents and the gap
+now use each slot cloud's CENTRE — correct in every pose the hook sees.
+(2) The oblique comb's along-course relaxation could not separate a
+stayer and a mover in one lane: its centroid shift resolved conflicting
+bounds last-write-wins, pushing a mover INTO the man before him.  The
+comb now forward-fills each lane's whole sequence (stayers included) at
+full spacing — a stayer shifts only when the man behind him needs the
+room, which is the point of the passage.  Overlaps went from 11% of the
+stand in body contact to zero CLOSE pairs under body diameter.
+(3) The measurement lied twice: the old holder references ("where the
+man stood at tick 30") latched on a stand already mid-passage; holders
+are now scored against their CLOSED lattice place (slot minus k×off).
+
+**The measured outcome** (release, probe tables; BASE on the same
+courses: FRONT arrival 57–87 s, cohesion floor 0 at every size):
+mover arrive = land = 55.9 s on FRONT/FLANK/GATE at L1–L4, cohesion
+floor 82–86, zero stuck; the stand's longest walk 76/125/174 px on
+FRONT and 45–104 px in the gate, and it walks home to within 3–10 px.
+GATE L3/L4's 104 px is by-design (24 files through an 8-sliver gap;
+the mover's opening is capped at a flanking stand's inner edge + need —
+`passer_extends` clamps `half_open`).  GOVDRILL arrives 0.2–0.8 s later
+than DRILL everywhere and buys a higher cohesion floor with it (85.3
+vs 81.6 on OBLIQUE L4): accepted.
+
+**The contested destination stays a gate test** (no overriding law):
+`contested_gate.rs` — 24 style×level legs assert the pile holds (no
+completion, no engine relocation of the target, no man stuck past 3 s,
+no fling past two frontages — SWARM excepted, its slots are abandoned
+by design), and a player-resolves leg (re-issue at t=30 s → both
+complete within 60 s).  GOVDRILL on BALL-LINE is reported, not asserted:
+the two top cohorts' destination lattices interleave at their boundary
+(a man 46 px from his frozen slot in body contact with the neighbour's
+boundary man); under the slower governor creep the pair does not
+resolve in the window — the D26 option-A reading.
+
+**The viewer work**: the bridge gained `load_trial` / `trial_ids` /
+`trial_family` / `style_keys` / `set_style` / `style_key`; the HUD got a
+Style dial (switchable mid-run) and the trial ladder behind a separator
+in CoursePick; `smoke_trials.gd` gates the viewer (28 trials × 4 levels
+built and stepped, style dial round-trip, PARADE_T30 unchanged at
+169d799ae0fb1493).  `smoke_orders` and `smoke_courses` re-run headless
+on 4.7.2: unchanged.
+
+**Housekeeping**: fmt + clippy `-D warnings` clean across all three
+crates and all targets (the two pre-existing findings cleared: the
+unused workspace `serde_json` entry, the dead `update_slot_targets`
+loop); the full suite is green (19 binaries, 46 tests); the bench
+harness's holder reference ported to the closed-lattice reading.
+
+**Lessons.**  (1) Measure a body about its cloud, never its anchor —
+the anchor lies in exactly the poses the hooks care about (order issue,
+lanes open).  (2) A repair pass that resolves its own conflicts
+last-write-wins is not a repair — when two invariants fight, decide
+which one is for sale, and say so in the doc comment.  (3) Trace the
+ENGINE's own numbers (the P16_DEBUG lines), not a recomputation from
+public fields — my recomputation said "impossible" while the engine
+latched; the truth was in the raw inputs.  (4) A "not closing" reading
+at one size is a measurement artefact until re-measured with the right
+reference — fix the reference before believing the defect.
+
+**Turn-3 closeout note.**  The full matrix was run twice: the first CSV
+gated holder metrics at tick 30, which still counted the muster's own
+dress at large sizes (holder floors 3–31 where the settle-latched probe
+reads 91–94).  The harness now latches at each holder's first settled
+tick (`settled[k]`: mean_dev < 0.5 and no press, 30 s ceiling); the
+shipped CSV is the tick-30 run and its passage-holder columns are the
+known gap — one FULL_BENCH regenerates them.
+
+## Addendum 0.17 — the turn-3 landing: D26/D27 banked, the movement workshop opens (2026-12-12)
+
+The three offline turns landed on the tree from
+`experimental/chess_the_rts_turn3.tar.gz` and reconciled with this repo's
+own gate.  The pre-drop state is snapshotted on the local branch
+`exp/turn1-drop` (never pushed); the drop's own verification note and
+script ride in `experimental/` beside the archive.
+
+**What landed.**  Turn 1 (banked as **D26**): the ultra-simple baseline —
+`traffic.rs` and `dress.rs` deleted (the plan-01g JS ports), the friend
+fees gone from routing, the lattice at the MOVING anchor
+(`compute_slots` → `static_slots`), fixed `body_r` in the ONE table,
+cohesion as shape-keeping, the dev-based stuck clock, contacts as the
+whole traffic law, and option A (contested ground stays contested; the
+engine never relocates the player's target — pinned by
+`probe_d26::probe_friend_shove` and `contested_gate.rs`).  Turns 2–3
+(banked as **D27**): the movement-style dial (`styles.rs` — BASE / SWARM
+(the retired law, kept as the exhibit) / GOVERNED / YIELD / DRILL /
+GOVDRILL, differing only in the slot-target law), the 28-trial stress
+ladder × L1–L4 (`trials.rs`, geometry scaled to the level's frontage), the
+bench (`tests/movement_bench.rs`) with its metric glossary, the
+contested-destination gate, and P16 the passage of lines (`passage.rs` —
+the drill handbook's first implemented play, carried by YIELD / DRILL /
+GOVDRILL).  **The viewer**: the trial ladder sits behind a separator in
+the Course picker and the **Style dropdown** in the top bar switches the
+movement model on the live battle — the user watches a trial and flips
+the dial to compare styles.  The doctrine text the drop carried in module
+headers lives in `docs/design/movement_styles.md`.
+
+**Landing reconciliation** (the sandbox never had this repo's `tools/`):
+the drop's 73 comment-law violations folded — doctrine headers
+compressed to the house three lines, multi-line `//` runs merged, the
+bench's metric glossary moved onto `Row`'s field docs; the stale routes
+header (the `fc` parity note — the fees are gone) corrected.  The repo's
+own manifests kept (the drop's `Cargo.toml` carried sandbox pins: a
+bevy_tasks major the repo never used, no `multi_threaded`, `lto = thin`
+behind its `ms_per_ktick` numbers, `authors = ["Z User"]`).  `check.sh`
+re-pinned to the D27 witnesses, gained the trials tier, and now builds
+whichever flavor `godot/bin/libchess_sim.so` names (the two-flavor
+stale-`.so` trap closed at the root).  `smoke_trials.gd` gained a real
+BASE-vs-DRILL divergence witness (the dial must change the march, not
+just round-trip) and the HUD help/hint name the dropdown.
+`contested_gate`'s L3/L4 legs ride `RUN_L34=1` (the bench's tiering — the
+debug gate stays quick: the 4-level leg measured ~25 min in debug; L1/L2
+takes 113 s), and `probe_ball` gates behind `PROBE_BALL=1` like its
+siblings.  `tools/bench_report.py` adopted from the drop.
+
+**Measured.**  The full debug suite is green on this machine
+(20 binaries: courses_gate's bars and determinism at L1–L4, the
+contested gate at full 4 levels, the bench's smoke + determinism + balls,
+the order/formation witnesses — the offline pins **reproduce here**:
+PARADE_T30 `169d799ae0fb1493`, H_ORDER `52b888987ba41194`, H_PLACE
+`9ada3c8d3d7a9b4e`, H_PLACE2 `ef9dd34999a0dc33`, H_MERGE
+`bf41ac204e427071`, H_SPLIT `486f2aa55d529ef5`).  D13 bench (release,
+pure tick): **L1 0.4 / L2 0.8 / L3 1.8 / L4 3.3 ms** — the D26
+simplification on top of D16's parallel pass takes L3 from 6.7 to 1.8 and
+holds a 15,000-man field 10× under the 33 ms budget.  The full bench
+matrix (release, 6 styles × 28 trials × 4 levels) regenerated with the
+settle-latched holder reference — report at
+`docs/reference/reports/movement_bench.md` (+ `.csv`); the gate is green
+end to end (`tools/check.sh`, including the new trials tier).
+
+**Lessons.**  (1) An offline drop lands with its own gravity — extract
+the code paths only, keep the repo's manifests/ignore-lists/gate, and
+reconcile the comment law with the linter before believing a foreign
+"clean" claim.  (2) Fold mechanics: the linter counts `//` runs, not
+`///` — fold to one long line, or promote to `///` where the block
+documents an item, never inside a fn body; header surgery goes through
+an editor-written script with prefix asserts.  (3) A witness re-pin must
+re-verify on the landing machine — the pins reproduce only because the
+core is f64 + the v8_trig software port; a mismatch means stale `.so`,
+flavor, or platform — diagnose, never silently re-pin.  (4) Env tiers
+are the gate's valve: the drop ran everything in release; the commit
+gate runs debug, so the heavy legs tier behind `RUN_L34` and the probes
+behind their env vars.

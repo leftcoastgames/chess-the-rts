@@ -1,95 +1,54 @@
 # activeContext.md — the working state
 
-**Session (2026-12-11, D24 — the goal owns its ground; the destination is
-frozen)**: the user's five arrival/preview reports became one probe and
-one rule.  **The probe** (deleted; numbers in dev log 0.14): the packed
-LINE-UP ball deadlocked because *every* cohort stand-held for a neighbour
-that itself had an order (`hold_d = 0`, `av = 0`, the waiver rotating).
-**The D24 traffic rule**: a cohort never stand-holds for a friend WITH AN
-ORDER — marching friends press through; within half a body length of the
-goal no hold applies at all (the seam freeze); a PARKED friend still
-holds (D23's goal-wait intact).  The LINE-UP repro now runs ALL_DONE at
-tick 1680 (last wheel ~1920).  **The frozen destination** (`dest_slots` +
-`dest_anchor`, recorded at order time, retired when the wheel finishes):
-the intents read and the order flash draw the slots AS ISSUED in the
-arrival facing — the preview never snaps mid-march nor rotates at the
-spot.  **The drag facing law** (supersedes D22's half): the facing is the
-clockwise perpendicular of the RAW drag (L→R faces away, R→L faces
-toward, front/back faces left/right); the share order still reads
-left→right on screen — the smoke's L→R witnesses are bit-identical
-(H_PLACE `8db5dcc02961ee96`, H_PLACE2 `8bf91349ac2a3e29`) and the new
-PLACE3 leg pins the reversal + the frozen lattice.  **Camera**: orbit +
-tilt on MIDDLE-DRAG (the press does nothing; right button orders-only).
-**Marks**: the facing chevrons stand IN FRONT of what they mark, per-man
-marks only on the formation's OUTER EDGE (`member_slots`), the strength
-label lifted 16 px.  **LINE-UP in the dropdown** — the course carries its
-own share plan (`Watch::place`); view/gate/tests issue the identical
-placement; smoke_courses loads it.  The course bars reproduce unchanged
-(CROSS stuck even fell 3.00 → 2.67).  line_up L1 asserts the player
-truth: orders cleared, on the planned anchor, wheeled, dressed (2400
-ticks).  **GATE GREEN.**
+**Session (2026-12-12, the turn-3 landing — D26/D27 banked)**: the three
+offline turns landed on the tree from
+`experimental/chess_the_rts_turn3.tar.gz` (the pre-drop snapshot is the
+local branch `exp/turn1-drop`).  **Turn 1 (D26)**: the ultra-simple
+baseline — `traffic.rs`/`dress.rs` deleted, the friend fees gone, the
+lattice at the MOVING anchor, fixed `body_r`, contacts as the whole traffic
+law, contested ground stays contested (option A; D24's goal-wait politics
+retired with the machine).  **Turns 2–3 (D27)**: the movement workshop —
+the six-style dial (`styles.rs`; BASE/SWARM/GOVERNED/YIELD/DRILL/GOVDRILL,
+differing ONLY in the slot-target law), the 28-trial stress ladder × L1–L4
+(`trials.rs`) with its bench (`tests/movement_bench.rs`), the
+contested-destination gate (`tests/contested_gate.rs`), and P16 the
+passage of lines (`passage.rs`, carried by YIELD/DRILL/GOVDRILL).
+**The viewer** (the user's ask): the trial ladder sits behind a separator
+in the Course picker and the **Style dropdown** switches the movement
+model on the live battle, mid-run — pick a trial, flip the dial, compare.
+`smoke_trials.gd` gates the ladder, the dial round-trip, a real
+BASE-vs-DRILL divergence, and PARADE_T30 (`169d799ae0fb1493`).  Landing
+work: the drop's 73 comment-law violations folded (the doctrine relocated
+to `docs/design/movement_styles.md`), the gate gained the trials tier and
+builds whichever flavor the `.so` symlink names, contested-gate L3/L4 legs
+ride `RUN_L34=1` (the bench's tiering — the debug gate stays quick),
+`probe_ball` gated, PROJECT_MAP regenerated, D26/D27 banked in the
+decision log.
 
-**Next in the plan (D17, in order)**: **02f — the drill handbook** (the
-playbook + scheduler + training mask + the first drill tranche — the D19
-pins — + the URBAN test course; the design pass is open at
-`docs/design/drill_handbook.md`, awaiting the research agent's play
-catalog) — then 02g (the movement batteries), then plan 03.
+**Next in the plan (D17, in order)**: 02f proper — the play interface +
+the scheduler + the training mask + the remaining D19 pins (wheel-by-ranks,
+column→line, facing movements, movement noise) + the URBAN course (P15/P16's
+engine primitives exist as styles; the scheduler hangs plays on them) —
+then plan 03 (combat/morale/charges).
 
 ## Where the project is
-Plan 01 (the movement port) is CLOSED: all 18 scripted course-level pairs run
-1500-tick byte-exact parity against the live JS prototype (position hash h1,
-full-state hash h2, watch reports), 27 replay fixtures byte-exact, and the
-bars gate passes with every threshold cited to its JS reference. FIELD runs
-as a standing-muster determinism smoke under RUN_FIELD=1 (morale/charges
-neutralized — plan 03 owns them).
-
-Plan 02a is UNDER WAY: the ECS migration under the D14 constitution
-(byte-parity = diagnostic, behavior = the law). **Step A landed: every man is
-his own bevy Entity** — and every fixture stayed byte-green through it.
-**Step B landed: the dispatch batching** — the pair fetch state built once
-post-muster (`pair_q`) + per-call slow-field arrays in contacts; L3 pure tick
-24.6 → **10.7 ms** (3.1× under the 33 ms budget), traces/replays byte-green.
-**Step C landed: formations as entities** (D10.1 complete — the cohort is the
-command-level entity the player interfaces with) — perf-neutral
-(~10.7–11.2 ms), all fixtures byte-green. **D15 locked:** individual units are
-the contract; cohort-graduation of chosen mechanics is the first perf lever;
-no contract-breaking pre-optimization.
-**02a-2 stages 1–2 + Stage B landed: CoreState extracted; every phase is a
-`(CoreState, World)` function; the pipeline runs as ONE exclusive bevy system
-(frame_gate — the JS order inline, deterministic by construction).**  The
-schedule-order bug (frame_tick after the movement gate — insertion-order
-reliance) was found by the K30 replay and fixed by the single-system design.
-**02a-3 landed: the parallel movement pass** — D16 (writes-self-only +
-frozen formation view ⇒ thread-order-independent, proven by the traces),
-multi_threaded + bevy_tasks, L3 **6.7 ms/tick** (from 10.7; baseline 4.1).
-Stage B (the Schedule shell) is scoped in techContext: exclusive systems over
-remove/insert CoreState, FrameInput, the .chain()ed JS order,
-SingleThreadedExecutor; update() shrinks to resource-set + run.
-
-## Just finished
-- 02a-0: D10–D14 locked (constitution + every-man-an-entity revision), the
-  bench (`RUN_BENCH=1`), SimHost rehomed onto the real engine.
-- 02a-1 step A: the entity cut, all gates green; D13 delta recorded honestly.
-- 02a-1 step B: `CONTACT_PHASES` sub-timers, the cached pair QueryState
-  (bevy 0.20 has no `World::get_many_mut`; per-pair QueryState construction
-  was the dominator), the contacts slow-field batch (live x/y stays live).
-- 02a-1 step C: the formation entity cut — the `form2_q` optional-component
-  pair query (one query, both archetypes), the three borrow patterns
-  (accessor / fetch-late two-phase / pair-per-iteration), loader + serializer
-  through accessors.
-
-## Next (in priority order)
-1. **02a-2** — the phase pipeline as a bevy Schedule (SingleThreaded law).
-   The measured hot/cold split only if the bench later asks — per D15 the
-   first perf lever is cohort-graduation, not micro-optimizing dispatch.
-2. 02a-3 — the parallel moveMember pass.
-3. 02b — the 3D watch scene; 02c/02d — input + HUD.
-4. Plan 03 (combat) per docs/plans/03 when 02a closes (or interleaved —
-   the neutralized systems are independent).
+Plan 01 (the JS-parity movement port) closed and retired with D23 — the
+Rust sim is canonical, the prototype is design reference.  02a (the ECS
+migration: every man and formation an entity, the one-system frame_gate,
+the parallel movement pass), 02b (the 3D watch scene), 02c (selection +
+orders), 02d (HUD, atlas, palette, LOD), 02e (place/merge/split) and the
+D24 arrival/preview polish are closed.  D26 replaced the ported traffic
+machine with the contact-physics baseline; D27 added the style bench and
+P16 — 02g's batteries and 02f's first plays, in full.  The courses gate
+runs at the D27 semantics (2700-tick L1/L2 windows, bars measured from
+these runs, NO_ARRIVE empty); the trial ladder + bench are the movement
+battery.
 
 ## Standing rituals
-- `./tools/check.sh` before every commit; push, then verify BOTH remotes with
-  ls-remote (a failed first push URL does not fail git push).
-- Any new engine code: the JS reference line cited in the comment.
-- Memory-bank: state → projectMap/techContext, activity → activeContext/
-  progress, decisions → decision-log at the moment of ruling.
+- `./tools/check.sh` before every commit; push, then verify BOTH remotes
+  with ls-remote (a failed first push URL does not fail git push).
+- The `.so` the editor loads must be FRESH — check.sh builds whichever
+  flavor `godot/bin/libchess_sim.so` names (release by default).
+- Memory-bank: state → projectMap/techContext, activity →
+  activeContext/progress, decisions → decision-log at the moment of
+  ruling.

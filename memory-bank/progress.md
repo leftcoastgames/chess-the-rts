@@ -1,5 +1,24 @@
 # Progress
 
+## Working now (the turn-3 landing — D26/D27 banked, 2026-12-12)
+
+- **The offline turns landed**: turn 1 (D26 — the ultra-simple baseline:
+  traffic/dress deleted, moving-anchor lattice, fixed `body_r`, contacts as
+  the traffic law, contested ground stays contested), turns 2–3 (D27 — the
+  six-style dial, the 28-trial ladder + bench, the contested gate, P16 the
+  passage of lines).  Pre-drop snapshot: local branch `exp/turn1-drop`.
+- **The viewer**: the trial ladder behind a separator in the Course picker;
+  the **Style dropdown** switches the movement model on the live battle;
+  `smoke_trials.gd` gates 28 trials × 4 levels, the dial round-trip, a real
+  BASE-vs-DRILL divergence, and PARADE_T30.
+- **Landing reconciliation**: the drop's 73 comment-law violations folded
+  (doctrine → `docs/design/movement_styles.md`); the gate re-pinned to the
+  D27 witnesses and gained the trials tier; check.sh builds whichever flavor
+  the `.so` symlink names; contested-gate L3/L4 legs + the bench's deep
+  levels ride `RUN_L34=1`; `probe_ball` gated; PROJECT_MAP regenerated;
+  D26/D27 banked (decision log), plan 02's 02f/02g annotated.
+- See dev log 0.17 for the measured numbers.
+
 ## Working now (D24 — the goal owns its ground, the destination frozen, 2026-12-11)
 
 - **The D24 traffic rule** (anchor.rs): a cohort never stand-holds for a
