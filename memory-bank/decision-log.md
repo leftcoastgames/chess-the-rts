@@ -378,3 +378,79 @@ reports), from a LINE-UP probe that caught the real mechanisms:
    gate asserts what a player sees: every cohort's order **cleared**, on
    its planned anchor, the drawn facing wheeled on, ranks dressed (measured
    full deployment ~1700 ticks; gate bound 2400).
+
+## D25/D26 — 2026-12-12 (offline turn 1) — the ultra-simple movement baseline
+
+Delivered as an offline source drop applied to the tree (the patch scripts
+it shipped with live as `tools/d26_*.py`; the pre-drop snapshot is the
+local branch `exp/turn1-drop`).  Ruled by the user in the offline session;
+banked here at the turn-3 landing.  In force from D26:
+
+1. **The hand-coded traffic machine retires.**  `traffic.rs` (lanes,
+   follow-yield, goal-wait politics — the plan-01g JS port) and `dress.rs`
+   (`dressRanks`) are deleted; routing loses the friend fees
+   (`friendFees`, `LastPlan.fc`).  The whole traffic law becomes: units
+   march, bodies collide, contacts resolve.
+2. **The slot law is the lattice at the MOVING anchor** (`compute_slots` →
+   `static_slots`): each man's target is his own close-order place at the
+   anchor's current pose, clearance-slid; the place's own motion feeds
+   forward as his base pace.  Cohesion becomes shape-keeping
+   (translation-invariant) — a marching block in good order holds high
+   cohesion across the whole march.
+3. **Bodies are the type's fixed radius** (`tables::body_r`; spacing +1 px
+   across the roster) — pitch is formation geometry the styles may scale in
+   flight, never the body.
+4. **The contact markers** (`contact_t` / `mover_t` / `push_t` /
+   `pressure_t`) mark friend overlap and ordered-press; `stuck_t` reads a
+   man's miss against his place (dev-based), not his cohort's order.
+5. **D22 stands, generalized (option A): the player's target is the truth;
+   contested ground stays contested.**  An order point parked on a friend
+   is never relocated, cut, or waited-around by the engine — the mover
+   grinds against the press and the order stays live until the player
+   re-issues.  Pinned by `probe_d26::probe_friend_shove` and
+   `contested_gate.rs`; D24's goal-wait/hold politics are retired with the
+   traffic machine.
+6. The formation orders (move/stop/place/merge/split) keep their contracts;
+   the facing is the order's from the moment it is given (no arrival
+   wheel), and the frozen destination (`dest_slots`/`dest_anchor`) survives
+   as the view's read.
+
+## D27 — 2026-12-12/13 (offline turns 2–3) — the movement-style bench, the trials ladder, and P16 the passage of lines
+
+Delivered as the turn-2/turn-3 offline drops (`experimental/
+chess_the_rts_turn3.tar.gz`), landing on D26.  Ruled by the user in the
+offline sessions; banked here at the turn-3 landing.  In force from D27:
+
+1. **The movement-style dial** (`styles.rs`, `CoreState.movement_style`):
+   six slot-target laws sharing the whole engine — BASE (the D26 baseline),
+   SWARM (the retired D26 stretch law, kept as the honest exhibit),
+   GOVERNED (the cohesion governor: the anchor's cruise scales with the
+   in-place fraction, never faster), YIELD (the per-man dress-right step
+   under a genuine passer's press), DRILL (the ramped open-ranks interleave
+   pass, pitch ×1.6 with the half-place pair offset), GOVERNED+DRILL
+   (`GOVDRILL`).  Doctrine: `docs/design/movement_styles.md`.
+2. **The trials ladder** (`trials.rs`): 28 stress courses in seven families
+   × L1–L4, geometry scaling WITH the level's frontage — the movement test
+   battery (02g's plates) — with the bench (`tests/movement_bench.rs`)
+   measuring per-cohort arrive/land, pace, cohesion, stuck, contact and
+   cost per style, and the contested-destination gate
+   (`tests/contested_gate.rs`) pinning option A under every style.
+3. **P16, the passage of lines** (`passage.rs`): a standing cohort opens
+   lanes for a genuine crossing passer (plan drawn once from the closed
+   stand, latched in `Formation.pass_frame`; places march at PASS_OPEN_V
+   and walk home on the rear-clear), and the passer extends its files,
+   capped by a flanking stand's ground.  Carried by YIELD, DRILL and
+   GOVDRILL.  The drill handbook's first implemented play.
+4. **The viewer** (the user's ask): the trial ladder joins the course
+   picker behind a separator, and a **Style dropdown** in the HUD switches
+   the movement model on the live battle (mid-run) — the bridge gains
+   `load_trial`/`trial_ids`/`trial_family`/`style_keys`/`set_style`/
+   `style_key`; `smoke_trials.gd` gates it (28 × 4 built and stepped, the
+   dial round-trips AND provably changes the march, PARADE_T30 unchanged).
+5. Courses-gate re-baselined at D27 semantics (2700-tick L1/L2 window, bars
+   measured from these runs, NO_ARRIVE empty); witnesses re-pinned —
+   PARADE_T30 `169d799ae0fb1493` (order_roundtrip.rs, mirrored by
+   check.sh), H_ORDER `52b888987ba41194`, H_PLACE `9ada3c8d3d7a9b4e`,
+   H_PLACE2 `ef9dd34999a0dc33`, H_MERGE `bf41ac204e427071`, H_SPLIT
+   `486f2aa55d529ef5` (mirrored verbatim by smoke_orders.gd).
+

@@ -280,6 +280,7 @@ level-III bar; the JS reference ran 111 ms/tick at 15k — turn-4 report).
 | 2026-12-09 | **0.2** | **0.9** | **4.1** | PURE tick (bench.rs, release, standing muster).  8× under budget.  Phase split at L3: anchors 1.8 ms (44% — updateAnchor incl. computeSlots), movement 1.03, contacts 0.94, grid 0.10.  Standing muster = low contact density; a marching battle grows pairs — the parallel pass + SoA split stay the scale insurance.  Projection: ~2× L3 (15k) ≈ 8-10 ms; 30k ≈ 16-20 ms — under budget single-threaded. |
 | 2026-12-10 | 0.3 | 1.3 | 6.7 | the entity model + the parallel pass (D16): movement gone parallel, contacts still sequential |
 | 2026-12-10 | — | **0.41-0.51** | **2.70-3.85** | **the FRIEND-LINE jam windows** (jam_probe, JAM_COURSE/JAM_LEVEL): L3 flat 2.7-3.85 ms/tick across 2000 ticks of contact — release handles the jams at 9-12× under budget.  The demo FPS dive was the DEBUG .so (10-20× slower) + the old per-frame view rebuild (now tick-gated).  Ruling: the demo defaults to the RELEASE .so (tools/demo.sh, --debug opt-out).  The D15 cohort-graduation lever's evidence instrument: `RUN_BENCH=1 JAM_COURSE=FRIEND-LINE JAM_LEVEL=3 BENCH_PHASES=1 CONTACT_PHASES=1 ...` |
+| 2026-12-12 | 0.4 | 0.8 | **1.8** | the D26 baseline + D27 styles (traffic/dress/friend-fees gone, the moving-anchor lattice): L3 −73% vs D16's 6.7, and the FIELD smoke's own L4 (15k men) row reads 3.3 ms/tick — 10× under budget (RUN_BENCH release, pure tick, dev log 0.17) |
 
 The levers, in expected-value order: parallel moveMember (reads a grid
 snapshot, writes self — bit-identical on N cores, fixtures prove it), the SoA
@@ -310,6 +311,38 @@ reports, determinism):
 Note: plan 03 (combat) will diverge the movement traces *by design* — combat
 changes movement outcomes; the neutralized-combat movement suite stays useful
 as long as its neutralizations stay maintainable.
+
+### The turn-1/3 landing lessons (D26/D27, 2026-12-12)
+
+- **An offline drop lands with its own gravity**: the sandbox had no
+  `tools/`, so the drop arrived with long doctrine headers, multi-line
+  comment runs, stale Cargo pins (`authors = ["Z User"]`, a bevy_tasks
+  major the repo never used, `lto = "thin"` behind its bench numbers) and
+  a sandbox `.gitignore`.  Law: extract the drop's CODE paths only; keep
+  the repo's own manifests, ignore-lists and gate; reconcile the comment
+  law with the linter before believing "fmt + clippy clean".
+- **Comment-fold mechanics**: the linter counts `//` runs (not `///`), so
+  the fold is either one long line or promotion to `///` where the block
+  documents an item — never inside a fn body (`unused_doc_comments`).
+  Line-range header surgery goes through an editor-written python script
+  with prefix asserts (the heredoc lesson, again).
+- **A witness re-pin must be re-verified on the landing machine** — the
+  offline pins (PARADE_T30 `169d799ae0fb1493`, H_ORDER
+  `52b888987ba41194`, …) were produced on other hardware; they reproduce
+  here only because the core is f64 + the v8_trig software port.  A
+  mismatch would mean a stale `.so`, a build-flavor difference, or a real
+  platform divergence — diagnose, never silently re-pin.
+- **The `.so` symlink names its flavor** — check.sh now builds whichever
+  flavor `godot/bin/libchess_sim.so` points at (the two-flavor trap
+  closed at the root; dev log 0.14's lesson, generalized).
+- **Env tiers are the gate's valve**: the drop ran everything in release;
+  the commit gate runs debug, so the 160/320 legs tier behind `RUN_L34=1`
+  (contested_gate, movement_bench) and the probe prints gate behind their
+  env vars (`PROBE_PASSAGE` / `PROBE_TRACE` / `PROBE_BALL`).
+- The turn-1 D26 lesson worth keeping verbatim (from the drop's own
+  probes): a marker without a decay is a ratchet — `contact_t` was set
+  but never decayed, so "in contact" meant "ever touched" and every
+  contact metric lied.
 
 ### 02a-1 step-A lessons (Member → entity, 2026-12-09)
 
