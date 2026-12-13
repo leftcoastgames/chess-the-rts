@@ -41,7 +41,8 @@ const TRIALS := [
 	"SWAP-LATERAL", "SWAP-THROUGH", "TRAIN-3", "STREAM-4", "FIELD-MARCH",
 	"PASSAGE-FRONT", "PASSAGE-FLANK", "PASSAGE-OBLIQUE", "PASSAGE-GATE",
 ]
-const STYLES := ["BASE", "SWARM", "GOVERNED", "YIELD", "DRILL", "GOVDRILL", "SMOOTH"]
+## SMOOTH first — the product's default march (D33); the rest are the reference exhibits
+const STYLES := ["SMOOTH", "BASE", "SWARM", "GOVERNED", "YIELD", "DRILL", "GOVDRILL"]
 
 @onready var terrain: MeshInstance3D = $Terrain
 @onready var water: MeshInstance3D = $Water
@@ -74,7 +75,7 @@ func _ready() -> void:
 	sim = SimHost.new()
 	add_child(sim)
 	sim.reset(20261205)
-	sim.set_style("BASE")
+	sim.set_style("SMOOTH") # the product default (D33) — matches the dial's first entry
 	grid = sim.field_grid()
 	heights = sim.field_heights()
 	_build_terrain()

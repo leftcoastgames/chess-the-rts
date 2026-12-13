@@ -135,7 +135,7 @@ theme_override_font_sizes/font_size = 16
 text = "L-drag select · R-click move · Backspace halt · Esc clear
 R-drag draws a front line (zoomed in) · G merge · Alt+L-drag split-select, then R-click/R-drag detaches
 Space (hold) shows every cohort's orders and destinations
-Style dropdown switches the movement model (BASE…SMOOTH) — live, mid-run · the trial ladder sits behind the separator in the course picker
+Style dropdown switches the movement model (SMOOTH is the default; BASE…GOVDRILL stay as the references) — live, mid-run · the trial ladder sits behind the separator in the course picker
 P pause · H hides this help
 WASD pan · wheel zoom · Q/E orbit · Z/X pitch · middle-drag orbit+tilt"
 

@@ -75,7 +75,7 @@ impl SimHost {
         let (b, _watches) = trials::setup_trial_with(
             &id,
             level.max(1) as usize,
-            self.pending_style.unwrap_or(Style::Base),
+            self.pending_style.unwrap_or(Style::Smooth), // D33: SMOOTH is the product's default march — the dial can still pick any
         );
         self.battle = Some(b);
     }
