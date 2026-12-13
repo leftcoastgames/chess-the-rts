@@ -122,6 +122,41 @@ march-frame road, determinism.  Trials: TURN-90, MARCH-TURN,
 TURN-IN-PLACE, PASSAGE-SIDLE join the ladder (32 total); the smoke's
 SMOOTH_DIVERGE witness proves the viewer sees the laws.
 
+## The corridor law (D29) — narrow in flight, by the minimum necessary
+
+A marching SMOOTH cohort reads the ground ahead (the span walked in whole
+tiles along the line of march, out to the look-ahead) and narrows by the
+minimum that fits, as a just-in-time transformation:
+
+- **Close ranks** — the lateral pitch compresses (`NARROW_PITCH_RATE`,
+  continuous); no man changes his relative place, so no re-assignment
+  runs.  The per-place clearance slide stays underneath for sub-place
+  obstructions.
+- **The fold** — when even the closed ranks cannot fit, the minimum number
+  of OUTER files steps back into the inter-rank gaps and in to the inner
+  edge (`narrow_slots`): the frontage narrows by exactly the folded count,
+  the ranks opening to hold the bodies (`min_row` = the body diameter +
+  skin — tighter overlaps the contact distance and jams), the men
+  re-assigned world-relative over the folded layout on each fold-count
+  change.  Restore in reverse as the corridor widens (`NARROW_WIDEN`
+  hysteresis).
+- The destination lattice is never narrowed — the arrival shape is the
+  drawn one, and the arrival morph (D28) restores it exactly.
+
+Trials: DEFILE-CLOSE (the pitch compresses, no fold) and DEFILE-FILE (the
+fold fires, restores after).  The bench scores both for every style.
+
+## Mobile-to-mobile lanes (D29) — P16 between two movers
+
+P16's roles are per-pair, not per-formation: a MOVING SMOOTH cohort yields
+to a FASTER mover on its course (ties to the higher index) and opens lanes
+on the line of march while both keep marching.  The link counts the
+closing pace (the stand's own motion), the plan's per-place offsets ride
+the moving cloud, and the mobile stand's ramp lives on its own field
+(`lane_k`) so a mover holding both roles never fights its extension.
+Exhibit: OVERTAKE-OPEN, where the references' overtaker never arrives at
+all.
+
 ## The trials ladder (trials.rs)
 
 32 stress courses (D27's 28 + D28's turn trio and the sidle passage) in
@@ -210,3 +245,17 @@ re-issuing; the second a cohort's order changes, the pile breaks.
 - leg 2 (DRILL, L2): at t = 30 s the east cohort re-issues east of the
   point — within a second both orders complete (≤ 60 s).
 
+
+### The stance law (D30) — column movements
+
+The wheel presents the nearest block EDGE to the line of march: capped at
+45 degrees, engaged only when the march itself is oblique (an 8-degree
+deadband keeps axis-aligned marches silent).  A right-angle path turn is
+two edge-on segments — no wheel at all, just the D28 facing change and a
+new leading edge.  On exit the cant runs equal-and-opposite back to zero;
+at arrival the bodies take the ordered facing in place.
+
+The planner draws SMOOTH's route at the column stance (the deepest fold's
+width), so the A* may thread a gap no drawn frontage can fit — and the
+corridor law narrows the block to honour it.  The references plan at
+their drawn width: they have no fold to hold a threaded line with.
