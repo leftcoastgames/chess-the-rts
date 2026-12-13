@@ -242,6 +242,9 @@ fn courses_to_run() -> Vec<&'static str> {
             "MARCH-TURN",
             "TURN-IN-PLACE",
             "PASSAGE-SIDLE",
+            "DEFILE-CLOSE",
+            "DEFILE-FILE",
+            "DEFILE-CANT",
         ];
     }
     TRIALS.to_vec()

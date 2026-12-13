@@ -326,21 +326,211 @@ impl Battle {
             let f = form_mut(core, world, fi);
             f.facing = crate::battle::norm_a(crate::v8_trig::atan2(avy, avx));
         }
+        Self::smooth_corridor(core, world, fi, dt);
         Self::style_governed(core, world, fi);
         Self::yield_step(core, world, fi);
         Self::passage_of_lines(core, world, fi, dt);
     }
 
-    /// DRILL's interleave pass, RAMPED.  While IN FLIGHT a GENUINE PASSER
-    /// (an other-formation press still far from its own destination)
-    /// contests us, `drill_k` rises toward 1 at 1/0.8 s⁻¹; when the contest
-    /// clears it decays at 1/1.2 s⁻¹ — the ranks open and close as a march,
-    /// never a snap, so the men glide with their places instead of chasing
-    /// jumping targets.  At full open the lattice is pitch ×1.6 laterally
-    /// about the anchor with a half-place phase offset (the pair's two
-    /// cohorts take OPPOSITE sides — the pair-order key, stable and
-    /// deterministic).  Internal squeeze (same formation) and co-settling
-    /// neighbors never open ranks; a landed cohort always closes.
+    /// D29 SMOOTH: the corridor law — narrow in flight by the minimum
+    /// necessary.  The ground ahead is probed along the line of march; the
+    /// narrowest corridor wins.  First the lateral pitch compresses (no man
+    /// changes his relative place — no re-assignment); when even the closed
+    /// ranks cannot fit, the outer files fold — a half step back into the
+    /// inter-rank gaps, a step in to the inner edge — one fold at a time,
+    /// the men re-assigned world-relative over the folded layout.  As the
+    /// corridor widens the whole thing runs in reverse (with hysteresis, so
+    /// the block never flaps at the boundary).
+    fn smooth_corridor(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
+        let (dest_set, ax, ay, avx, avy, spacing, files, cur_fold, cur_pitch, cur_cant, lat_facing) = {
+            let f = form(core, world, fi);
+            (
+                f.dest,
+                f.anchor_x,
+                f.anchor_y,
+                f.avx,
+                f.avy,
+                f.spacing,
+                f.files,
+                f.narrow_fold,
+                f.narrow_pitch,
+                f.narrow_cant,
+                f.lat_facing,
+            )
+        };
+        if dest_set.is_none() {
+            return; // standing: the ordered shape
+        }
+        // ---- the stance law (D29, the column movement) — independent of the width ----
+        let speed = (avx * avx + avy * avy).sqrt();
+        let (ux, uy) = if speed > 1.0 {
+            (avx / speed, avy / speed)
+        } else {
+            (
+                crate::v8_trig::cos(lat_facing),
+                crate::v8_trig::sin(lat_facing),
+            )
+        };
+        if speed > 1.0 {
+            // the travel-bearing body facing (D28): the men look where the block moves
+            let f = form_mut(core, world, fi);
+            f.facing = crate::battle::norm_a(crate::v8_trig::atan2(avy, avx));
+        }
+        let bearing = crate::v8_trig::atan2(avy, avx);
+        let off = crate::battle::norm_a(bearing - lat_facing);
+        // the wheel target: the offset from the NEAREST edge axis, in (−45°, 45°] — the minimum wheel that squares an edge to the line of march (a 90-degree path turn folds the offset to zero: no column movement, just the D28 facing change)
+        let quad = (off / std::f64::consts::FRAC_PI_2).round() * std::f64::consts::FRAC_PI_2;
+        let mut target_cant = off - quad;
+        if (off - quad).abs() <= cfg::NARROW_STANCE_DEADBAND {
+            target_cant = 0.0; // the march runs along an edge already: no wheel
+        }
+        let delta =
+            (target_cant - cur_cant).clamp(-cfg::NARROW_CANT_RATE * dt, cfg::NARROW_CANT_RATE * dt);
+        {
+            let f = form_mut(core, world, fi);
+            f.narrow_cant += delta;
+            f.lat_facing = crate::battle::norm_a(f.lat_facing + delta);
+        }
+        // ---- the width solve (the fold and the compression) ----
+        let dom = form(core, world, fi).dominant;
+        let body_r = tables::unit(dom).body_r;
+        let min_pitch = body_r * 2.0 + 1.5;
+        let (lx, ly) = (-uy, ux);
+        let look = (speed * cfg::NARROW_LOOK_T).max(cfg::NARROW_LOOK_MIN);
+        let cap = spacing * files as f64 + 96.0;
+        let width = |cols: u32, p: f64| -> f64 {
+            if cols <= 1 {
+                body_r * 2.0
+            } else {
+                (cols as f64 - 1.0) * p + body_r * 2.0
+            }
+        };
+        let span_axis = |px: f64, py: f64| -> f64 {
+            // tile truth (the point's tile), not passable()'s body-margin envelope — the lattice's places need the geometric width
+            let tt = |x: f64, y: f64| -> bool {
+                let ti = core.field.cell_at(x, y);
+                tables::TERRAIN[core.field.tiles[ti] as usize].passable
+            };
+            // a probe inside a wall slides to the gap's mouth first (the mouth of a diagonal channel sits OFF the march line) — try the march lateral, then the world axes
+            let mut bx = px;
+            let mut by = py;
+            if !tt(bx, by) {
+                let st = 8.0;
+                let mut found = false;
+                'slide: for (wx, wy) in [(lx, ly), (1.0, 0.0), (0.0, 1.0)] {
+                    for kk in 1..=200 {
+                        for dir in [-1.0f64, 1.0] {
+                            let sx = bx + wx * st * kk as f64 * dir;
+                            let sy = by + wy * st * kk as f64 * dir;
+                            if tt(sx, sy) {
+                                bx = sx;
+                                by = sy;
+                                found = true;
+                                break 'slide;
+                            }
+                        }
+                    }
+                }
+                if !found {
+                    return 0.0;
+                }
+            }
+            // the narrowest crossing: fine-grained walks in 8 directions — a diagonal channel's width only shows in a walk that cuts it, not one that runs down it
+            let st = 8.0;
+            let mut best = f64::INFINITY;
+            for k in 0..8usize {
+                let ang = k as f64 * std::f64::consts::FRAC_PI_4;
+                let (dx, dy) = (crate::v8_trig::cos(ang), crate::v8_trig::sin(ang));
+                let mut run = 0.0f64;
+                while run < cap {
+                    run += st;
+                    if !tt(bx + dx * run, by + dy * run) {
+                        break;
+                    }
+                }
+                let mut run2 = 0.0f64;
+                while run2 < cap {
+                    run2 += st;
+                    if !tt(bx - dx * run2, by - dy * run2) {
+                        break;
+                    }
+                }
+                best = best.min(run + run2);
+            }
+            best
+        };
+        let mut need = f64::INFINITY;
+        for s in [0.0, 0.35, 0.7, 1.0] {
+            let w = span_axis(ax + ux * look * s, ay + uy * look * s);
+            need = need.min(w);
+        }
+        need -= 2.0 * cfg::NARROW_MARGIN;
+        let mut new_fold = cur_fold;
+        while files - new_fold > 1 && width(files - new_fold, min_pitch) > need {
+            new_fold += 1;
+        }
+        // the fold also RELAXES when the wider stance fits (the hysteresis lives in the pitch ramp — the block never flaps at the boundary)
+        if new_fold == cur_fold {
+            while new_fold > 0 {
+                let wider = files - new_fold + 1;
+                let p = ((need - body_r * 2.0) / (wider as f64 - 1.0)).clamp(min_pitch, spacing);
+                if width(wider, p) <= need {
+                    new_fold -= 1;
+                } else {
+                    break;
+                }
+            }
+        }
+        let cols = files - new_fold;
+        let target_pitch = if cols <= 1 {
+            spacing
+        } else {
+            ((need - body_r * 2.0) / (cols as f64 - 1.0)).clamp(min_pitch, spacing)
+        };
+        let pitch = cur_pitch
+            + (target_pitch - cur_pitch)
+                .clamp(-cfg::NARROW_PITCH_RATE * dt, cfg::NARROW_PITCH_RATE * dt);
+        let changed = new_fold != cur_fold;
+        let dbg_w = if std::env::var("CORRIDOR_DEBUG").is_ok() {
+            span_axis(ax + ux * look, ay + uy * look)
+        } else {
+            0.0
+        };
+        {
+            let f = form_mut(core, world, fi);
+            f.narrow_pitch = pitch;
+            f.narrow_fold = new_fold;
+        }
+        if std::env::var("CORRIDOR_DEBUG").is_ok() && core.tick.is_multiple_of(30) {
+            eprintln!(
+                "CORR t={} ax={ax:.0} need={need:.0} span={dbg_w:.0} fold={cur_fold}->{new_fold} pitch={cur_pitch:.1}->{pitch:.2} target={target_pitch:.2} dt={dt:.4} files={files} minp={min_pitch:.1}",
+                core.tick
+            );
+        }
+        if changed {
+            // the shape changed discretely: the men re-assigned world-relative over the folded layout (they walk the difference)
+            let (n, cax, cay, lf, dep, p, rr, min_row) = {
+                let f = form(core, world, fi);
+                (
+                    f.slot_count,
+                    f.anchor_x,
+                    f.anchor_y,
+                    f.lat_facing,
+                    f.depth,
+                    f.narrow_pitch,
+                    f.lattice_ranks,
+                    tables::unit(f.dominant).body_r * 2.0 + 1.5,
+                )
+            };
+            if n > 0 {
+                let slots = Battle::narrow_slots(
+                    core, files, rr, p, dep, min_row, new_fold, n, cax, cay, lf,
+                );
+                Battle::assign_slots_to(core, world, fi, &slots, lf);
+            }
+        }
+    }
+
     fn drill_overlay(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
         // in-flight gate: landed/unordered cohorts close and dress
         let (dest, ax_f, ay_f) = {
