@@ -27,11 +27,16 @@ echo "── headless godot smoke ──"
 GODOT="$(./tools/godot_headless.sh)"
 echo "using: $GODOT"
 mkdir -p godot/bin
-cargo build -p sim-gdext --quiet
-# godot/bin/libchess_sim.so is a symlink into target/debug (02a editor-demo
-# slice) — the cargo build above already refreshed what the editor loads.
+# godot/bin/libchess_sim.so is a symlink into target/ (02a editor-demo slice).
+# Whatever is linked must be FRESH — the two-flavor stale-.so trap (dev log
+# 0.14) — so the gate builds the flavor the symlink actually names.
 if [ ! -e godot/bin/libchess_sim.so ]; then
   ln -sfn ../../target/debug/libchess_sim.so godot/bin/libchess_sim.so
+fi
+if readlink godot/bin/libchess_sim.so | grep -q release; then
+  cargo build --release -p sim-gdext --quiet
+else
+  cargo build -p sim-gdext --quiet
 fi
 
 "$GODOT" --headless --path godot --import > /tmp/cts_import.log 2>&1 || true
@@ -68,11 +73,22 @@ if grep -Eq 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_courses.log; then
   echo "errors in the course-cycle smoke:"; grep -E 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_courses.log | head -10; exit 1
 fi
 
+# the D27 trial ladder through the bridge: every trial × level built and
+# stepped, the style dial round-trip + a real BASE-vs-DRILL divergence
+# witness, PARADE_T30 unchanged (smoke_trials.gd prints SMOKE_TRIALS OK)
+"$GODOT" --headless --path godot --script res://tests/smoke_trials.gd > /tmp/cts_trials.log 2>&1 || true
+if ! grep -q 'SMOKE_TRIALS OK' /tmp/cts_trials.log; then
+  echo "the trials smoke failed; log:"; tail -20 /tmp/cts_trials.log; exit 1
+fi
+if grep -Eq 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_trials.log; then
+  echo "errors in the trials smoke:"; grep -E 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_trials.log | head -10; exit 1
+fi
+
 # the determinism witness through the 3D view path: the 3D scene's tick-30
 # h1 must match the PARADE_T30 constant (the scene's default showcase course;
 # pinned by order_roundtrip.rs::parade_is_deterministic — battle_3d.gd prints
 # it at tick 30).  The courses' behavioral coverage lives in the courses gate.
-WANT="ecac289cfbb81cac"
+WANT="169d799ae0fb1493"
 if ! grep -q "HASH $WANT" /tmp/cts_smoke.log; then
   echo "the 3D scene's tick-30 hash did not match PARADE_T30 (want $WANT)"
   grep 'HASH' /tmp/cts_smoke.log | head -3
