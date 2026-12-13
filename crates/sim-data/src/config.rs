@@ -55,11 +55,23 @@ pub mod cfg {
     pub const TURN_K: f64 = 0.9;
     pub const TURN_MIN: f64 = 0.22;
     pub const TURN_MAX: f64 = 0.9;
-    pub const TURN_INPLACE: f64 = 1.05;
-    pub const HOLD_MAX: f64 = 6.0;
-    pub const STALL_CREEP: f64 = 4.0;
-    pub const STALL_FREE: f64 = 8.0;
     pub const ENGAGE_SPACINGS: f64 = 2.5;
+
+    // D26 — the dead-simple baseline: pitch is a per-cohort state; men stretch under contact pressure and relax when the way is clear
+    pub const SPACE_PRESS: f64 = 0.05; // the contact fraction that counts as pressure
+    pub const SPACE_RATE_UP: f64 = 0.5; // space_k growth per second under pressure
+    pub const SPACE_RATE_DOWN: f64 = 0.35; // space_k relax per second in the clear
+    pub const SPACE_MAX: f64 = 2.0; // the pass-through ceiling: pitch 2.5r -> 5r
+    pub const SLOT_EPS: f64 = 2.0; // a man this close to his slot has arrived
+    pub const SLOT_MELT: f64 = 60.0; // the stretch melts over this approach
+
+    // P16 — the passage of lines (styles.rs / passage.rs): a standing cohort opens lanes for a genuine passer, the passer extends its files; every place walks at PASS_OPEN_V, and opens exactly when that walk just fits before the passer's body arrives
+    pub const PASS_EXT: f64 = 1.0; // the passer's files open to pitch ×(1 + this)
+    pub const PASS_OPEN_V: f64 = 24.0; // px/s a place walks out at (the men keep it)
+    pub const PASS_CLEAR: f64 = 1.6; // skin beyond body contact before a place counts as "on the road"
+    pub const PASS_MARGIN_S: f64 = 0.6; // settle time added to the look-ahead
+    pub const PASS_MARGIN_PX: f64 = 14.0; // the passer's rear must clear the stand by this
+    pub const PASS_T_FACTOR: f64 = 1.25; // the window's generous bound on the walk (× half frontage / v)
 
     // collisions — bodies are hard: nobody stands inside anybody else
     pub const BODY_K: f64 = 0.42;
@@ -86,7 +98,6 @@ pub mod cfg {
 
     // a route costs length at ground speed plus fees (all in px of plain travel)
     pub const TIGHT_COST: f64 = 10.0;
-    pub const FRIEND_COST: f64 = 1.0;
     pub const ROOM_MARGIN: f64 = 8.0;
     pub const PLAN_BUDGET_WORK: u32 = 40000;
     pub const REPLAN_TICKS: u32 = 45;
@@ -94,50 +105,6 @@ pub mod cfg {
     pub const LOOK_ROOM: f64 = 0.8;
     pub const LOOK_MIN: f64 = 30.0;
     pub const LOOK_MAX_K: f64 = 0.4;
-
-    // traffic between friendly blocks
-    pub const LANE_HOLD: f64 = 0.6;
-    pub const LANE_MARGIN: f64 = 24.0;
-    pub const LANE_LEAD: f64 = 5.0;
-    pub const LANE_WALK: f64 = 0.9;
-    pub const LANE_PACE: f64 = 0.5;
-    pub const LANE_PRESS: f64 = 1.5;
-    pub const LANE_TOUCH: f64 = 6.0;
-    pub const TRAFFIC_LOOK: f64 = 420.0;
-    pub const YIELD_STANDOFF: f64 = 20.0;
-    pub const YIELD_LOOK: f64 = 5.0;
-    pub const YIELD_SWEEP: f64 = 3.0;
-    pub const YIELD_MAX: f64 = 12.0;
-    pub const YIELD_RENEW: f64 = 6.0;
-    pub const FOLLOW_ALIGN: f64 = 0.7;
-    pub const FOLLOW_GAP: f64 = 16.0;
-    pub const FOLLOW_GAIN: f64 = 0.6;
-    pub const GOAL_WAIT_MAX: f64 = 8.0;
-
-    // passages narrower than the block: it closes up into fewer files, then opens out
-    pub const PASS_MARGIN: f64 = 8.0;
-    pub const PASS_LEAD: f64 = 2.6;
-    pub const PASS_DEPTH_K: f64 = 2.5;
-    pub const PASS_INT: f64 = 0.6;
-    pub const GLIDE_JOG: f64 = 1.15;
-    pub const GLIDE_SLOW: f64 = 0.45;
-    pub const GLIDE_MIN: f64 = 0.6;
-    pub const GLIDE_MAX: f64 = 16.0;
-    pub const ASSIGN_EXACT: u32 = 96;
-    pub const ASSIGN_LEAF: u32 = 48;
-    pub const LAT_RATE: f64 = 0.6;
-    pub const SQUEEZE_MIN: f64 = 0.5;
-    pub const SQUEEZE_RATE: f64 = 0.3;
-    pub const COMPACT_FRAC: f64 = 0.2;
-    pub const COMPACT_INT: f64 = 2.5;
-
-    // dressing ranks after a march
-    pub const DRESS_DEV: f64 = 2.5;
-    pub const DRESS_STUCK: f64 = 1.0;
-    pub const DRESS_WAIT: f64 = 2.5;
-    pub const DRESS_LONG: f64 = 10.0;
-    pub const DRESS_INT: f64 = 4.0;
-    pub const DRESS_GAIN: f64 = 0.75;
 
     // pools (visual caps)
     pub const MAX_CORPSES: u32 = 1500;
@@ -155,8 +122,8 @@ mod tests {
         assert_eq!(cfg::COLS * cfg::TILE, 2400);
         assert_eq!(cfg::ROWS * cfg::TILE, 1600);
         assert_eq!(cfg::SIM_HZ, 30.0);
-        assert_eq!(cfg::LANE_HOLD, 0.6); // was 1.5 → 0.6 in turn 4, disclosed
-        assert_eq!(cfg::GLIDE_MAX, 16.0);
+        assert_eq!(cfg::SPACE_MAX, 2.0); // D26: the pass-through ceiling
+        assert_eq!(cfg::SLOT_MELT, 60.0);
         assert_eq!(cfg::ROUTE_AT, 30.0);
         assert_eq!(cfg::WAVER_AT, 60.0);
         assert_eq!(cfg::PLAN_BUDGET_WORK, 40000);

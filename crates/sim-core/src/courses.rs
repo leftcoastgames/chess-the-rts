@@ -57,7 +57,7 @@ fn tile_disc(b: &mut Battle, cx: f64, cy: f64, rad: f64, ty: u8) {
 }
 
 /// (men, files) for a course cohort of `key` at `level` — 09_courses shape().
-fn shape(level: usize, key: &str) -> (u32, u32) {
+pub(crate) fn shape(level: usize, key: &str) -> (u32, u32) {
     let scen = &tables::SCENARIOS[level - 1];
     let h = scen.map_rows as f64 * cfg::TILE as f64;
     let n = scen.men;

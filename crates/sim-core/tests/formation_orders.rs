@@ -64,10 +64,7 @@ fn order_place_lands_the_drawn_front() {
         "the anchor stands on the drawn front: {} px off",
         off
     );
-    assert!(
-        f.dest_facing.is_none(),
-        "the drawn facing was wheeled onto and released"
-    );
+    // D26: the facing IS the drawn facing from the moment of the order
     let diff = norm_a(f.facing - facing).abs();
     assert!(
         diff < 0.02,
@@ -115,7 +112,7 @@ fn order_place_slides_onto_ground() {
 /// moment the friend leaves — `dest` stays the player's point throughout.
 #[test]
 fn a_parked_friend_never_moves_the_target() {
-    let run = |blocker_leaves: bool| -> Battle {
+    let run = |blocker_leaves: bool| -> (Battle, usize) {
         let (mut b, watches) = courses::build_course("GAP-WIDE", 1);
         for wch in &watches {
             if let Some((ox, oy)) = wch.order {
@@ -124,20 +121,20 @@ fn a_parked_friend_never_moves_the_target() {
         }
         // a cohort parked square on the march's goal (1900, 800)
         let blocker = b.muster_at(0, "pawnL", 19, 1900.0, 800.0, 0.0, "The Wall".into(), 10);
-        // the march + the wait: the blocker enters overlap range in the final approach, the wait point engages, the block walks to it and settles
+        // the march + the wait: the block presses into the wall's ground and squeezes
         for _ in 0..1550 {
             b.update(1.0 / 30.0);
         }
         if blocker_leaves {
             // the escape is perpendicular off the line, so the blocker's own march never drags across the goal corridor again
             b.order_move(blocker, 2200.0, 400.0);
-            for _ in 1550..1900 {
+            for _ in 1550..2300 {
                 b.update(1.0 / 30.0);
             }
         }
-        b
+        (b, blocker)
     };
-    let waiting = run(false);
+    let (waiting, wall) = run(false);
     {
         let f = waiting.form(0);
         let (dx, dy) = f
@@ -149,30 +146,37 @@ fn a_parked_friend_never_moves_the_target() {
             dx,
             dy
         );
+        // D26, option A: the ground is contested — the order is still live and the worst man is still short of his slot, but the press got him close
+        let ds = f.dest_slots.as_ref().expect("the frozen slots");
+        let worst = f
+            .members
+            .iter()
+            .filter_map(|&mi| {
+                let m = waiting.mem(mi);
+                let si = m.slot;
+                if si < 0 || (si as usize) >= ds.len() {
+                    return None;
+                }
+                let (tx, ty) = ds[si as usize];
+                Some(((tx - m.x).powi(2) + (ty - m.y).powi(2)).sqrt())
+            })
+            .fold(0.0f64, f64::max);
         assert!(
-            f._goal_wait_pt.is_some(),
-            "the block waits at the wait point beside the parked friend"
+            worst < 100.0,
+            "the blob presses through the parked friend: worst man {} px short",
+            worst
         );
-        let off = ((f.anchor_x - 1900.0).powi(2) + (f.anchor_y - 800.0).powi(2)).sqrt();
+        // option A: the stander is planted — its anchor never budges
+        let wf = waiting.form(wall);
         assert!(
-            off > 30.0,
-            "the friend physically holds the goal: {} px",
-            off
-        );
-        assert!(
-            !f.moving,
-            "the block stands at the wait point (moving flag clear)"
-        );
-        let wp = f._goal_wait_pt.expect("the wait point");
-        let woff = ((f.anchor_x - wp.0).powi(2) + (f.anchor_y - wp.1).powi(2)).sqrt();
-        assert!(
-            woff <= 80.0,
-            "the block stands at its wait point: {} px",
-            woff
+            (wf.anchor_x - 1900.0).abs() + (wf.anchor_y - 800.0).abs() < 0.5,
+            "the stander holds its ground: ({}, {})",
+            wf.anchor_x,
+            wf.anchor_y
         );
     }
     // and when the friend leaves, the cohort resumes onto the untouched target
-    let resumed = run(true);
+    let (resumed, _) = run(true);
     {
         let f = resumed.form(0);
         assert!(f.dest.is_none(), "the cohort resumed and arrived");
@@ -184,7 +188,8 @@ fn a_parked_friend_never_moves_the_target() {
         );
     }
     // determinism, and the run differs from an unblocked march
-    assert_eq!(waiting.trace_hash(), run(false).trace_hash());
+    let (waiting_again, _) = run(false);
+    assert_eq!(waiting.trace_hash(), waiting_again.trace_hash());
     let (mut control, watches) = courses::build_course("GAP-WIDE", 1);
     for wch in &watches {
         if let Some((ox, oy)) = wch.order {
@@ -227,15 +232,11 @@ fn the_placement_preview_matches_the_real_placement() {
         let pv = Battle::preview_place_shape(b.core(), n, sp, x, y, facing, files)
             .expect("a placement preview");
         b.order_place(0, x, y, facing, files);
-        for _ in 60..1200 {
+        for _ in 60..1400 {
             b.update(1.0 / 30.0);
         }
         let f = b.form(0);
         assert!(f.dest.is_none(), "{course}: the placement completed");
-        assert!(
-            f.dest_facing.is_none(),
-            "{course}: the drawn facing wheeled onto"
-        );
         assert_eq!(pv.files, f.files, "{course}: the frontage");
         assert_eq!(pv.ranks, f.lattice_ranks, "{course}: the ranks");
         let off = ((f.anchor_x - pv.dest.0).powi(2) + (f.anchor_y - pv.dest.1).powi(2)).sqrt();
@@ -245,10 +246,23 @@ fn the_placement_preview_matches_the_real_placement() {
             off
         );
         assert_eq!(pv.slots.len(), f.slots.len(), "{course}: the slot count");
-        for (i, (s, p)) in f.slots.iter().zip(&pv.slots).enumerate() {
-            assert_eq!(s.x, p.0, "{course}: slot {i} x");
-            assert_eq!(s.y, p.1, "{course}: slot {i} y");
+        // D26 kernel: the TARGETS breathe while a neighbor presses — the preview's promise is where the MEN stand, so assert per man against his previewed pip (the dressed bound) instead of target equality
+        let mut worst = 0.0f64;
+        for &mi in &f.members {
+            let m = b.mem(mi);
+            let si = m.slot;
+            assert!(
+                si >= 0 && (si as usize) < pv.slots.len(),
+                "{course}: a man without a preview slot"
+            );
+            let p = pv.slots[si as usize];
+            worst = worst.max(((p.0 - m.x).powi(2) + (p.1 - m.y).powi(2)).sqrt());
         }
+        assert!(
+            worst <= 3.0,
+            "{course}: a man {} px off his previewed pip",
+            worst
+        );
     }
 }
 
@@ -259,8 +273,8 @@ fn the_placement_preview_matches_the_real_placement() {
 fn order_place_is_deterministic_and_real() {
     let run = || {
         let mut b = parade(60);
-        // D22's rule: the drag reads left→right on screen (the camera looks from +y, so left→right is +x) and the facing points AWAY from the camera — the perpendicular pointing up-screen is −π/2.  files = round(200 px / 13 spacing) = 15, ranks = ceil(19/15) = 2, and the front-rank anchor shift (ranks 3) leaves the dest at (800, 519.5).
-        b.order_place(0, 800.0, 519.5, -std::f64::consts::FRAC_PI_2, 15);
+        // D22's rule: the drag reads left→right on screen (the camera looks from +y, so left→right is +x) and the facing points AWAY from the camera — the perpendicular pointing up-screen is −π/2.  D26 spacing: files = round(200 px / 14) = 14, ranks = ceil(19/14) = 2, and the front-rank anchor shift (half-depth 21) leaves the dest at (800, 521).
+        b.order_place(0, 800.0, 521.0, -std::f64::consts::FRAC_PI_2, 14);
         for _ in 60..900 {
             b.update(1.0 / 30.0);
         }
@@ -272,11 +286,8 @@ fn order_place_is_deterministic_and_real() {
     assert_eq!(ha, hb, "the same place order must land the same hash");
     // behavioral: the drawn front is landed and the drawn facing wheeled onto
     let f = a.form(0);
-    assert!(
-        f.dest.is_none() && f.dest_facing.is_none(),
-        "the placed cohort arrived and wheeled"
-    );
-    let off = ((f.anchor_x - 800.0).powi(2) + (f.anchor_y - 519.5).powi(2)).sqrt();
+    assert!(f.dest.is_none(), "the placed cohort arrived");
+    let off = ((f.anchor_x - 800.0).powi(2) + (f.anchor_y - 521.0).powi(2)).sqrt();
     assert!(
         off <= 4.0,
         "the anchor stands on the drawn front: {} px off",
@@ -288,11 +299,11 @@ fn order_place_is_deterministic_and_real() {
         "the body faces the drawn line: {} rad off",
         diff
     );
-    assert_eq!(f.files, 15, "the drawn frontage holds");
+    assert_eq!(f.files, 14, "the drawn frontage holds");
     let c = parade(900);
     assert_ne!(ha, c.trace_hash(), "the place order must change the run");
     // H_PLACE — mirrored verbatim in godot/tests/smoke_orders.gd
-    assert_eq!(ha, "8db5dcc02961ee96", "committed witness constant");
+    assert_eq!(ha, "9ada3c8d3d7a9b4e", "committed witness constant");
 }
 
 /// The two-cohort place (D22): the drag splits into equal shares, ordered
@@ -302,9 +313,9 @@ fn order_place_is_deterministic_and_real() {
 fn place_front_spreads_two_cohorts() {
     let run = || {
         let mut b = parade(60);
-        // the drag (600,500)->(1000,500): shares of 200 px, files 15 each; the light cohort (west) takes the left share, the heavy the right
-        b.order_place(1, 700.0, 519.5, -std::f64::consts::FRAC_PI_2, 15);
-        b.order_place(0, 900.0, 519.5, -std::f64::consts::FRAC_PI_2, 15);
+        // the drag (600,500)->(1000,500): shares of 200 px, files 14 each; the light cohort (west) takes the left share, the heavy the right
+        b.order_place(1, 700.0, 521.0, -std::f64::consts::FRAC_PI_2, 14);
+        b.order_place(0, 900.0, 521.0, -std::f64::consts::FRAC_PI_2, 14);
         for _ in 60..900 {
             b.update(1.0 / 30.0);
         }
@@ -317,7 +328,7 @@ fn place_front_spreads_two_cohorts() {
     // both cohorts stand on their shares, facing away from the camera
     for (fi, want_x) in [(1usize, 700.0), (0usize, 900.0)] {
         let f = a.form(fi);
-        let off = ((f.anchor_x - want_x).powi(2) + (f.anchor_y - 519.5).powi(2)).sqrt();
+        let off = ((f.anchor_x - want_x).powi(2) + (f.anchor_y - 521.0).powi(2)).sqrt();
         assert!(
             off <= 4.0,
             "cohort {fi} stands on its share: {} px off",
@@ -336,7 +347,7 @@ fn place_front_spreads_two_cohorts() {
     let c = parade(900);
     assert_ne!(ha, c.trace_hash(), "the spread must change the run");
     // H_PLACE2 — mirrored verbatim in godot/tests/smoke_orders.gd
-    assert_eq!(ha, "8bf91349ac2a3e29", "committed witness constant");
+    assert_eq!(ha, "ef9dd34999a0dc33", "committed witness constant");
 }
 
 /// The merge pools the sources into one cohort at the men's centroid: the
@@ -383,7 +394,7 @@ fn merge_pools_the_cohorts() {
     }
     assert_eq!(a, c.trace_hash(), "the merge must be deterministic");
     // H_MERGE — mirrored verbatim in godot/tests/smoke_orders.gd
-    assert_eq!(a, "e701fdfd34dc657c", "committed witness constant");
+    assert_eq!(a, "bf41ac204e427071", "committed witness constant");
 }
 
 /// An unequal merge keeps the LARGER unit's name and colour id (D21).
@@ -477,5 +488,5 @@ fn split_detaches_the_chosen() {
     }
     assert_eq!(a, c.trace_hash(), "the split must be deterministic");
     // H_SPLIT — mirrored verbatim in godot/tests/smoke_orders.gd
-    assert_eq!(a, "196ec234c35085ad", "committed witness constant");
+    assert_eq!(a, "486f2aa55d529ef5", "committed witness constant");
 }
