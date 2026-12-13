@@ -428,6 +428,10 @@ impl Battle {
             f._route_off = 0.0;
             f._replan = false;
             f._plan_pending = false;
+            // D28 SMOOTH: the arrival turn — the bodies take the footprint's facing in place (nobody moves; lat_facing has been the lattice's orientation the whole march)
+            if style.smooth_laws() {
+                f.facing = f.lat_facing;
+            }
             f.dirty = true;
         }
     }

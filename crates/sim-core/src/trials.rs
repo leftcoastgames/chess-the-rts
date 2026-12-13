@@ -1,9 +1,10 @@
 //! trials.rs
-//! Produces: the movement stress-course ladder (D27 turn 2) — 28 trials in seven families (solo marches, defiles, crossings, overtakes, balls, swaps+multi, the passage four) × levels L1–L4 (40/80/160/320 men per cohort), geometry scaled WITH the level so every size marches a proportionally identical course.  Conventions are courses.rs' own: plain field, rock walls, muster_at + Watch with order/place, paint before orders.  The ladder's doctrine lives in docs/design/movement_styles.md.
+//! Produces: the movement stress-course ladder (D27 turn 2; D28 adds the turn trio + the sidle passage) — 32 trials in seven families (solo marches, defiles, crossings, overtakes, balls, swaps+multi, the passage four) × levels L1–L4 (40/80/160/320 men per cohort), geometry scaled WITH the level so every size marches a proportionally identical course.  Conventions are courses.rs' own: plain field, rock walls, muster_at + Watch with order/place, paint before orders.  The ladder's doctrine lives in docs/design/movement_styles.md.
 //! Consumes: battle.rs (Battle/ScenarioSpec/muster_at/order_place), courses.rs (Watch, shape), sim-data (tables).  Run by tests/movement_bench.rs, the gates and the bridge's load_trial.
 
 use crate::battle::{Battle, ScenarioSpec};
 use crate::courses::{Watch, shape};
+use crate::styles::Style;
 use sim_data::tables;
 
 /// the trial ladder, in family order (stable — CSV rows key on it).  A
@@ -45,6 +46,11 @@ pub const TRIALS: &[&str] = &[
     "PASSAGE-FLANK",
     "PASSAGE-OBLIQUE",
     "PASSAGE-GATE",
+    // turn (D28: the world-relative assignment's exhibit) + the sidle passage
+    "TURN-90",
+    "MARCH-TURN",
+    "TURN-IN-PLACE",
+    "PASSAGE-SIDLE",
 ];
 
 /// one line of the course's family (for the report's grouping)
@@ -56,7 +62,9 @@ pub fn family(id: &str) -> &'static str {
         | "CONVERGE-4" | "CROSS-PILE" => "cross",
         "OVERTAKE-OPEN" | "OVERTAKE-DEFILE" | "OVERTAKE-COLUMN" => "overtake",
         "BALL-LINE" | "BALL-COLUMN" => "ball",
-        "PASSAGE-FRONT" | "PASSAGE-FLANK" | "PASSAGE-OBLIQUE" | "PASSAGE-GATE" => "passage",
+        "PASSAGE-FRONT" | "PASSAGE-FLANK" | "PASSAGE-OBLIQUE" | "PASSAGE-GATE"
+        | "PASSAGE-SIDLE" => "passage",
+        "TURN-90" | "MARCH-TURN" | "TURN-IN-PLACE" => "turn",
         _ => "multi",
     }
 }
@@ -77,6 +85,10 @@ pub fn window_ticks(id: &str, level: usize) -> usize {
         "TRAIN-3" | "STREAM-4" => 2400,
         "FIELD-MARCH" => 2700,
         "PASSAGE-FRONT" | "PASSAGE-FLANK" | "PASSAGE-OBLIQUE" | "PASSAGE-GATE" => 2400,
+        "TURN-90" => 1900,
+        "MARCH-TURN" => 1900,
+        "TURN-IN-PLACE" => 900,
+        "PASSAGE-SIDLE" => 2400,
         _ => 2400,
     };
     base + (level - 1) * 300
@@ -754,15 +766,79 @@ pub fn build_trial(id: &str, level: usize) -> (Battle, Vec<Watch>) {
             watches.push(watch("holder N", hn, None));
             watches.push(watch("holder S", hs, None));
         }
+        // ---- turn (D28: the world-relative assignment's exhibit) ----
+        "TURN-90" => {
+            b.core_mut().field.tiles.fill(0);
+            // a 90-degree order: the world-relative assignment lerps the block onto the wide front (SMOOTH); the cohort-relative indices rotate it through its own centre (the references — measured, not asserted)
+            let fi = b.muster_at(0, "pawnL", n, 400.0, 800.0, 0.0, "solo".into(), files);
+            b.form_mut(fi).facing0 = Some(0.0);
+            watches.push(watch("solo", fi, Some((400.0, 150.0))));
+        }
+        "MARCH-TURN" => {
+            b.core_mut().field.tiles.fill(0);
+            // D28: march facing != final facing — mustered facing west, placed facing south: on the march the body faces the travel bearing (west) while the footprint is already the arrival (south) orientation; at arrival the bodies turn south in place
+            let fi = b.muster_at(0, "pawnL", n, 2000.0, 800.0, 0.0, "solo".into(), files);
+            b.form_mut(fi).facing0 = Some(std::f64::consts::PI);
+            watches.push(watch_place(
+                "solo",
+                fi,
+                (
+                    600.0,
+                    800.0,
+                    std::f64::consts::FRAC_PI_2,
+                    shape(level, "pawnL").1,
+                ),
+            ));
+        }
+        "TURN-IN-PLACE" => {
+            b.core_mut().field.tiles.fill(0);
+            // D28: a turn in place moves nobody — the placement lands on the standing anchor with the same files, so only the body facing turns (SMOOTH); the references re-lay the lattice and walk the block through its centre
+            let fi = b.muster_at(0, "pawnL", n, 800.0, 800.0, 0.0, "solo".into(), files);
+            b.form_mut(fi).facing0 = Some(0.0);
+            watches.push(watch_place(
+                "solo",
+                fi,
+                (800.0, 800.0, std::f64::consts::FRAC_PI_2, files),
+            ));
+        }
+        "PASSAGE-SIDLE" => {
+            b.core_mut().field.tiles.fill(0);
+            // the FLANK geometry, but the mover is PLACED facing front (across its course): the road must follow the line of march (the march frame), not the facing — under the references the stand never opens and the mover stretches; under SMOOTH the lanes open on time
+            let h = b.muster_at(
+                0,
+                "pawnL",
+                n,
+                1200.0,
+                800.0,
+                -std::f64::consts::FRAC_PI_2,
+                "holder".into(),
+                files,
+            );
+            let x = b.muster_at(0, "pawnL", n, 400.0, 800.0, 0.0, "mover".into(), files);
+            b.form_mut(h).facing0 = Some(-std::f64::consts::FRAC_PI_2);
+            b.form_mut(x).facing0 = Some(0.0);
+            watches.push(watch_place(
+                "mover",
+                x,
+                (
+                    2000.0,
+                    800.0,
+                    -std::f64::consts::FRAC_PI_2,
+                    shape(level, "pawnL").1,
+                ),
+            ));
+            watches.push(watch("holder", h, None));
+        }
         _ => panic!("no trial {id}"),
     }
     paint(&mut b);
     (b, watches)
 }
 
-/// Build + settle the balls + apply the orders — the trials' Run.
-pub fn setup_trial(id: &str, level: usize) -> (Battle, Vec<Watch>) {
+/// Build + settle the balls + apply the orders under `style` — the trials' Run.  The style is set BEFORE the orders so order-time laws (SMOOTH's world-relative assignment) see it.
+pub fn setup_trial_with(id: &str, level: usize, style: Style) -> (Battle, Vec<Watch>) {
     let (mut b, watches) = build_trial(id, level);
+    b.set_style(style);
     let has_place = watches.iter().any(|w| w.place.is_some());
     if has_place {
         // the ball settles into its clump first (LINE-UP's discipline)
@@ -782,4 +858,9 @@ pub fn setup_trial(id: &str, level: usize) -> (Battle, Vec<Watch>) {
         }
     }
     (b, watches)
+}
+
+/// Build + settle the balls + apply the orders — the trials' Run (the default style).
+pub fn setup_trial(id: &str, level: usize) -> (Battle, Vec<Watch>) {
+    setup_trial_with(id, level, Style::Base)
 }
