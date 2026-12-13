@@ -1,5 +1,28 @@
 # activeContext.md — the working state
 
+**Session (2026-12-12, D28 — SMOOTH, the candidate paradigm)**: the
+user's two free-play findings were reproduced in probes (the cohort-relative
+slot assignment rotating blocks through their own centre on any
+off-heading order; P16's facing-frame road never opening lanes for a
+cross-body passer) and rebuilt into the **SMOOTH** style per the ruling:
+YIELD's laws under the governor + **world-relative places** (corner-lock +
+globally nearest free pairs, scored at the marcher's pose) + the
+**two-orientation march** (`facing` the body / `lat_facing` the footprint;
+the travel-bearing march; the arrival turn in place; the turn in place
+moves nobody).  P16's road follows the line of march for SMOOTH.  The
+ladder grew to **32 trials** (TURN-90, MARCH-TURN, TURN-IN-PLACE,
+PASSAGE-SIDLE), `tests/smooth.rs` gates the laws (6 tests), the bench
+matrix is 7 styles × 32 × 4 (regenerated into
+`docs/reference/reports/movement_bench.{md,csv}` — SMOOTH wins the
+cross-body passage outright: 59.5 s / coh floor 55 / contact 10% vs the
+references' 70-82 s / 15-39 / 21-27%), `smoke_trials.gd` gates 32 × 4 with
+7 keys + SMOOTH_DIVERGE, and the references stay byte-identical (the
+witnesses hold).  D28 banked (decision log), doctrine in
+`docs/design/movement_styles.md`, dev log 0.18, plan 02 annotated, README
+current.  **Awaiting the user's eye**: the promotion call (SMOOTH becomes
+BASE; the turn-3 reference styles retire) is deliberately not taken by the
+engine.
+
 **Session (2026-12-12, the turn-3 landing — D26/D27 banked)**: the three
 offline turns landed on the tree from
 `experimental/chess_the_rts_turn3.tar.gz` (the pre-drop snapshot is the

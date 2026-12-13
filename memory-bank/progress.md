@@ -1,5 +1,30 @@
 # Progress
 
+## Working now (D28 — SMOOTH, the candidate paradigm, 2026-12-12)
+
+- **SMOOTH landed** (the user's ruling, D28): YIELD's laws under the
+  governor plus the **two-orientation march** — `Formation.facing` (the
+  body) split from `Formation.lat_facing` (the footprint); world-relative
+  places (corner-lock + the globally closest free pairs, scored at the
+  marcher's pose); P16's road on the line of march; the turn in place
+  swaps only the body facing.  The five laws are the user's spec verbatim
+  (decision log D28).
+- **The measured verdict**: the 90-degree morph holds the block's radius at
+  92-99% where the references' cohort-relative rotation collapses to 76-78%;
+  the cross-body passage (PASSAGE-SIDLE) reads 59.5 s / cohesion floor 55 /
+  contact 10% where the best reference (GOVDRILL) reads 74.7 s / 39.3 / 22%
+  and YIELD/DRILL/GOVERNED stall outright (v_min 0.0).  PASSAGE-FRONT:
+  SMOOTH matches GOVDRILL (56.5 s, cohesion floor 89.0).  Full matrix
+  (release, 7 styles × 32 trials × 4 levels) in
+  `docs/reference/reports/movement_bench.{md,csv}`.
+- **The battery**: 32 trials (the turn trio + PASSAGE-SIDLE joined),
+  `tests/smooth.rs` gates the laws (corner, quadrant, order preservation,
+  no-collapse, arrival turn, turn in place, march-frame road,
+  determinism), the smoke gained SMOOTH_DIVERGE.  Suite green (19
+  binaries), witnesses byte-identical.  Promotion to BASE (and retiring
+  the turn-3 references) awaits the user's eye on the viewer.
+- See dev log 0.18 for the findings, the rebuild story and the lessons.
+
 ## Working now (the turn-3 landing — D26/D27 banked, 2026-12-12)
 
 - **The offline turns landed**: turn 1 (D26 — the ultra-simple baseline:

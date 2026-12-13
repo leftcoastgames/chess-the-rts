@@ -60,12 +60,14 @@ merges** the selection, **Alt+L-drag split-selects men** and any R-click /
 R-drag order detaches them as a new cohort.
 The **Style dropdown** in the top bar switches the movement model on the
 live battle, mid-run — BASE, SWARM, GOVERNED, YIELD, DRILL, GOVDRILL (D27's
-six slot-target laws; the doctrine lives in
-`docs/design/movement_styles.md`) — and the course picker's second section
-(behind the separator) loads the **trial ladder**: 28 stress courses (solo
-marches, defiles, crossings, overtakes, balls, swaps, the passage four) at
-levels 1–4 — the movement test battery (`tests/movement_bench.rs`) made
-watchable.  Pick a trial, turn the dial, compare the styles yourself.
+reference laws) and **SMOOTH** (D28, the candidate paradigm: world-relative
+places, the two-orientation march, the governor and YIELD's laws — the
+doctrine lives in `docs/design/movement_styles.md`) — and the course
+picker's second section (behind the separator) loads the **trial ladder**:
+32 stress courses (solo marches, defiles, crossings, overtakes, balls,
+swaps, the passage four, the turn trio) at levels 1–4 — the movement test
+battery (`tests/movement_bench.rs`) made watchable.  Pick a trial, turn the
+dial, compare the styles yourself.
 
 ## The Godot editor
 

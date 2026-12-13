@@ -344,6 +344,30 @@ as long as its neutralizations stay maintainable.
   but never decayed, so "in contact" meant "ever touched" and every
   contact metric lied.
 
+### The D28 SMOOTH facts (2026-12-12)
+
+- `Formation.facing` (the body) and `Formation.lat_facing` (the footprint)
+  are distinct fields; every write site sets BOTH to the same value except
+  SMOOTH's two laws (`style_smooth`'s travel-bearing write and the
+  completion block's arrival turn).  A missed write site does not crash —
+  it produces a march that looks healthy and can never complete (the
+  in-flight cloud and the destination lattice disagree by the facing
+  change).
+- `Battle::assign_slots_world_relative` (lattice.rs) is SMOOTH-only and
+  runs at ORDER time inside both order paths, AFTER both facings are set
+  and BEFORE `record_dest_slots` (indices are translate-invariant).  It
+  MUST score at the marcher's pose — scoring at the destination inverts
+  the orders (the march distance dominates the pair distances).
+- The turn-in-place gate (`order_place_inner`, `TURN_IN_PLACE_MAX_SPACING`)
+  swaps ONLY `facing` — `lat_facing` must stay, because the stationary
+  slot law (`compute_slots`) reads it; swapping both would walk the block
+  through its centre.
+- The world-relative gates measure quadrants about the ANCHOR and exempt
+  men within 1 px of a centre line: the cohort centroid drifts on tick 1
+  and flags the exact-boundary men (odd-frontage musters have them).
+- Cost: SMOOTH ≈ GOVDRILL per tick (~+15% over BASE at L1; the passage
+  courses dominate the bill everywhere).
+
 ### 02a-1 step-A lessons (Member → entity, 2026-12-09)
 
 - **bevy_ecs 0.20 has NO `World::get_many_mut`** — disjoint entity fetches go
