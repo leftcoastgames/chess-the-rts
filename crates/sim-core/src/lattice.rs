@@ -111,6 +111,70 @@ impl Battle {
     }
 }
 // __SLOTS__
+/// D32: the abstract committed shape — the rows of lateral offsets at their rank depths (the fold's
+/// gap-rows interleaved), plus the shape's centroid.  The placement is separate: one frame (the
+/// straight march) or a frame per row (the propagating bend).
+pub(crate) fn narrow_rows(
+    files: u32,
+    ranks: u32,
+    pitch: f64,
+    dep: f64,
+    min_row: f64,
+    fold: u32,
+    n: usize,
+) -> (Vec<Vec<f64>>, Vec<f64>, f64, f64) {
+    // the abstract shape: rows of lateral offsets (along the RIGHT axis), each row at its rank depth
+    let fold = fold.min(files.max(1) - 1);
+    let row_dep = if fold > 0 {
+        (dep * 0.5).max(min_row) // the ranks open: the interstices must hold two bodies
+    } else {
+        dep
+    };
+    let rows_total = (ranks as usize) * 2;
+    let mut rows: Vec<Vec<f64>> = (0..rows_total)
+        .map(|_| {
+            (0..files as usize)
+                .map(|c| (c as f64 - (files as f64 - 1.0) / 2.0) * pitch)
+                .collect::<Vec<f64>>()
+        })
+        .collect();
+    let row_depth: Vec<f64> = (0..rows_total).map(|r| r as f64 * row_dep).collect();
+    if fold > 0 {
+        let keep = (files as usize).saturating_sub(fold as usize);
+        let mut next: Vec<Vec<f64>> = Vec::with_capacity(rows.len());
+        for row in rows.iter() {
+            next.push(row[..keep].to_vec());
+            // the folders: the outer files' men, re-laid from the inner edge, in the gap row behind their rank
+            let gap: Vec<f64> = (0..fold as usize)
+                .map(|j| (j as f64 - (files as f64 - 1.0) / 2.0) * pitch)
+                .collect();
+            next.push(gap);
+        }
+        rows = next;
+    }
+    // centre the shape (the anchor is the block's centre; the march steers it)
+    let mut m_lat = 0.0;
+    let mut m_dep = 0.0;
+    let mut count = 0usize;
+    for (r, row) in rows.iter().enumerate() {
+        for &off in row {
+            m_lat += off;
+            m_dep += row_depth[r];
+            count += 1;
+            if count >= n {
+                break;
+            }
+        }
+        if count >= n {
+            break;
+        }
+    }
+    if count > 0 {
+        m_lat /= count as f64;
+        m_dep /= count as f64;
+    }
+    (rows, row_depth, m_lat, m_dep)
+}
 impl Battle {
     /// D29 SMOOTH: the in-flight narrowed layout — `pitch` compresses the
     /// lateral spacing, and folding the outer `fold` files steps those men
@@ -137,62 +201,87 @@ impl Battle {
         let _ = core;
         let (fx, fy) = (v8_trig::cos(facing), v8_trig::sin(facing));
         let (rx, ry) = (-fy, fx);
-        // the abstract shape: rows of lateral offsets (anchor frame, along the RIGHT axis), each row at its rank depth
-        let fold = fold.min(files.max(1) - 1);
-        let row_dep = if fold > 0 {
-            (dep * 0.5).max(min_row) // the ranks open: the interstices must hold two bodies
-        } else {
-            dep
-        };
-        let rows_total = (ranks as usize) * 2;
-        let mut rows: Vec<Vec<f64>> = (0..rows_total)
-            .map(|_| {
-                (0..files as usize)
-                    .map(|c| (c as f64 - (files as f64 - 1.0) / 2.0) * pitch)
-                    .collect::<Vec<f64>>()
-            })
-            .collect();
-        let row_depth: Vec<f64> = (0..rows_total).map(|r| r as f64 * row_dep).collect();
-        if fold > 0 {
-            let keep = (files as usize).saturating_sub(fold as usize);
-            let mut next: Vec<Vec<f64>> = Vec::with_capacity(rows.len());
-            for row in rows.iter() {
-                next.push(row[..keep].to_vec());
-                // the folders: the outer files' men, re-laid from the inner edge, in the gap row behind their rank
-                let gap: Vec<f64> = (0..fold as usize)
-                    .map(|j| (j as f64 - (files as f64 - 1.0) / 2.0) * pitch)
-                    .collect();
-                next.push(gap);
-            }
-            rows = next;
-        }
-        // centre the shape on the anchor (the anchor is the block's centre; the march steers it)
-        let mut m_lat = 0.0;
-        let mut m_dep = 0.0;
-        let mut count = 0usize;
-        for (r, row) in rows.iter().enumerate() {
-            for &off in row {
-                m_lat += off;
-                m_dep += row_depth[r];
-                count += 1;
-                if count >= n {
-                    break;
-                }
-            }
-            if count >= n {
-                break;
-            }
-        }
-        if count > 0 {
-            m_lat /= count as f64;
-            m_dep /= count as f64;
-        }
+        let (rows, depths, m_lat, m_dep) = narrow_rows(files, ranks, pitch, dep, min_row, fold, n);
         let mut slots = Vec::with_capacity(n);
         'rows: for (r, row) in rows.iter().enumerate() {
             for &off in row {
                 let off = off - m_lat;
-                let back = row_depth[r] - m_dep;
+                let back = depths[r] - m_dep;
                 slots.push((x + rx * off - fx * back, y + ry * off - fy * back));
+                if slots.len() == n {
+                    break 'rows;
+                }
+            }
+        }
+        slots
+    }
+
+    /// D32 the propagating bend: the committed rows, each placed at its OWN arc along the route —
+    /// the row's centre rides the polyline at (anchor arc − its depth offset), its rank abreast of
+    /// the local march direction.  The local direction is the route's smoothed direction (the
+    /// directions at ± the blend window, averaged): exact on straight legs, swinging through the
+    /// intermediate at a vertex — the seam sweeps front to back as the block advances.  Each rank's
+    /// cant from the footprint is the nearest-edge fold of the local march offset (<= 45 degrees,
+    /// deadbanded), scaled by the march's engagement.
+    #[allow(clippy::too_many_arguments)] // the mirrored signature family (narrow_slots)
+    pub fn bend_slots(
+        core: &CoreState,
+        world: &World,
+        fi: usize,
+        files: u32,
+        ranks: u32,
+        pitch: f64,
+        dep: f64,
+        min_row: f64,
+        fold: u32,
+        n: usize,
+        lat_facing: f64,
+        engagement: f64,
+        anchor_arc: f64,
+    ) -> Vec<(f64, f64)> {
+        let (rows, depths, m_lat, m_dep) = narrow_rows(files, ranks, pitch, dep, min_row, fold, n);
+        let lens = form(core, world, fi)._route_len.clone().unwrap_or_default();
+        let total = lens.last().copied().unwrap_or(0.0);
+        let w = (dep * cfg::BEND_BLEND_RANKS).max(8.0);
+        let mut slots = Vec::with_capacity(n);
+        'rows: for (r, row) in rows.iter().enumerate() {
+            let back = depths[r] - m_dep;
+            let s = anchor_arc - back;
+            // the row's centre: on the route, or trailing the first/last leg's line when the row hangs off an end (a rear row's arc is negative until the block advances past its depth)
+            let sc = s.clamp(0.0, total);
+            let qc = Battle::route_point(core, world, fi, sc, 0);
+            let (mut cx, mut cy) = (qc.0, qc.1);
+            if s < 0.0 {
+                cx += qc.2 * s;
+                cy += qc.3 * s;
+            } else if s > total {
+                cx += qc.2 * (s - total);
+                cy += qc.3 * (s - total);
+            }
+            // the smoothed march direction at this row's arc: the average of the route directions a window behind and ahead (a vertex swings the average through the intermediate)
+            let qa = Battle::route_point(core, world, fi, (s - w).max(0.0), 0);
+            let qb = Battle::route_point(core, world, fi, (s + w).min(total), 0);
+            let (ddx, ddy) = (qa.2 + qb.2, qa.3 + qb.3);
+            let dl = (ddx * ddx + ddy * ddy).sqrt();
+            let bearing = if dl > 1e-6 {
+                crate::battle::norm_a(crate::v8_trig::atan2(ddy / dl, ddx / dl))
+            } else {
+                lat_facing
+            };
+            // the rank's cant: the nearest-edge fold of the local march offset, deadbanded, engaged
+            let off = crate::battle::norm_a(bearing - lat_facing);
+            let quad = (off / std::f64::consts::FRAC_PI_2).round() * std::f64::consts::FRAC_PI_2;
+            let mut cant = off - quad;
+            if cant.abs() <= cfg::NARROW_STANCE_DEADBAND {
+                cant = 0.0;
+            }
+            cant *= engagement;
+            let bb = crate::battle::norm_a(lat_facing + cant);
+            let (fx, fy) = (v8_trig::cos(bb), v8_trig::sin(bb));
+            let (rx, ry) = (-fy, fx);
+            for &off in row {
+                let o = off - m_lat;
+                slots.push((cx + rx * o, cy + ry * o));
                 if slots.len() == n {
                     break 'rows;
                 }
@@ -221,11 +310,43 @@ impl Battle {
             (f.lat_facing, f.anchor_x, f.anchor_y)
         };
         // D29 SMOOTH: the narrowed in-flight shape overrides the plain lattice (the pitch compression and the folds; the corridor is clear, so the clearance slide is skipped)
+        let (dest_set, has_route, arc, g_now) = {
+            let f = form(core, world, fi);
+            (f.dest, f._route.is_some(), f._route_s, f.narrow_cant)
+        };
+        // D32: the bend stands down inside the release window — the front rows' arcs extend PAST the goal, and the endgame must hand the men their true places (the drawn lattice at the anchor ≈ the destination) instead of walking them backward through the arrived ranks
+        let near_goal = dest_set.is_some() && {
+            let f = form(core, world, fi);
+            let g = dest_set.unwrap();
+            ((f.anchor_x - g.0).powi(2) + (f.anchor_y - g.1).powi(2)).sqrt() < 150.0
+        };
         let narrow = {
             let f = form(core, world, fi);
             f.narrow_fold > 0 || f.narrow_pitch < f.spacing - 0.5
         };
-        let slots = if narrow {
+        let slots = if core.movement_style == crate::styles::Style::Smooth
+            && dest_set.is_some()
+            && has_route
+            && !near_goal
+        {
+            // D32 the propagating bend: each row rides its own arc along the route — a straight route degenerates to the uniform edge-on stance (narrow or not: the committed pitch/fold ride inside)
+            let min_row = tables::unit(form(core, world, fi).dominant).body_r * 2.0 + 1.5;
+            Self::bend_slots(
+                core,
+                world,
+                fi,
+                files,
+                ranks,
+                form(core, world, fi).narrow_pitch,
+                dep,
+                min_row,
+                form(core, world, fi).narrow_fold,
+                n,
+                facing,
+                g_now,
+                arc,
+            )
+        } else if narrow {
             let (p, fo, min_row) = {
                 let f = form(core, world, fi);
                 (
