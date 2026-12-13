@@ -45,6 +45,11 @@ func _process(_delta: float) -> bool:
 		push_error("the scene never booted (sim=%s input=%s)" % [sim, input])
 		quit(1)
 		return true
+	## D33: the witness legs mirror the RUST batteries, which now pin BASE
+	## explicitly (the product default is SMOOTH; the straight marches hash
+	## identically but any bending leg — the split's oblique detachment, the
+	## placed fronts — diverges).  Pin the reference march for every leg.
+	sim.set_style("BASE")
 	## the H_ORDER witness rides GAP-WIDE — load it explicitly (the scene's
 	## default showcase course is PARADE)
 	sim.load_course("GAP-WIDE", 1)
