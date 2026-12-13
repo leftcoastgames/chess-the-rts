@@ -71,6 +71,10 @@ impl Battle {
         f._route_len = Some(l);
         f._route_s = 0.0;
         f._route_off = 0.0;
+        // D31 law A: the march width commits for the WHOLE movement at plan time (SMOOTH only — the references march at their drawn width)
+        if core.movement_style == crate::styles::Style::Smooth {
+            Battle::commit_march_width(core, world, fi);
+        }
     }
 
     /// 03_sim.js _pursue — nearest leg, one-way progress, the look-ahead point;
@@ -403,6 +407,14 @@ impl Battle {
                 f.anchor_y = g.1;
                 f.avx = 0.0;
                 f.avy = 0.0;
+                // D31 law A: the committed march width RELEASES at arrival — the men's targets return to the drawn lattice so the order can complete
+                f.narrow_fold = 0;
+                f.narrow_fold_target = 0;
+                f.narrow_pitch = f.spacing;
+            } else if d_now < 150.0 {
+                // D31 law A: the release window — the commit's TARGET drops before the landing and the settle-gated cascade walks the restoration (the snap above is the backstop)
+                let f = form_mut(core, world, fi);
+                f.narrow_fold_target = 0;
             }
         }
         // ---- the men's slot targets: the style dial (D27) ----
