@@ -272,3 +272,15 @@ only while the remaining route is wide, a check that cannot flap.  The
 A* prices its preference the same way: the middle of a gap is the
 cheapest lane, and anything tighter than the column stance is not a
 route at all.
+
+### The propagating bend (D32)
+
+The column movement as drilled: the pivot is a place on the route — the
+vertex — and each rank turns as it passes it.  The front cants to the new
+leg's skew while the rear still runs the old one; the seam sweeps back
+rank by rank; the straighten on the far side is free.  Every rank's cant
+is the nearest-edge fold of its own march offset (<= 45 degrees,
+deadbanded), and the whole thing engages only on the march — a standing
+cohort holds its drawn facing.  A canted rank presents its diagonal
+cross-section, so the committed width answers the wheel (the fold deepens
+where the march bends).

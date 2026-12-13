@@ -120,20 +120,21 @@ computeSlots (static path: the lane and glide branches arrive with plans 01e/01f
 
 - `fn adopt_members` — 03_sim.js adoptMembers. — crates/sim-core/src/lattice.rs:21
 - `fn recompute_stats` — 03_sim.js recomputeStats — dominant type, block stats, frontage rules. — crates/sim-core/src/lattice.rs:53
-- `fn narrow_slots` — (the corridor is clear — that is why we narrowed). — crates/sim-core/src/lattice.rs:124
-- `fn compute_slots` — update_slot_targets' stretch law; this is the standing answer. — crates/sim-core/src/lattice.rs:208
-- `fn static_slots` — remove, them.) — crates/sim-core/src/lattice.rs:291
-- `fn assign_slots_nearest` — mirrored here, the rounding matters. — crates/sim-core/src/lattice.rs:391
-- `fn lattice_fits_at` — 03_sim.js latticeFitsAt — every slot needs free ground and border room. — crates/sim-core/src/lattice.rs:617
-- `fn fit_lattice` — where the whole lattice fits. — crates/sim-core/src/lattice.rs:641
-- `fn lattice_shape_fits` — numbers — the arithmetic is this function's, unchanged. — crates/sim-core/src/lattice.rs:667
-- `fn lattice_shape_fit` — nearest spot (16 px steps, up to 256 px away) where the shape fits. — crates/sim-core/src/lattice.rs:701
-- `fn preview_place_shape` — preview draws exactly this. — crates/sim-core/src/lattice.rs:737
-- `struct PlacePreview` — slot's place (02e-tweaks). — crates/sim-core/src/lattice.rs:777
-- `struct LatticeShape` — without needing a live cohort. — crates/sim-core/src/lattice.rs:793
-- `fn order_move` — spot where the block can stand as it will face on arrival. — crates/sim-core/src/lattice.rs:810
-- `fn order_stop` — current lattice and facing. — crates/sim-core/src/lattice.rs:823
-- `fn order_place` — anchor's settle-then-wheel path exercises it on arrival). — crates/sim-core/src/lattice.rs:858
+- `fn narrow_slots` — (the corridor is clear — that is why we narrowed). — crates/sim-core/src/lattice.rs:188
+- `fn bend_slots` — deadbanded), scaled by the march's engagement. — crates/sim-core/src/lattice.rs:227
+- `fn compute_slots` — update_slot_targets' stretch law; this is the standing answer. — crates/sim-core/src/lattice.rs:297
+- `fn static_slots` — remove, them.) — crates/sim-core/src/lattice.rs:412
+- `fn assign_slots_nearest` — mirrored here, the rounding matters. — crates/sim-core/src/lattice.rs:512
+- `fn lattice_fits_at` — 03_sim.js latticeFitsAt — every slot needs free ground and border room. — crates/sim-core/src/lattice.rs:738
+- `fn fit_lattice` — where the whole lattice fits. — crates/sim-core/src/lattice.rs:762
+- `fn lattice_shape_fits` — numbers — the arithmetic is this function's, unchanged. — crates/sim-core/src/lattice.rs:788
+- `fn lattice_shape_fit` — nearest spot (16 px steps, up to 256 px away) where the shape fits. — crates/sim-core/src/lattice.rs:822
+- `fn preview_place_shape` — preview draws exactly this. — crates/sim-core/src/lattice.rs:858
+- `struct PlacePreview` — slot's place (02e-tweaks). — crates/sim-core/src/lattice.rs:898
+- `struct LatticeShape` — without needing a live cohort. — crates/sim-core/src/lattice.rs:914
+- `fn order_move` — spot where the block can stand as it will face on arrival. — crates/sim-core/src/lattice.rs:931
+- `fn order_stop` — current lattice and facing. — crates/sim-core/src/lattice.rs:944
+- `fn order_place` — anchor's settle-then-wheel path exercises it on arrival). — crates/sim-core/src/lattice.rs:979
 
 ## crates/sim-core/src/layout.rs
 
@@ -228,15 +229,16 @@ styles.rs
 Produces: the movement-style dial (D27/D28) — seven slot-target laws pitting RTS movement doctrines against one another on the SAME engine (anchor march, routes, arrive laws, hard contacts shared; only where a man's target says he should be differs): BASE, SWARM (the retired law, kept as the exhibit), GOVERNED, YIELD, DRILL, GOVERNED+DRILL, and SMOOTH (D28 — the candidate paradigm: YIELD's laws under the governor, with world-relative slot assignment and the march-frame road; see lattice.rs and passage.rs).  Deterministic and state-light, so a benchmark difference is attributable to the slot law alone.  The full doctrine lives in docs/design/movement_styles.md.
 Consumes: battle.rs (slots, anchors, members, the per-formation creeps and ramps), passage.rs (P16 — carried by YIELD/DRILL/GOVDRILL/SMOOTH), sim-data (the ONE table).  The dial rides update_anchor's slot-target hook; the view switches it through the bridge's set_style.
 
-- `enum Style` — The style dial.  Ordinal-stable (bench rows and witnesses key on it). — crates/sim-core/src/styles.rs:12
-- `fn key` — the dial's stable key ("BASE" … "SMOOTH") — the bridge and the benches speak keys — crates/sim-core/src/styles.rs:34
-- `fn from_key` — the key back (the bridge and the benches speak keys) — crates/sim-core/src/styles.rs:46
-- `fn world_relative_slots` — SMOOTH only: orders re-assign slots world-relative (the world-SW man to the world-SW corner) — lattice.rs order_place_inner — crates/sim-core/src/styles.rs:50
-- `fn uses_march_frame` — SMOOTH only: P16 draws its road on the line of march (the velocity bearing while moving), not on the facing — crates/sim-core/src/styles.rs:54
-- `fn smooth_laws` — SMOOTH only: the march laws — the body faces its travel bearing on the march, places are world-relative, and the arrival turn takes the footprint's facing in place — crates/sim-core/src/styles.rs:58
-- `fn set_style` — install the style dial (the view and the benches call this) — crates/sim-core/src/styles.rs:65
-- `fn style` — the battle's current movement style — crates/sim-core/src/styles.rs:69
-- `fn commit_march_width` — D31 law A: the march width COMMITS once per plan — walk the whole route, take the narrowest span, solve the minimal shape (the folds + the pitch), and hold it to arrival.  No per-tick solve, no oscillation; on replan the walk runs again.  The men dress for the corridor at the order (world-relative over the folded layout). — crates/sim-core/src/styles.rs:515
+- `enum Style` — The style dial.  Ordinal-stable (bench rows and witnesses key on it). — crates/sim-core/src/styles.rs:13
+- `fn key` — the dial's stable key ("BASE" … "SMOOTH") — the bridge and the benches speak keys — crates/sim-core/src/styles.rs:35
+- `fn from_key` — the key back (the bridge and the benches speak keys) — crates/sim-core/src/styles.rs:47
+- `fn world_relative_slots` — SMOOTH only: orders re-assign slots world-relative (the world-SW man to the world-SW corner) — lattice.rs order_place_inner — crates/sim-core/src/styles.rs:51
+- `fn uses_march_frame` — SMOOTH only: P16 draws its road on the line of march (the velocity bearing while moving), not on the facing — crates/sim-core/src/styles.rs:55
+- `fn smooth_laws` — SMOOTH only: the march laws — the body faces its travel bearing on the march, places are world-relative, and the arrival turn takes the footprint's facing in place — crates/sim-core/src/styles.rs:59
+- `fn set_style` — install the style dial (the view and the benches call this) — crates/sim-core/src/styles.rs:66
+- `fn style` — the battle's current movement style — crates/sim-core/src/styles.rs:70
+- `fn row_cants` — the debug/gate accessor (the same computation bend_slots does for the placement). — crates/sim-core/src/styles.rs:427
+- `fn commit_march_width` — D31 law A: the march width COMMITS once per plan — walk the whole route, take the narrowest span, solve the minimal shape (the folds + the pitch), and hold it to arrival.  No per-tick solve, no oscillation; on replan the walk runs again.  The men dress for the corridor at the order (world-relative over the folded layout). — crates/sim-core/src/styles.rs:564
 
 ## crates/sim-core/src/terrain.rs
 
