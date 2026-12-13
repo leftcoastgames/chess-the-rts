@@ -19,6 +19,7 @@ const DRESSED_PX: f64 = 3.0;
 /// place orders), after the settle — the identical order the view issues
 fn run(level: usize, ticks: usize) -> (Battle, Vec<courses::Watch>) {
     let (mut b, watches) = courses::build_course("LINE-UP", level);
+    b.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
     for _ in 0..30 {
         b.update(1.0 / 30.0); // the ball settles into a clump first
     }

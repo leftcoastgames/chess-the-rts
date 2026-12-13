@@ -84,6 +84,8 @@ impl Battle {
     ) {
         // the governor's dial is fresh every tick for every style
         form_mut(core, world, fi).creep_mul = 1.0;
+        // D33: the seam-slow flag too (styles re-set it inside their slot phase)
+        form_mut(core, world, fi)._seam_slow = 0.0;
         match style {
             Style::Base => Self::style_moving_anchor(core, world, fi),
             Style::Swarm => Self::style_swarm_breathing(core, world, fi, dt),
@@ -384,8 +386,16 @@ impl Battle {
         if applied != target {
             let folding_in = target > applied;
             let go = folding_in || Self::remaining_wide(core, world, fi, files, spacing, dep);
-            // the gate is the metric's own ruling — "a marching block in good order": the next fold steps only while the block holds together
-            if go && form(core, world, fi).cohesion >= 55.0 {
+            // the gate is the metric's own ruling — "a marching block in good order": the next fold steps while the block holds together.  D33: with URGENCY — when the ground ahead cannot hold the CURRENT shape, folding through the crush beats jamming at the wall (a cascade paused at coh < 55 by its own crush would deadlock wide in front of a gap it must thread)
+            let urgent = folding_in
+                && form(core, world, fi).cohesion < 55.0
+                && Self::remaining_span_min(core, world, fi, files, spacing)
+                    < Self::width_of(
+                        files - applied,
+                        spacing_now,
+                        tables::unit(form(core, world, fi).dominant).body_r,
+                    ) + 2.0 * cfg::NARROW_MARGIN;
+            if go && (urgent || form(core, world, fi).cohesion >= 55.0) {
                 let nf = if folding_in { applied + 1 } else { applied - 1 };
                 {
                     let f = form_mut(core, world, fi);
@@ -451,7 +461,16 @@ impl Battle {
             return vec![0.0; rows.len()]; // landed (or unplanned): nothing is bending
         }
         let total = lens.last().copied().unwrap_or(0.0);
-        let w = (dep * cfg::BEND_BLEND_RANKS).max(8.0);
+        // D33: the mirrored seam window (bend_slots' half-frontage blend)
+        let cols = files.saturating_sub(f.narrow_fold);
+        let front = if cols <= 1 {
+            min_row
+        } else {
+            (cols as f64 - 1.0) * pitch + min_row
+        };
+        let w = (front * cfg::BEND_BLEND_FRONT)
+            .max(dep * cfg::BEND_BLEND_RANKS)
+            .max(8.0);
         let mut out = Vec::new();
         let mut count = 0usize;
         for (r, row) in rows.iter().enumerate() {
@@ -480,6 +499,37 @@ impl Battle {
             out.push(cant.to_degrees());
         }
         out
+    }
+
+    /// D33: the narrowest across-march span on the REMAINING route (the fold
+    /// cascade's urgency signal — the ground ahead vs the shape the block wears)
+    fn remaining_span_min(
+        core: &mut CoreState,
+        world: &mut World,
+        fi: usize,
+        files: u32,
+        spacing: f64,
+    ) -> f64 {
+        let (arc, total) = {
+            let f = form(core, world, fi);
+            (
+                f._route_s,
+                f._route_len
+                    .as_ref()
+                    .and_then(|l| l.last().copied())
+                    .unwrap_or(0.0),
+            )
+        };
+        let cap = spacing * files as f64 + 96.0;
+        let step = 16.0;
+        let mut span_min = f64::INFINITY;
+        let mut s = arc;
+        while s <= total {
+            let q = Battle::route_point(core, world, fi, s, 0);
+            span_min = span_min.min(Self::span_dir(core, q.0, q.1, q.2, q.3, cap));
+            s += step;
+        }
+        span_min
     }
 
     /// D31 law A: true when the REMAINING route (from the anchor's arc to the goal) is wide enough for the drawn stance
@@ -527,6 +577,39 @@ impl Battle {
         }
     }
 
+    /// D33: the span ACROSS THE MARCH at a route point — walk the local across-route
+    /// axis (+perp and −perp) until the tiles refuse.  An 8-direction MIN lies twice:
+    /// on the open approach to a wall it reads the tiny distance to the wall face
+    /// ahead (spurious full folds), and inside a skewed channel it reads the oblique
+    /// crossing, not the slot's true width.  The route's own bearing is the truth —
+    /// the block must fit across the line it will actually march.
+    fn span_dir(core: &CoreState, px: f64, py: f64, ux: f64, uy: f64, cap: f64) -> f64 {
+        let tt = |x: f64, y: f64| -> bool {
+            let ti = core.field.cell_at(x, y);
+            tables::TERRAIN[core.field.tiles[ti] as usize].passable
+        };
+        if !tt(px, py) {
+            return 0.0;
+        }
+        let (pxax, pyax) = (-uy, ux);
+        let st = 8.0;
+        let mut run_p = 0.0f64;
+        while run_p < cap {
+            run_p += st;
+            if !tt(px + pxax * run_p, py + pyax * run_p) {
+                break;
+            }
+        }
+        let mut run_m = 0.0f64;
+        while run_m < cap {
+            run_m += st;
+            if !tt(px - pxax * run_m, py - pyax * run_m) {
+                break;
+            }
+        }
+        run_p + run_m
+    }
+
     /// D31 law A: the tile-truth span at a point — the narrowest of the 8-direction walks (a diagonal channel's width only shows in a walk that cuts it, not one that runs down it)
     fn span_at(core: &CoreState, px: f64, py: f64, cap: f64) -> f64 {
         let tt = |x: f64, y: f64| -> bool {
@@ -562,7 +645,7 @@ impl Battle {
 
     /// D31 law A: the march width COMMITS once per plan — walk the whole route, take the narrowest span, solve the minimal shape (the folds + the pitch), and hold it to arrival.  No per-tick solve, no oscillation; on replan the walk runs again.  The men dress for the corridor at the order (world-relative over the folded layout).
     pub fn commit_march_width(core: &mut CoreState, world: &mut World, fi: usize) {
-        let (files, spacing, dep, ranks, lat_facing) = {
+        let (files, spacing, dep, _ranks, _lat_facing) = {
             let f = form(core, world, fi);
             (f.files, f.spacing, f.depth, f.lattice_ranks, f.lat_facing)
         };
@@ -588,28 +671,50 @@ impl Battle {
         };
         let total = lens[lens.len() - 1];
         let step = (dep * 0.5).max(12.0);
-        // D32 the canted solve: a bent rank presents its DIAGONAL cross-section (cos·width + sin·depth) — per sample the stance offset shrinks the straight-width allowance, so the fold answers the wheel instead of fighting it
-        let d_total = if ranks > 1 {
-            (ranks as f64 - 1.0) * dep + body_r * 2.0
-        } else {
-            body_r * 2.0
-        };
+        // D33: the bend WHEELS the footprint onto the path (the nearest edge faces the travel), so across-path the block reads its FRONTAGE — the straight solve.  The mid-seam transient bulge is left to the clearance slide and the walk-pace wheel (SEAM_SLOW), not to a width tax that would fold the column past what the channel can hold.
         let mut need = f64::INFINITY;
         let mut s = 0.0f64;
+        let dbg = std::env::var("NEED_DEBUG").as_deref() == Ok("1");
         while s <= total {
             let q = Battle::route_point(core, world, fi, s, 0);
-            let span = Self::span_at(core, q.0, q.1, cap);
-            let off = crate::battle::norm_a(crate::v8_trig::atan2(q.3, q.2) - lat_facing);
-            let quad = (off / std::f64::consts::FRAC_PI_2).round() * std::f64::consts::FRAC_PI_2;
-            let mut th = off - quad;
-            if th.abs() <= cfg::NARROW_STANCE_DEADBAND {
-                th = 0.0;
+            let span = Self::span_dir(core, q.0, q.1, q.2, q.3, cap);
+            if dbg && span < 200.0 {
+                println!(
+                    "  NEED s={:.0} q=({:.0},{:.0}) dir=({:.2},{:.2}) span={:.0}",
+                    s, q.0, q.1, q.2, q.3, span
+                );
             }
-            th = th.abs().min(std::f64::consts::FRAC_PI_4);
-            let allowed =
-                (span - 2.0 * cfg::NARROW_MARGIN - th.sin() * d_total) / th.cos().max(0.707);
+            let allowed = (span - 2.0 * cfg::NARROW_MARGIN).max(0.0);
             need = need.min(allowed);
             s += step;
+        }
+        if dbg {
+            let mut nf = 0u32;
+            while files - nf > 1 && width(files - nf, min_pitch) > need {
+                nf += 1;
+            }
+            let legs: Vec<String> = route
+                .iter()
+                .map(|p| format!("({:.0},{:.0})", p.0, p.1))
+                .collect();
+            println!(
+                "  NEED -> need={:.0} files={} fold_target={} route={} legs[{}]",
+                need,
+                files,
+                nf,
+                route.len(),
+                legs.join(" ")
+            );
+        }
+        // the release window has fired (the march is landing) — never re-commit over the landing: a replan here would re-fold the block mid-dress
+        {
+            let f = form(core, world, fi);
+            let landing = f.dest.is_some_and(|g| {
+                ((f.anchor_x - g.0).powi(2) + (f.anchor_y - g.1).powi(2)).sqrt() < 150.0
+            });
+            if landing {
+                return;
+            }
         }
         let mut new_fold = 0u32;
         while files - new_fold > 1 && width(files - new_fold, min_pitch) > need {
@@ -621,11 +726,13 @@ impl Battle {
         } else {
             ((need - body_r * 2.0) / (cols as f64 - 1.0)).clamp(min_pitch, spacing)
         };
-        // D31 law A: the fold count commits as a TARGET — the applied fold cascades toward it one settle-gated step at a time (smooth_corridor), so even a deep column forms by walking, not by re-shuffling at the order
+        // D31 law A: the fold count commits as a TARGET — the applied fold cascades toward it one settle-gated step at a time (smooth_corridor), so even a deep column forms by walking, not by re-shuffling at the order.  D33: the commitment is MONOTONE against replan churn — a replan may deepen the fold (a narrower threading seen), never relax it mid-march (the width relaxes only in the arrival release); each new fold count lands with its own pitch
         {
             let f = form_mut(core, world, fi);
-            f.narrow_fold_target = new_fold;
-            f.narrow_pitch = pitch;
+            if new_fold >= f.narrow_fold_target {
+                f.narrow_fold_target = new_fold;
+                f.narrow_pitch = pitch;
+            }
         }
     }
 

@@ -7,6 +7,7 @@ use sim_core::courses;
 /// GAP-WIDE L1: 300 steps, order cohort 0 to (1500, 900), step to 1500.
 fn run_ordered() -> Battle {
     let (mut b, watches) = courses::build_course("GAP-WIDE", 1);
+    b.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
     for wch in &watches {
         if let Some((ox, oy)) = wch.order {
             b.order_move(wch.formation, ox, oy);
@@ -28,6 +29,7 @@ fn run_ordered() -> Battle {
 fn the_halt_order_is_deterministic_and_real() {
     let run = |halt: bool| -> Battle {
         let (mut b, watches) = courses::build_course("GAP-WIDE", 1);
+        b.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
         for wch in &watches {
             if let Some((ox, oy)) = wch.order {
                 b.order_move(wch.formation, ox, oy);
@@ -75,6 +77,7 @@ fn the_halt_order_is_deterministic_and_real() {
 #[test]
 fn preview_route_never_mutates_the_sim() {
     let (mut b, watches) = courses::build_course("GAP-WIDE", 1);
+    b.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
     for wch in &watches {
         if let Some((ox, oy)) = wch.order {
             b.order_move(wch.formation, ox, oy);
@@ -102,6 +105,7 @@ fn preview_route_never_mutates_the_sim() {
 #[test]
 fn parade_is_deterministic() {
     let (mut a, w) = courses::build_course("PARADE", 1);
+    a.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
     for wch in &w {
         if let Some((ox, oy)) = wch.order {
             a.order_move(wch.formation, ox, oy);
@@ -111,6 +115,7 @@ fn parade_is_deterministic() {
         a.update(1.0 / 30.0);
     }
     let (mut b, w2) = courses::build_course("PARADE", 1);
+    b.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
     for wch in &w2 {
         if let Some((ox, oy)) = wch.order {
             b.order_move(wch.formation, ox, oy);
@@ -150,6 +155,7 @@ fn the_order_witness_is_deterministic_and_real() {
     assert_eq!(ha, hb, "same seed + same order must land the same hash");
     // the no-order control: the same 1500 ticks without the mid-march order
     let (mut c, watches) = courses::build_course("GAP-WIDE", 1);
+    c.set_style(sim_core::styles::Style::Base); // D33: the reference battery pins BASE — the product default is SMOOTH
     for wch in &watches {
         if let Some((ox, oy)) = wch.order {
             c.order_move(wch.formation, ox, oy);

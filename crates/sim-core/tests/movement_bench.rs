@@ -254,7 +254,7 @@ fn courses_to_run() -> Vec<&'static str> {
 fn the_movement_bench() {
     let smoke = std::env::var("RUN_BENCH").as_deref() != Ok("1");
     let styles: Vec<Style> = if smoke {
-        vec![Style::Base, Style::Drill]
+        vec![Style::Base, Style::Drill, Style::Smooth] // the smoke subset: the control, the loaded reference, and the default march (D33)
     } else {
         Style::ALL.to_vec()
     };
