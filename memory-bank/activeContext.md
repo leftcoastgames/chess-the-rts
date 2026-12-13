@@ -1,5 +1,35 @@
 # activeContext.md — the working state
 
+**Session (2026-12-13, D29–D33 — the corridor law, the stance, the committed width, the propagating bend, the drill route; SMOOTH is the default)**: five
+slices landed on SMOOTH, each gated.  **D29** the corridor law (close ranks
+→ the fold — the minimum necessary, world-relative over the folded layout)
++ the fold/mobile-to-mobile lanes; **D30** the stance law (the wheel =
+the nearest edge onto the path, ≤45°, obliqueness-triggered — a 90° turn
+is a facing change, never a wheel) and the **corridor-aware planner**
+(SMOOTH searches at the column stance — the goal-ghost through walls died);
+**D31** the committed march width (Law A: the route walked at plan time,
+one shape per order, monotone against replans, the release cascades at the
+landing — the boulders oscillation is dead) and the buffered A* (Law B:
+the fee's prefer band centers gaps and prices wide detours); **D32** the
+propagating bend (each rank turns at ITS OWN arc — the seam sweeps front to
+back; the row abstraction `narrow_rows` + `bend_slots`); **D33** the drill
+route (the A* simplified to the fewest legs that clear the ground — the
+octile jitter dies), the half-frontage seam at the walk (the shear, not the
+uniform stance, eases the pace), the **front-rank metric** (the end state
+gated: the front rank straight and perpendicular to the march, the ranks
+behind at the rank depth — DEFILE-CANT un-parked, L1 96 s / L2 117 s with
+0.1-0.4 px front dev), the span measured across the route's own bearing,
+the floor-0 A* retry (never the goal ghost), and **SMOOTH promoted to the
+product default** (the bridge, the engine ctor, the viewer's dial and
+boot, the bench smoke subset; the reference batteries pin BASE explicitly —
+the leak the default flip exposed).  The ladder is 35 trials; the battery
+10/10; the full suite 21 binaries green; PARADE_T30 and every reference
+witness unchanged; the bench regenerated (levels 1–2: SMOOTH coh avg
+84.3 / min 53.1, contact 17.3% — the best shape in the game at +2.9 s and
++12% tick cost vs BASE).  D29–D33 banked; dev log 0.19–0.23.
+
+
+
 **Session (2026-12-12, D28 — SMOOTH, the candidate paradigm)**: the
 user's two free-play findings were reproduced in probes (the cohort-relative
 slot assignment rotating blocks through their own centre on any

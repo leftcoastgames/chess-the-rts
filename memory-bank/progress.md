@@ -1,5 +1,33 @@
 # Progress
 
+
+## Working now (D29–D33 — the drill route, the shear-paced wheel, the front rank; SMOOTH the default, 2026-12-13)
+
+- **The corridor law + the stance + the committed width + the propagating
+  bend + the drill route landed on SMOOTH**, each gated: close ranks →
+  the fold (D29); the nearest-edge wheel ≤45° and the corridor-aware
+  planner (D30); the committed march width — one shape per order,
+  monotone against replans, the release cascades at the landing — and the
+  buffered A* (D31); the propagating bend — each rank turns at its own
+  arc (D32); the A* simplified to the fewest legs that clear the ground,
+  the half-frontage seam easing the pace only while the rows disagree,
+  the front-rank metric as the end-state gate, the span measured across
+  the route's own bearing, the floor-0 A* retry (the goal ghost is dead),
+  and **SMOOTH promoted to the product default** (D33).
+- **The column movement is DONE and gated**: DEFILE-CANT un-parked — L1
+  96 s / L2 117 s through the diagonal at the 45° cap, the front rank
+  reading straight-and-perpendicular to 0.1-0.4 px, the ranks behind at
+  the rank depth.  The battery is 10/10; the full suite 21 binaries
+  green; PARADE_T30 and every reference witness unchanged.
+- **The bench** (levels 1–2, 7 styles × 35 trials): SMOOTH coh avg
+  84.3 / min 53.1 — the best shape-keeping in the game — contact 17.3%
+  (lowest), arrivals 134/156 (tied BASE; +2.9 s mean), 110.9 ms/ktick
+  (+12%).  Regenerated into `docs/reference/reports/movement_bench.{md,csv}`.
+- The R-drag zoom-band gate is retired (fronts place at both LODs); the
+  pick hardening keeps a transient ray miss from converting a front into
+  a move.  D29–D33 banked (decision log); dev log 0.19–0.23.
+
+
 ## Working now (D28 — SMOOTH, the candidate paradigm, 2026-12-12)
 
 - **SMOOTH landed** (the user's ruling, D28): YIELD's laws under the
