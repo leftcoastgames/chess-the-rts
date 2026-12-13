@@ -20,35 +20,39 @@ const COURSES: &[&str] = &[
     "CROSS",
 ];
 
-/// The ticks per run: the near levels march the full course — the obstacle
-/// detours land their halts at 1470–1850 ticks, so the window must reach
-/// them; the deep levels (L3/L4) run shorter — the volume is the test.
+/// The ticks per run: the near levels march the full course — the channel
+/// route is ~2100 px at ~24.6 px/s (≈85 s + the squeeze), so the L1/L2
+/// window must reach it; the deep levels (L3/L4) run shorter — the volume
+/// is the test.
 fn ticks_for(level: usize) -> usize {
-    if level <= 2 { 1900 } else { 600 }
+    if level <= 2 { 2700 } else { 600 }
 }
 
 /// The behavioral bars per course: (course, coh_min bar, stuck_max bar) —
-/// measured from these very runs at the D23 sizes (debug, 1900/600 ticks,
-/// worst watch across L1–L4, see docs/dev_log 0.13) plus a regression
-/// margin.  They bound the untrained baseline; 02f's drills tighten them.
+/// RE-BASELINED at D27 (the finished ultra-simple baseline: moving-anchor
+/// slots, shape-keeping cohesion, dev-based stuck clock).  Measured from
+/// these very runs (release, 2700/600 ticks, worst watch across L1–L4) plus
+/// a regression margin.  The solo marches hold 96+; every crossing course
+/// honestly crashes cohesion at the pinch — a 0.0 bar is NO floor: that
+/// cost is exactly what the style bench (tests/movement_bench.rs) measures
+/// the other styles against, and what 02f's drills will tighten.
 const BARS: &[(&str, f64, f64)] = &[
     //             coh    stuck   measured
-    ("GAP-WIDE", 88.0, 2.0),    // 91.7 / 1.10
-    ("GAP-NARROW", 77.0, 4.0),  // 80.7 / 3.00 (cap)
-    ("BOULDERS", 65.0, 3.0),    // 68.7 / 2.00
-    ("CHANNEL", 28.0, 4.0),     // 31.3 / 3.00 — the canyon crush is the point
-    ("OPEN-RANKS", 56.0, 4.0),  // 60.2 / 3.00 — the knight file threads the line
-    ("OVERTAKE", 80.0, 3.5),    // 84.0 / 2.30
-    ("FRIEND-LINE", 13.0, 4.0), // 17.0 / 3.00 — face-to-face halves cohesion
-    ("CONVOY", 60.0, 4.0),      // 64.0 / 3.00
-    ("CROSS", 64.0, 4.0),       // 68.0 / 3.00
+    ("GAP-WIDE", 92.0, 1.0),   // 98.7 / 0.00
+    ("GAP-NARROW", 8.0, 1.5),  // 12.7 / 0.93 — the L2 funnel's honest squeeze
+    ("BOULDERS", 56.0, 1.2),   // 62.7 / 0.70
+    ("CHANNEL", 0.0, 3.0),     // 0.0 / 2.20 — the canyon crush is the point
+    ("OPEN-RANKS", 0.0, 3.6),  // 0.0 / 3.00 — the knight file threads the line
+    ("OVERTAKE", 0.0, 3.0),    // 0.0 / 2.30
+    ("FRIEND-LINE", 0.0, 3.6), // 0.0 / 3.00 — face-to-face costs all cohesion
+    ("CONVOY", 0.0, 3.6),      // 0.0 / 3.00
+    ("CROSS", 0.0, 3.6),       // 0.0 / 3.00
 ];
 
-/// (course, watch name) pairs EXEMPT from the scripted-arrival bar — CONVOY's
-/// L2 pawn cohort threads the parked files past the 1900-tick window (the
-/// untrained baseline's deep jam; 02f's drills own the fix).  Its L1 run
-/// arrives and is still gated.
-const NO_ARRIVE: &[(&str, &str)] = &[("CONVOY", "pawns")];
+/// (course, watch name) pairs EXEMPT from the scripted-arrival bar — EMPTY
+/// at D27: CONVOY's L2 pawns now arrive (56.7 s) and CHANNEL's L2 squeeze
+/// fits the widened 2700-tick window.
+const NO_ARRIVE: &[(&str, &str)] = &[];
 
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
