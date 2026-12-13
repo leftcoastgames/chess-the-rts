@@ -74,6 +74,17 @@ pub mod cfg {
     pub const SMOOTH_MARCH_SPEED2: f64 = 1.0; // the anchor speed² above which the SMOOTH body faces its travel bearing
     pub const TURN_IN_PLACE_MAX_SPACING: f64 = 0.5; // a placement within this fraction of a spacing of the standing anchor is a turn in place
 
+    // D29 — the SMOOTH corridor: the in-flight pitch compression and the fold (narrow by the minimum necessary)
+    pub const NARROW_LOOK_T: f64 = 2.0; // the corridor look-ahead, in seconds of march
+    pub const NARROW_MARGIN: f64 = 2.0; // the skin taken off the corridor's width, per side
+    pub const NARROW_WIDEN: f64 = 1.15; // the corridor must clear the next-wider shape by this factor before it unfolds
+    pub const NARROW_PITCH_RATE: f64 = 20.0; // px/s the lateral pitch compresses or opens
+    pub const NARROW_CANT_STEP: f64 = 0.26; // the candidate cant step, rad (~15 degrees)
+    pub const NARROW_STANCE_DEADBAND: f64 = 0.14; // the march within this angle of an edge axis runs without a wheel (~8 degrees)
+    pub const NARROW_SKEW_MIN: f64 = 0.35; // the constriction skew (rad, ~20 deg) beyond which the block wheels to the gap's axis instead of folding
+    pub const NARROW_CANT_RATE: f64 = 0.6; // rad/s the footprint wheels to the gap's skew
+    pub const NARROW_LOOK_MIN: f64 = 160.0; // the look-ahead floor, px (the fold needs march room to re-form)
+
     // P16 — the passage of lines (styles.rs / passage.rs): a standing cohort opens lanes for a genuine passer, the passer extends its files; every place walks at PASS_OPEN_V, and opens exactly when that walk just fits before the passer's body arrives
     pub const PASS_EXT: f64 = 1.0; // the passer's files open to pitch ×(1 + this)
     pub const PASS_OPEN_V: f64 = 24.0; // px/s a place walks out at (the men keep it)

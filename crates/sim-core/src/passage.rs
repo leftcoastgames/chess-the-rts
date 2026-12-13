@@ -77,12 +77,18 @@ const LANE_STEP: f64 = 0.5;
 impl Battle {
     /// the per-tick P16 hook — after the style's own slot law.  A cohort
     /// with no order in hand is the stand; a cohort in flight is the passer.
+    /// D29 SMOOTH: a mover ALSO yields to a faster mover on its course — the
+    /// lanes open between two moving formations (the slower opens for the
+    /// faster; ties: the higher index yields).
     pub(crate) fn passage_of_lines(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
         let standing = form(core, world, fi).dest.is_none();
         if standing {
-            Self::stand_opens(core, world, fi, dt);
+            Self::stand_opens(core, world, fi, dt, false);
         } else {
             Self::passer_extends(core, world, fi, dt);
+            if core.movement_style.smooth_laws() {
+                Self::stand_opens(core, world, fi, dt, true);
+            }
         }
     }
 
@@ -94,11 +100,12 @@ impl Battle {
     /// A stand the road runs through is passed at full passage pitch.
     fn passer_extends(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
         let march = core.movement_style.uses_march_frame();
-        // a stand that just took an order: its lanes are dropped (the men dress home on the march) and the extension starts from closed files
-        if form(core, world, fi).pass_frame.is_some() {
+        // a stand that just took an order: its lanes are dropped (the men dress home on the march) and the extension starts from closed files.  D29 SMOOTH: a mover manages its own mobile-lane frame in stand_opens (it decays with the passer's link) — the drop here would kill the ramp every tick
+        if !core.movement_style.smooth_laws() && form(core, world, fi).pass_frame.is_some() {
             let f = form_mut(core, world, fi);
             f.pass_frame = None;
             f.pass_k = 0.0;
+            f.lane_k = 0.0;
         }
         let (fx, fy, ax, ay, avx, avy, half) = {
             let f = form(core, world, fi);
@@ -178,7 +185,7 @@ impl Battle {
     /// ONCE — from the closed places — and from then on the tick only lays
     /// `k × off` over them, so every place walks its full distance at a
     /// pace of PASS_OPEN_V and they all reach their lanes together.
-    fn stand_opens(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
+    fn stand_opens(core: &mut CoreState, world: &mut World, fi: usize, dt: f64, mobile: bool) {
         let n = core.formations.len();
         let (spacing, body_r) = {
             let f = form(core, world, fi);
@@ -189,7 +196,7 @@ impl Battle {
         let (k_ext, slots, frame0) = {
             let f = form(core, world, fi);
             (
-                f.pass_k,
+                if mobile { f.lane_k } else { f.pass_k },
                 f.slots.iter().map(|s| (s.x, s.y)).collect::<Vec<_>>(),
                 f.pass_frame.clone(),
             )
@@ -207,6 +214,15 @@ impl Battle {
         for pi in 0..n {
             if pi == fi {
                 continue;
+            }
+            // D29: the MOBILE stand yields — the slower opens for the faster, ties to the higher index; a standing stand serves every genuine passer as before
+            if mobile {
+                let (my_speed, pi_speed) =
+                    (form(core, world, fi).speed, form(core, world, pi).speed);
+                let yields = my_speed < pi_speed || (my_speed == pi_speed && fi > pi);
+                if !yields {
+                    continue;
+                }
             }
             let Some(lk) = Self::passage_link(core, world, fi, pi) else {
                 continue;
@@ -260,7 +276,11 @@ impl Battle {
             if !on {
                 let f = form_mut(core, world, fi);
                 f.pass_frame = None;
-                f.pass_k = 0.0;
+                if mobile {
+                    f.lane_k = 0.0;
+                } else {
+                    f.pass_k = 0.0;
+                }
             }
             return;
         }
@@ -270,7 +290,11 @@ impl Battle {
             (k0 - dt * cfg::PASS_OPEN_V / fr.walk).max(0.0)
         };
         let f = form_mut(core, world, fi);
-        f.pass_k = k;
+        if mobile {
+            f.lane_k = k;
+        } else {
+            f.pass_k = k;
+        }
         if k <= 0.0 {
             f.pass_frame = None;
             return;
@@ -301,7 +325,9 @@ impl Battle {
     fn passage_link(core: &CoreState, world: &World, hi: usize, pi: usize) -> Option<Link> {
         let h = form(core, world, hi);
         let p = form(core, world, pi);
-        if h.dest.is_some()
+        // D29 SMOOTH: a mover may be the stand for a genuine passer — the lanes open between two moving formations (the references keep the standing-only rule)
+        let mobile = core.movement_style.smooth_laws();
+        if (h.dest.is_some() && !mobile)
             || h.removed
             || h.slots.is_empty()
             || p.removed
@@ -363,7 +389,8 @@ impl Battle {
         }
         let lat = hx * lx + hy * ly;
         let g = ahead - p_along - h_along;
-        let v_d = p.avx * fx + p.avy * fy;
+        // the CLOSING pace along the road: the stand's own motion counts (a mobile stand recedes or closes — D29; a standing stand's anchor is at rest, so this is the passer's pace there, unchanged)
+        let v_d = (p.avx - h.avx) * fx + (p.avy - h.avy) * fy;
         let body_r = tables::unit(p.dominant).body_r;
         let need = body_r * 2.0 + cfg::PASS_CLEAR;
         // the CLOSED frontage is the one that must touch the stand: files opened for a stand they would already have cleared help nobody.  The march frame (SMOOTH) reads the passer's real across-road footprint from its slot cloud — a cross-body mover's is its depth, not files x spacing

@@ -121,6 +121,12 @@ impl Battle {
         };
         let hw = (f_files - 1) as f64 * f_spacing / 2.0 + r;
         let want = hw + cfg::ROOM_MARGIN;
+        // D30: the planner knows the corridor law — SMOOTH's search may thread gaps no drawn stance can fit (the corridor law folds the block to a single column; the tight-cost steers it wide whenever open ground exists), while the straight weigher and the string-pull keep the drawn stance.  The references keep the drawn want everywhere: they have no fold to hold a threaded line with
+        let want_narrow = if core.movement_style == crate::styles::Style::Smooth {
+            r * 2.0 + cfg::ROOM_MARGIN // the column stance: the deepest fold
+        } else {
+            want
+        };
         // deep blocks have slack: their ranks flow around a bump that a thin line must round
         let k_eff = cfg::TIGHT_COST * (5.0 / f_ranks as f64).clamp(0.3, 1.0);
         let d_straight = ((gx - ax) * (gx - ax) + (gy - ay) * (gy - ay)).sqrt();
@@ -139,7 +145,7 @@ impl Battle {
             return PlanOutcome::Straight; // JS null: the straight line is as good
         }
         // the search, then the string-pull smoothing
-        let Some(cells) = Battle::astar(core, ax, ay, gx, gy, want, k_eff) else {
+        let Some(cells) = Battle::astar(core, ax, ay, gx, gy, want_narrow, k_eff) else {
             // no way for the block: a lone man can still walk it, and then the straight line is fine; otherwise the goal point alone is the route, priced above any real detour so the caller prefers what it had
             if crate::movement::line_walkable(&core.field, ax, ay, gx, gy, 0.0) {
                 return PlanOutcome::Straight;
@@ -174,7 +180,7 @@ impl Battle {
             } else {
                 dr + 0.41421356 * dc
             };
-            let fee = tile_fee(core, b, want, k_eff);
+            let fee = tile_fee(core, b, want_narrow, k_eff);
             cost[k] = cost[k - 1] + step * ts * fee;
         }
         // string-pull: jump to the farthest point a straight line reaches for no more than the tile route it replaces costs (the farthest point is found by halving: the test is not quite monotone, but near enough)
