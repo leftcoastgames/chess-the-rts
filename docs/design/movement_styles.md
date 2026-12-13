@@ -1,4 +1,4 @@
-# movement_styles.md — the six movement models and the trials ladder (D27)
+# movement_styles.md — the movement models and the trials ladder (D27; D28 adds SMOOTH, the candidate paradigm)
 
 > The doctrine behind `crates/sim-core/src/styles.rs`, `passage.rs` and
 > `trials.rs`, relocated here from the turn-3 drop's module headers (the
@@ -93,9 +93,39 @@ A just-landed passer's extension ramp never leaks into a stand's lanes, and
 a stand that takes an order drops its lanes (the men dress home on the
 march).  Tuning lives in the ONE table (`cfg::PASS_*`).
 
+## SMOOTH (D28) — the candidate paradigm, the two-orientation march
+
+The promotion candidate (D28): if it survives measured scrutiny it becomes
+the new BASE and the reference styles retire.  Definition: BASE's
+moving-anchor lattice + the governor + YIELD's laws (dress-right + P16),
+with P16's road drawn on the **line of march** and two SMOOTH-only laws:
+
+- **World-relative places**: the four world-corner men are locked to the
+  arrival lattice's world corners, then the rest take the globally closest
+  free places (one greedy pass scored at the marcher's pose).  The block
+  translates into the drawn shape — it never rotates through its own
+  centre (the cohort-relative indices did: measured radius 76-78%, cohesion
+  floor ~0, 6-15 s to re-form).
+- **The two-orientation march**: `facing` (the body) vs `lat_facing` (the
+  footprint).  On the march the body faces the travel bearing
+  (`SMOOTH_MARCH_SPEED2`); the footprint keeps the arrival facing from the
+  moment the order is given, so the in-flight cloud IS the destination
+  lattice in transit; at arrival `facing := lat_facing` — the bodies turn
+  in place, nobody moves.  A placement on the standing anchor with
+  unchanged files is a **turn in place**: only the body facing swaps, no
+  order is issued.
+
+Gates: `tests/smooth.rs` — the corner law, the quadrant law (about the
+anchor; centre-line men exempt), order preservation, the no-collapse bar
+(radius ≥ 90% through the morph), the arrival turn, the turn in place, the
+march-frame road, determinism.  Trials: TURN-90, MARCH-TURN,
+TURN-IN-PLACE, PASSAGE-SIDLE join the ladder (32 total); the smoke's
+SMOOTH_DIVERGE witness proves the viewer sees the laws.
+
 ## The trials ladder (trials.rs)
 
-28 stress courses in seven families, × levels L1–L4 (40/80/160/320 men per
+32 stress courses (D27's 28 + D28's turn trio and the sidle passage) in
+seven families, × levels L1–L4 (40/80/160/320 men per
 cohort).  Geometry scales WITH the level (gap widths and lane pitches derive
 from the level's frontage: 137 → 333 px), so every size marches a
 proportionally identical course.  Conventions are `courses.rs`' own: plain
