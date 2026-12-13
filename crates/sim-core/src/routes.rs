@@ -18,20 +18,23 @@ pub struct LastPlan {
 
 /// 03b_battle.js tileFee — what one pixel of travel through tile `i` costs a
 /// block that wants `want` px of room.  -1 where impassable.
-pub fn tile_fee(core: &mut CoreState, i: usize, want: f64, k_eff: f64) -> f64 {
+pub fn tile_fee(core: &mut CoreState, i: usize, floor: f64, prefer: f64, k_eff: f64) -> f64 {
     let t = tables::TERRAIN[core.field.tiles[i] as usize];
     if !t.passable {
         return -1.0;
     }
-    if want <= 0.0 {
+    // the room at the tile's centre: to the nearest rock or water, or the border
+    let c =
+        (core.field.clearance[i] as f64 - cfg::TILE as f64 / 2.0).min(core.field.border[i] as f64);
+    // D31 law B: the hard floor — the stance cannot stand in less, so the search refuses
+    if c < floor {
+        return -1.0;
+    }
+    if prefer <= 0.0 {
         return 1.0 / t.speed;
     }
-    // the room at the tile's centre: to the nearest rock or water, or the border
-    let d = ((want
-        - (core.field.clearance[i] as f64 - cfg::TILE as f64 / 2.0)
-            .min(core.field.border[i] as f64))
-        / want)
-        .clamp(0.0, 1.0);
+    // the preference band: the surcharge ramps from the preferred width down to the floor, so wide detours and the centres of gaps win on price
+    let d = ((prefer - c) / prefer).clamp(0.0, 1.0);
     (1.0 + k_eff * d * d) / t.speed
 }
 
@@ -59,7 +62,7 @@ pub fn line_cost(
             return -1.0;
         }
         let cell = core.field.cell_at(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
-        c += tile_fee(core, cell, want, k_eff) * h;
+        c += tile_fee(core, cell, 0.0, want, k_eff) * h;
     }
     c
 }
@@ -121,7 +124,7 @@ impl Battle {
         };
         let hw = (f_files - 1) as f64 * f_spacing / 2.0 + r;
         let want = hw + cfg::ROOM_MARGIN;
-        // D30: the planner knows the corridor law — SMOOTH's search may thread gaps no drawn stance can fit (the corridor law folds the block to a single column; the tight-cost steers it wide whenever open ground exists), while the straight weigher and the string-pull keep the drawn stance.  The references keep the drawn want everywhere: they have no fold to hold a threaded line with
+        // D31: the planner knows the corridor law — SMOOTH's search may thread gaps no drawn stance can fit (the corridor law folds the block to a single column; the tight-cost steers it wide whenever open ground exists), while the straight weigher and the string-pull keep the drawn stance.  The references keep the drawn want everywhere: they have no fold to hold a threaded line with
         let want_narrow = if core.movement_style == crate::styles::Style::Smooth {
             r * 2.0 + cfg::ROOM_MARGIN // the column stance: the deepest fold
         } else {
@@ -144,8 +147,13 @@ impl Battle {
         if straight >= 0.0 && straight <= d_straight + 8.0 {
             return PlanOutcome::Straight; // JS null: the straight line is as good
         }
-        // the search, then the string-pull smoothing
-        let Some(cells) = Battle::astar(core, ax, ay, gx, gy, want_narrow, k_eff) else {
+        // D31 law B: the fee band returns to the drawn width (wide detours and gap centres win on price) while the hard floor is the column stance, and only for SMOOTH — the references keep the pre-D30 pricing exactly: floor 0, priced by the drawn want
+        let floor = if core.movement_style == crate::styles::Style::Smooth {
+            want_narrow
+        } else {
+            0.0
+        };
+        let Some(cells) = Battle::astar(core, ax, ay, gx, gy, want, floor, k_eff) else {
             // no way for the block: a lone man can still walk it, and then the straight line is fine; otherwise the goal point alone is the route, priced above any real detour so the caller prefers what it had
             if crate::movement::line_walkable(&core.field, ax, ay, gx, gy, 0.0) {
                 return PlanOutcome::Straight;
@@ -180,7 +188,7 @@ impl Battle {
             } else {
                 dr + 0.41421356 * dc
             };
-            let fee = tile_fee(core, b, want_narrow, k_eff);
+            let fee = tile_fee(core, b, floor, want, k_eff);
             cost[k] = cost[k - 1] + step * ts * fee;
         }
         // string-pull: jump to the farthest point a straight line reaches for no more than the tile route it replaces costs (the farthest point is found by halving: the test is not quite monotone, but near enough)
@@ -315,6 +323,7 @@ impl Battle {
         gx: f64,
         gy: f64,
         want: f64,
+        floor: f64,
         k_eff: f64,
     ) -> Option<Vec<u32>> {
         let cols = core.field.cols;
@@ -417,7 +426,7 @@ impl Battle {
                 }
                 let (nc, nr) = (nc as usize, nr as usize);
                 let ni = nr * cols + nc;
-                let w = tile_fee(core, ni, want, k_eff);
+                let w = tile_fee(core, ni, floor, want, k_eff);
                 if w < 0.0 {
                     continue;
                 }
@@ -471,7 +480,7 @@ impl Battle {
         gy: f64,
         radius: f64,
     ) -> Option<Vec<(f64, f64)>> {
-        let cells = Battle::astar(core, sx, sy, gx, gy, 0.0, 0.0)?;
+        let cells = Battle::astar(core, sx, sy, gx, gy, 0.0, 0.0, 0.0)?;
         let cols = core.field.cols;
         let ts = cfg::TILE as f64;
         let mut pts: Vec<(f64, f64)> = cells

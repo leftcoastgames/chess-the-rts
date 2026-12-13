@@ -913,6 +913,7 @@ impl Battle {
             f.lat_facing = facing_n;
             f.narrow_pitch = f.spacing;
             f.narrow_fold = 0;
+            f.narrow_fold_target = 0;
             f.narrow_cant = 0.0;
             f.dest = Some((dx, dy));
             f.attack_target = None;
@@ -986,6 +987,7 @@ impl Battle {
             f.lat_facing = facing_n;
             f.narrow_pitch = f.spacing;
             f.narrow_fold = 0;
+            f.narrow_fold_target = 0;
             f.narrow_cant = 0.0;
             f.dest = Some((dx, dy));
             f.attack_target = None;
