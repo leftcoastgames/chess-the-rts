@@ -46,12 +46,18 @@ def main(csv_path, md_path):
     levels = sorted({r["level"] for r in rows})
 
     out = []
-    out.append("# The movement-style benchmark — D28\n")
+    out.append("# The movement-style benchmark — D33 regen\n")
+    legend = "L1=40 · L2=80 · L3=160 · L4=320"
+    if levels and max(levels) < 4:
+        legend = " · ".join(
+            f"L{l}={40 * (2 ** (l - 1))}" for l in levels
+        ) + " (RUN_L34 extends the ladder)"
     out.append(
         f"{len(courses)} stress courses × levels "
-        f"{'/'.join(str(l) for l in levels)} (L1=40 · L2=80 · L3=160 · L4=320 "
-        "men/cohort) × 7 styles (D27's six references plus D28's SMOOTH, the "
-        "candidate paradigm — the four passage courses and the sidle passage "
+        f"{'/'.join(str(l) for l in levels)} ({legend} "
+        "men/cohort) × 7 styles (SMOOTH — the product's default march since "
+        "D33 — first among equals: D27's six reference laws remain on the "
+        "dial as exhibits — the four passage courses and the sidle passage "
         "run against a standing holder, scored against "
         "its CLOSED lattice place).  Metrics per ordered cohort: time to "
         "destination (NA = never completed in the window), the body's mean "
