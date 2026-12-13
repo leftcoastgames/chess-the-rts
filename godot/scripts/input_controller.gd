@@ -1,5 +1,5 @@
 ## input_controller.gd
-## Produces: selection and orders at D12+02e scope — the 06_input.js flow: L-click/drag-box selects player cohorts, Alt+L-drag split-selects men, R-click issues a move order (an alt-selection detaches first), R-drag sets a front line (orderPlace, individual zoom only), G merges the selection, Esc clears, Space arms the move preview, P pauses.  Attack orders and deployment stay deferred (03/04).
+## Produces: selection and orders at D12+02e scope — the 06_input.js flow: L-click/drag-box selects player cohorts, Alt+L-drag split-selects men, R-click issues a move order (an alt-selection detaches first), R-drag sets a front line (orderPlace, both LOD zooms), G merges the selection, Esc clears, Space arms the move preview, P pauses.  Attack orders and deployment stay deferred (03/04).
 ## Consumes: battle_3d.gd (the g handle: sim, pick_ground, flash, set_paused, _band), camera_rig.gd, hud.tscn's DragBox/Flash.
 extends Node
 
@@ -69,7 +69,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_box_to = event.position
 			_update_drag_box()
 		if _place_active:
-			_place_g1 = g.pick_ground(event.position)
+			## keep the last VALID pick: a transient miss (the ray above the horizon
+			## at an extreme pitch, the cursor leaving the window) must not null out
+			## a long drag; and if the press pick missed, the first valid motion
+			## picks the drag's origin instead
+			var p = g.pick_ground(event.position)
+			if p != null:
+				if _place_g0 == null:
+					_place_g0 = p
+				_place_g1 = p
 
 ## The key dispatch: the halt, pause, clear (Space is polled in _process —
 ## the hold shows the intents overlay; it has no press action).
@@ -122,7 +130,6 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 		elif event.button_index == MOUSE_BUTTON_RIGHT and _place_active:
 			_place_active = false
 			_right_release(event.position)
-
 ## screen px → world px at the camera target (06_input pickRadius): a pick
 ## tolerance that stays about 14 screen px wide, clamped 10..60
 func _pick_radius() -> float:
@@ -167,14 +174,15 @@ func _box_select() -> void:
 	selected = chosen
 	g.flash("selected %d formation%s" % [chosen.size(), "" if chosen.size() == 1 else "s"])
 
-## JS onUp's R-release: a long ground drag sets a front line (individual zoom
-## only, like the JS's fine gate), anything else is a move at the release point
+## JS onUp's R-release: a long ground drag sets a front line (D29 ruling: at
+## BOTH LOD zooms — the JS's individual-zoom fine gate is retired), anything
+## else is a move at the release point
 func _right_release(at: Vector2) -> void:
 	var drag_px := _place_from.distance_to(at)
 	var glen := 0.0
 	if _place_g0 != null and _place_g1 != null:
 		glen = (_place_g1 as Vector2).distance_to(_place_g0 as Vector2)
-	if drag_px > PLACE_DRAG_PX and glen > PLACE_GROUND_PX and g._band == 0:
+	if drag_px > PLACE_DRAG_PX and glen > PLACE_GROUND_PX:
 		place_front(_place_g0, _place_g1)
 	else:
 		_right_order(at)
