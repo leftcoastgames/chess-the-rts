@@ -81,6 +81,7 @@ pub mod cfg {
     pub const NARROW_PITCH_RATE: f64 = 20.0; // px/s the lateral pitch compresses or opens
     pub const NARROW_CANT_STEP: f64 = 0.26; // the candidate cant step, rad (~15 degrees)
     pub const NARROW_STANCE_DEADBAND: f64 = 0.14; // the march within this angle of an edge axis runs without a wheel (~8 degrees)
+    pub const BEND_BLEND_RANKS: f64 = 0.5; // the bend's seam blend, in rank depths — the arc window over which a row's march direction swings through a vertex
     pub const NARROW_SKEW_MIN: f64 = 0.35; // the constriction skew (rad, ~20 deg) beyond which the block wheels to the gap's axis instead of folding
     pub const NARROW_CANT_RATE: f64 = 0.6; // rad/s the footprint wheels to the gap's skew
     pub const NARROW_LOOK_MIN: f64 = 160.0; // the look-ahead floor, px (the fold needs march room to re-form)

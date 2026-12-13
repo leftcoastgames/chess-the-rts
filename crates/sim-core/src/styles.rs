@@ -3,6 +3,7 @@
 //! Consumes: battle.rs (slots, anchors, members, the per-formation creeps and ramps), passage.rs (P16 — carried by YIELD/DRILL/GOVDRILL/SMOOTH), sim-data (the ONE table).  The dial rides update_anchor's slot-target hook; the view switches it through the bridge's set_style.
 
 use crate::battle::{Battle, CoreState, Slot, form, form_mut, mem};
+use crate::lattice::narrow_rows;
 use bevy_ecs::world::World;
 use sim_data::config::cfg;
 use sim_data::tables;
@@ -342,14 +343,13 @@ impl Battle {
     /// corridor widens the whole thing runs in reverse (with hysteresis, so
     /// the block never flaps at the boundary).
     fn smooth_corridor(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
-        let (dest_set, avx, avy, cur_cant, lat_facing, files, spacing, dep) = {
+        let (dest_set, avx, avy, cur_cant, files, spacing, dep) = {
             let f = form(core, world, fi);
             (
                 f.dest,
                 f.avx,
                 f.avy,
                 f.narrow_cant,
-                f.lat_facing,
                 f.files,
                 f.spacing,
                 f.depth,
@@ -358,27 +358,18 @@ impl Battle {
         if dest_set.is_none() {
             return; // standing: the ordered shape
         }
-        // ---- the stance law (D30, the column movement) — the width is committed at plan time (D31 law A) and no longer solved here ----
+        // ---- the stance law (D32, the propagating bend): the bend lives in the slots (bend_slots — each row rides its own arc); this ramps the march's ENGAGEMENT (narrow_cant is 0..1, not an angle: 0 = the drawn facing, 1 = the full bent stance), in as the block moves and out when it stands ----
         let speed = (avx * avx + avy * avy).sqrt();
         if speed > 1.0 {
             // the travel-bearing body facing (D28): the men look where the block moves
             let f = form_mut(core, world, fi);
             f.facing = crate::battle::norm_a(crate::v8_trig::atan2(avy, avx));
         }
-        let bearing = crate::v8_trig::atan2(avy, avx);
-        let off = crate::battle::norm_a(bearing - lat_facing);
-        // the wheel target: the offset from the NEAREST edge axis, in (−45°, 45°] — the minimum wheel that squares an edge to the line of march (a 90-degree path turn folds the offset to zero: no column movement, just the D28 facing change)
-        let quad = (off / std::f64::consts::FRAC_PI_2).round() * std::f64::consts::FRAC_PI_2;
-        let mut target_cant = off - quad;
-        if (off - quad).abs() <= cfg::NARROW_STANCE_DEADBAND {
-            target_cant = 0.0; // the march runs along an edge already: no wheel
-        }
-        let delta =
-            (target_cant - cur_cant).clamp(-cfg::NARROW_CANT_RATE * dt, cfg::NARROW_CANT_RATE * dt);
+        let g_target = if speed > 1.0 { 1.0 } else { 0.0 };
         {
             let f = form_mut(core, world, fi);
-            f.narrow_cant += delta;
-            f.lat_facing = crate::battle::norm_a(f.lat_facing + delta);
+            f.narrow_cant += (g_target - cur_cant)
+                .clamp(-cfg::NARROW_CANT_RATE * dt, cfg::NARROW_CANT_RATE * dt);
         }
         // ---- the fold cascade (D31 law A): `narrow_fold` walks toward its committed TARGET one settle-gated step at a time, in either direction — folding in honours the plan outright; folding out fires only while the REMAINING route is wide enough for the shape one fold shallower (the remaining arc's narrowest span only rises as the block advances, so the wide condition never flaps); with the fold spent the pitch opens at the drill rate ----
         let (applied, target, pitch_now, spacing_now) = {
@@ -403,25 +394,23 @@ impl Battle {
                         f.narrow_pitch = spacing_now;
                     }
                 }
-                if nf > 0 {
-                    // the men re-assigned world-relative over the newly folded layout (they walk the difference)
-                    let (ax, ay, lf, n, rr, min_row) = {
-                        let f = form(core, world, fi);
-                        (
-                            f.anchor_x,
-                            f.anchor_y,
-                            f.lat_facing,
-                            f.slot_count,
-                            f.lattice_ranks,
-                            tables::unit(f.dominant).body_r * 2.0 + 1.5,
-                        )
-                    };
-                    if n > 0 {
-                        let slots = Battle::narrow_slots(
-                            core, files, rr, pitch_now, dep, min_row, nf, n, ax, ay, lf,
-                        );
-                        Battle::assign_slots_to(core, world, fi, &slots, lf);
-                    }
+                // every step re-assigns the men world-relative over the new layout — the final step hands the indices back to the drawn lattice (no crossing chases)
+                let (ax, ay, lf, n, rr, min_row) = {
+                    let f = form(core, world, fi);
+                    (
+                        f.anchor_x,
+                        f.anchor_y,
+                        f.lat_facing,
+                        f.slot_count,
+                        f.lattice_ranks,
+                        tables::unit(f.dominant).body_r * 2.0 + 1.5,
+                    )
+                };
+                if n > 0 {
+                    let p = if nf == 0 { spacing_now } else { pitch_now };
+                    let slots =
+                        Battle::narrow_slots(core, files, rr, p, dep, min_row, nf, n, ax, ay, lf);
+                    Battle::assign_slots_to(core, world, fi, &slots, lf);
                 }
             }
         } else if target == 0
@@ -431,6 +420,66 @@ impl Battle {
             let f = form_mut(core, world, fi);
             f.narrow_pitch = (pitch_now + cfg::NARROW_PITCH_RATE * dt).min(spacing_now);
         }
+    }
+
+    /// D32 the propagating bend: the per-row applied cant relative to the footprint, in degrees —
+    /// the debug/gate accessor (the same computation bend_slots does for the placement).
+    pub fn row_cants(&self, fi: usize) -> Vec<f64> {
+        let (core, world) = (self.core(), &self.world);
+        let f = form(core, world, fi);
+        let (files, ranks, pitch, dep, lat_facing, g, arc) = (
+            f.files,
+            f.lattice_ranks,
+            f.narrow_pitch,
+            f.depth,
+            f.lat_facing,
+            f.narrow_cant,
+            f._route_s,
+        );
+        let min_row = tables::unit(f.dominant).body_r * 2.0 + 1.5;
+        let (rows, depths, _m_lat, m_dep) = narrow_rows(
+            files,
+            ranks,
+            pitch,
+            dep,
+            min_row,
+            f.narrow_fold,
+            f.slot_count,
+        );
+        let lens = f._route_len.clone().unwrap_or_default();
+        if f._route.is_none() || lens.is_empty() {
+            return vec![0.0; rows.len()]; // landed (or unplanned): nothing is bending
+        }
+        let total = lens.last().copied().unwrap_or(0.0);
+        let w = (dep * cfg::BEND_BLEND_RANKS).max(8.0);
+        let mut out = Vec::new();
+        let mut count = 0usize;
+        for (r, row) in rows.iter().enumerate() {
+            if count >= f.slot_count {
+                break; // the placement's traversal: the men fill before the doubled fold rows
+            }
+            count += row.len();
+            let back = depths.get(r).copied().unwrap_or(0.0) - m_dep;
+            let s = arc - back;
+            let qa = Battle::route_point(core, world, fi, (s - w).max(0.0), 0);
+            let qb = Battle::route_point(core, world, fi, (s + w).min(total), 0);
+            let (ddx, ddy) = (qa.2 + qb.2, qa.3 + qb.3);
+            let dl = (ddx * ddx + ddy * ddy).sqrt();
+            let bearing = if dl > 1e-6 {
+                crate::battle::norm_a(crate::v8_trig::atan2(ddy / dl, ddx / dl))
+            } else {
+                lat_facing
+            };
+            let off = crate::battle::norm_a(bearing - lat_facing);
+            let quad = (off / std::f64::consts::FRAC_PI_2).round() * std::f64::consts::FRAC_PI_2;
+            let mut cant = off - quad;
+            if cant.abs() <= cfg::NARROW_STANCE_DEADBAND {
+                cant = 0.0;
+            }
+            cant *= g;
+            out.push(cant.to_degrees());
+        }
+        out
     }
 
     /// D31 law A: true when the REMAINING route (from the anchor's arc to the goal) is wide enough for the drawn stance
@@ -513,9 +562,9 @@ impl Battle {
 
     /// D31 law A: the march width COMMITS once per plan — walk the whole route, take the narrowest span, solve the minimal shape (the folds + the pitch), and hold it to arrival.  No per-tick solve, no oscillation; on replan the walk runs again.  The men dress for the corridor at the order (world-relative over the folded layout).
     pub fn commit_march_width(core: &mut CoreState, world: &mut World, fi: usize) {
-        let (files, spacing, dep) = {
+        let (files, spacing, dep, ranks, lat_facing) = {
             let f = form(core, world, fi);
-            (f.files, f.spacing, f.depth)
+            (f.files, f.spacing, f.depth, f.lattice_ranks, f.lat_facing)
         };
         let (route, lens) = {
             let f = form(core, world, fi);
@@ -539,14 +588,29 @@ impl Battle {
         };
         let total = lens[lens.len() - 1];
         let step = (dep * 0.5).max(12.0);
+        // D32 the canted solve: a bent rank presents its DIAGONAL cross-section (cos·width + sin·depth) — per sample the stance offset shrinks the straight-width allowance, so the fold answers the wheel instead of fighting it
+        let d_total = if ranks > 1 {
+            (ranks as f64 - 1.0) * dep + body_r * 2.0
+        } else {
+            body_r * 2.0
+        };
         let mut need = f64::INFINITY;
         let mut s = 0.0f64;
         while s <= total {
             let q = Battle::route_point(core, world, fi, s, 0);
-            need = need.min(Self::span_at(core, q.0, q.1, cap));
+            let span = Self::span_at(core, q.0, q.1, cap);
+            let off = crate::battle::norm_a(crate::v8_trig::atan2(q.3, q.2) - lat_facing);
+            let quad = (off / std::f64::consts::FRAC_PI_2).round() * std::f64::consts::FRAC_PI_2;
+            let mut th = off - quad;
+            if th.abs() <= cfg::NARROW_STANCE_DEADBAND {
+                th = 0.0;
+            }
+            th = th.abs().min(std::f64::consts::FRAC_PI_4);
+            let allowed =
+                (span - 2.0 * cfg::NARROW_MARGIN - th.sin() * d_total) / th.cos().max(0.707);
+            need = need.min(allowed);
             s += step;
         }
-        need -= 2.0 * cfg::NARROW_MARGIN;
         let mut new_fold = 0u32;
         while files - new_fold > 1 && width(files - new_fold, min_pitch) > need {
             new_fold += 1;

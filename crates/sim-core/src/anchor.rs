@@ -444,10 +444,11 @@ impl Battle {
             if style.smooth_laws() {
                 f.facing = f.lat_facing;
             }
-            // D29: the corridor state resets with the order — the arrived shape is the drawn one (the bodies take the ORDERED footprint facing, cant subtracted)
+            // D29: the corridor state resets with the order — the arrived shape is the drawn one (D32: narrow_cant is the bend's engagement, not an angle — nothing to subtract; the bodies take the ORDERED footprint facing)
             f.narrow_pitch = f.spacing;
             f.narrow_fold = 0;
-            f.facing = crate::battle::norm_a(f.lat_facing - f.narrow_cant);
+            f.narrow_fold_target = 0;
+            f.facing = f.lat_facing;
             f.narrow_cant = 0.0;
             f.dirty = true;
         }
