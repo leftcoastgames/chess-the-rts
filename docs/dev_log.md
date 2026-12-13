@@ -728,3 +728,52 @@ flavor, or platform — diagnose, never silently re-pin.  (4) Env tiers
 are the gate's valve: the drop ran everything in release; the commit
 gate runs debug, so the heavy legs tier behind `RUN_L34` and the probes
 behind their env vars.
+
+## Addendum 0.18 — D28: SMOOTH, the candidate paradigm (2026-12-12)
+
+**The findings** (free play, the user's eye, both reproduced in probes
+before any engine change).  (1) The slot assignment was **cohort-relative**:
+an off-heading order rotated every man's place about the block's own centre
+by the facing change — measured mean place shift −90.0° at L1–L4, the men
+pulling 24% of their radius inward, cohesion floor ~0, 6–15 s to re-form:
+the "collapse into the centre, furball" the user saw.  (2) P16's road was
+drawn in the **facing frame**: a cross-body passer (moving east, facing
+north) never got lanes, latched a vacuous plan 636 times a run, and its own
+extension misfired — the mover stretched to ×2 along its course.  D26's
+"facing = the order's" law had quietly removed the world-relative
+`assign_slots_nearest` call the prototype used at order time.
+
+**The rebuild** (an aborted first cut was discarded — its greedy stole
+corners and its gates measured the wrong things; lessons below).  SMOOTH
+(D28, the user's ruling): YIELD's laws under the governor, plus the
+**two-orientation march** — `Formation.facing` (the body) splits from
+`Formation.lat_facing` (the footprint); the body faces the travel bearing
+on the march, the footprint keeps the arrival facing from the order, at
+arrival the bodies turn in place (`facing := lat_facing`, drift < 0.5 px);
+a placement on the standing anchor with unchanged files is a **turn in
+place** — only the body facing swaps, no order, nobody moves (drift
+< 0.5 px).  **World-relative places**: the four corner men lock to the
+arrival lattice's corners, then the globally closest free (man, place)
+pairs, scored at the marcher's pose.  P16's road follows the line of march.
+
+**Measured** (the gates, L1–L4): SMOOTH's 90-degree morph holds the block's
+radius at 95/92/99% (L1/L2/L4) where BASE's rotation collapses to 76/78%;
+recovery to ≥90 cohesion 5.4/8.9/16.3 s; the march itself reads cohesion 99
+with the governor crawling 0.48 → 1.00 as the ranks settle; the cross-body
+passer arrives at pace (60.2 s, the stand's lanes open 31.5 → 54.7, no
+stretch) where the references never open lanes at all.  Suite green (19
+binaries), witnesses byte-identical, trials 28 → 32, bench matrix
+7 styles × 32 trials × 4 levels, `smoke_trials.gd` gains SMOOTH_DIVERGE.
+
+**Lessons.**  (1) A two-field refactor (`lat_facing`) that half-lands —
+one write site missed — produces a march that *looks* healthy (cohesion 99,
+miss 0.8) and can never complete: the in-flight cloud and the destination
+lattice disagree by the facing change.  Env-gated per-60-tick state dumps
+found it in one run.  (2) Nearest-pair assignment must be scored at the
+marcher, never the destination — the march distance dominates and the
+orders invert (a cohort-relative mapping in disguise).  (3) A lexicographic
+zip onto a transposed grid rotates the block; there is no clean monotone
+map across a transpose — corner-lock + greedy is the honest answer.
+(4) Quadrant gates must measure about the geometric anchor and exempt
+centre-line men: a drifting centroid flags the men standing exactly on the
+boundary (12 of L2's 80 "flips" were that artifact).

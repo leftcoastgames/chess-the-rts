@@ -454,3 +454,69 @@ offline sessions; banked here at the turn-3 landing.  In force from D27:
    H_PLACE2 `ef9dd34999a0dc33`, H_MERGE `bf41ac204e427071`, H_SPLIT
    `486f2aa55d529ef5` (mirrored verbatim by smoke_orders.gd).
 
+## D28 — 2026-12-12 — SMOOTH, the candidate movement paradigm (the two-orientation march)
+
+Ruled by the user after free-play findings, from the D27 reference set.
+SMOOTH keeps every reference style byte-identical (the witnesses hold) and
+adds a seventh dial entry as the promotion candidate: if it survives
+measured scrutiny it becomes the new BASE and the turn-3 experiments
+retire.  In force from D28:
+
+1. **The definition**: BASE's moving-anchor lattice + **the governor**
+   (out-of-step men catch up: `creep_mul = GOV_MIN + GOV_SPAN × the
+   in-place fraction`, the GOVERNED law) + **YIELD's laws** (the per-man
+   dress-right step under a genuine passer's press, and P16's lanes) +
+   two SMOOTH-only laws below.  P16 draws its road on the **line of
+   march** (the velocity bearing while moving, else the facing) — a
+   cross-body passer gets lanes its men can actually walk.
+2. **The two-orientation march**: the formation's single `facing` splits
+   into `facing` (the body: which way the men look) and `lat_facing`
+   (the footprint: how the lattice is laid out).  The five laws, verbatim
+   from the ruling: never wheel or rotate — the body moves along its path
+   from tick 1; world-relative places — the NW man lands on the NW corner;
+   the march's front is the leading edge in the direction of travel; a
+   turn in place moves nobody (the placement on the standing anchor with
+   unchanged files swaps ONLY the body facing); march facing ≠ final
+   facing — on the march the body faces the travel bearing, at arrival
+   the bodies take the footprint's facing in place (`facing := 
+   lat_facing`), nobody moves.
+3. **World-relative assignment** (`assign_slots_world_relative`,
+   lattice.rs): the four world-corner men are LOCKED to the arrival
+   lattice's four world corners first (the spec's own words), then the
+   remaining men take places by the globally closest free (man, place)
+   pairs, one greedy pass scored **at the marcher's pose** (indices are
+   translate-invariant, so `record_dest_slots` maps the same places onto
+   the destination).  Scoring at the destination is the classic failure —
+   the march distance dominates and the orders invert; sorting men onto a
+   transposed grid (the zip) rotates the block instead.  Both failures
+   are measured in the gates' history, not asserted here.
+4. **The order path**: both facings take the arrival facing at order time
+   (`facing = lat_facing = facing_n`) — for the references they are
+   always equal, so nothing moves; for SMOOTH the split happens in
+   `style_smooth` (the travel-bearing write) and the completion block
+   (the arrival turn).  A turn in place is detected in
+   `order_place_inner` (within `TURN_IN_PLACE_MAX_SPACING` of the anchor,
+   unchanged files) and returns after the body-facing swap — no order, no
+   lattice change, nobody moves.
+5. **The trials** grow to 32: TURN-90 (the world-relative exhibit),
+   MARCH-TURN (mustered west, placed south — the travel-bearing march and
+   the arrival turn), TURN-IN-PLACE, PASSAGE-SIDLE (the FLANK geometry
+   with the mover placed across its course — the march-frame road's
+   exhibit).  The bench matrix is 7 styles × 32 trials × 4 levels.
+6. **The gates** (`tests/smooth.rs`, six): the corner law (the world-SW
+   man's assigned place IS the world-SW corner), the quadrant law
+   (measured about the anchor, centre-line men exempt — they have no
+   quadrant), order preservation (x-inversions under 20%), the no-collapse
+   bar (radius ≥ 90% through the morph; BASE's indices pull it to 76-78%),
+   the arrival turn (facing := lat_facing, drift under 0.5 px), the turn
+   in place (no order issued, drift under 0.5 px), the march-frame road
+   (lanes open for the cross-body passer, no along-course stretch), and
+   determinism.  `smoke_trials.gd` grew the SMOOTH_DIVERGE witness (BASE
+   and SMOOTH hash differently on TURN-90).
+7. Measured (the gates' own runs, L1–L4): the world-relative morph holds
+   the block's radius at 92-99% where BASE's rotation collapses to 76-78%;
+   recovery to ≥90 cohesion 5.4/8.9/16.3 s at L1/L2/L4; the cross-body
+   passer arrives at pace with its shape (the facing-frame road under the
+   references never opens lanes and stretches the mover).  The full bench
+   matrix regenerates with the report at landing.
+

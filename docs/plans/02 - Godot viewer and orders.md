@@ -161,10 +161,14 @@ slippery modern-RTS movement.
 
 **Status (the turn-3 landing, 2026-12-12):** the batteries landed as the
 trials ladder + bench (`trials.rs`, `tests/movement_bench.rs`,
-`tests/contested_gate.rs` — 28 courses × 4 levels × 6 styles, per-cohort
-arrive/pace/cohesion/stuck/contact/cost) plus the course gate's re-based
-bars.  Still open: the smoothness-vs-training-mask plot (needs 02f's mask)
-and the scale rungs beyond L4 (plan 06's proposal — NOT LOCKED).
+`tests/contested_gate.rs` — 32 courses × 4 levels × 7 styles at D28,
+per-cohort arrive/pace/cohesion/stuck/contact/cost) plus the course gate's
+re-based bars.  **D28's SMOOTH is 02g's smoothness half, landed as a
+movement law** — the world-relative places + two-orientation march are
+exactly the "no slippery modern-RTS movement" bar, gated in
+`tests/smooth.rs`.  Still open: the smoothness-vs-training-mask plot (needs
+02f's mask) and the scale rungs beyond L4 (plan 06's proposal — NOT
+LOCKED).
 
 ## The controls table (every 06_input control, and its home)
 
