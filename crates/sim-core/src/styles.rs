@@ -1,6 +1,6 @@
 //! styles.rs
-//! Produces: the movement-style dial (D27) — six slot-target laws pitting RTS movement doctrines against one another on the SAME engine (anchor march, routes, arrive laws, hard contacts shared; only where a man's target says he should be differs): BASE, SWARM (the retired law, kept as the exhibit), GOVERNED, YIELD, DRILL, GOVERNED+DRILL — deterministic and state-light, so a benchmark difference is attributable to the slot law alone.  The full doctrine lives in docs/design/movement_styles.md.
-//! Consumes: battle.rs (slots, anchors, members, the per-formation creeps and ramps), passage.rs (P16 — carried by YIELD/DRILL/GOVDRILL), sim-data (the ONE table).  The dial rides update_anchor's slot-target hook; the view switches it through the bridge's set_style.
+//! Produces: the movement-style dial (D27/D28) — seven slot-target laws pitting RTS movement doctrines against one another on the SAME engine (anchor march, routes, arrive laws, hard contacts shared; only where a man's target says he should be differs): BASE, SWARM (the retired law, kept as the exhibit), GOVERNED, YIELD, DRILL, GOVERNED+DRILL, and SMOOTH (D28 — the candidate paradigm: YIELD's laws under the governor, with world-relative slot assignment and the march-frame road; see lattice.rs and passage.rs).  Deterministic and state-light, so a benchmark difference is attributable to the slot law alone.  The full doctrine lives in docs/design/movement_styles.md.
+//! Consumes: battle.rs (slots, anchors, members, the per-formation creeps and ramps), passage.rs (P16 — carried by YIELD/DRILL/GOVDRILL/SMOOTH), sim-data (the ONE table).  The dial rides update_anchor's slot-target hook; the view switches it through the bridge's set_style.
 
 use crate::battle::{Battle, CoreState, Slot, form, form_mut, mem};
 use bevy_ecs::world::World;
@@ -16,6 +16,8 @@ pub enum Style {
     Yield,
     Drill,
     GovernedDrill,
+    /// D28 — the candidate paradigm: YIELD's laws under the governor, world-relative slots, the march-frame road
+    Smooth,
 }
 
 impl Style {
@@ -26,8 +28,9 @@ impl Style {
         Style::Yield,
         Style::Drill,
         Style::GovernedDrill,
+        Style::Smooth,
     ];
-    /// the dial's stable key ("BASE" … "GOVDRILL") — the bridge and the benches speak keys
+    /// the dial's stable key ("BASE" … "SMOOTH") — the bridge and the benches speak keys
     pub fn key(self) -> &'static str {
         match self {
             Style::Base => "BASE",
@@ -36,11 +39,24 @@ impl Style {
             Style::Yield => "YIELD",
             Style::Drill => "DRILL",
             Style::GovernedDrill => "GOVDRILL",
+            Style::Smooth => "SMOOTH",
         }
     }
     /// the key back (the bridge and the benches speak keys)
     pub fn from_key(key: &str) -> Option<Style> {
         Self::ALL.iter().copied().find(|s| s.key() == key)
+    }
+    /// SMOOTH only: orders re-assign slots world-relative (the world-SW man to the world-SW corner) — lattice.rs order_place_inner
+    pub fn world_relative_slots(self) -> bool {
+        matches!(self, Style::Smooth)
+    }
+    /// SMOOTH only: P16 draws its road on the line of march (the velocity bearing while moving), not on the facing
+    pub fn uses_march_frame(self) -> bool {
+        matches!(self, Style::Smooth)
+    }
+    /// SMOOTH only: the march laws — the body faces its travel bearing on the march, places are world-relative, and the arrival turn takes the footprint's facing in place
+    pub fn smooth_laws(self) -> bool {
+        matches!(self, Style::Smooth)
     }
 }
 
@@ -71,13 +87,14 @@ impl Battle {
             Style::Base => Self::style_moving_anchor(core, world, fi),
             Style::Swarm => Self::style_swarm_breathing(core, world, fi, dt),
             Style::Governed => Self::style_governed(core, world, fi),
-            // the three P16 carriers: the stand opens for a crossing passer
+            // the four P16 carriers: the stand opens for a crossing passer
             Style::Yield => {
                 Self::style_local_yield(core, world, fi);
                 Self::passage_of_lines(core, world, fi, dt);
             }
             Style::Drill => Self::style_drill_pass(core, world, fi, dt),
             Style::GovernedDrill => Self::style_governed_drill(core, world, fi, dt),
+            Style::Smooth => Self::style_smooth(core, world, fi, dt),
         }
     }
 
@@ -150,7 +167,7 @@ impl Battle {
 
     /// GOVERNED: BASE's lattice, plus the anchor pace governor.  The in-slot
     /// fraction (men within a dressing error of their places) sets the
-    /// anchor's cruise factor `creep_mul` ∈ [0.35, 1.0]; march_anchor
+    /// anchor's cruise factor `creep_mul` ∈ [GOV_MIN, 1.0]; march_anchor
     /// multiplies its speeds by it.  A dressed cohort marches at full pace;
     /// a scattered one slows until the ranks catch up.
     fn style_governed(core: &mut CoreState, world: &mut World, fi: usize) {
@@ -160,10 +177,11 @@ impl Battle {
         let spacing = form(core, world, fi).spacing;
         let in_slot = member_list
             .iter()
-            .filter(|&&mi| mem(core, world, mi).dev < spacing * 0.8)
+            .filter(|&&mi| mem(core, world, mi).dev < spacing * cfg::GOV_IN_SLOT)
             .count();
         let frac = in_slot as f64 / n as f64;
-        form_mut(core, world, fi).creep_mul = (0.35 + 0.65 * frac).clamp(0.35, 1.0);
+        form_mut(core, world, fi).creep_mul =
+            (cfg::GOV_MIN + cfg::GOV_SPAN * frac).clamp(cfg::GOV_MIN, 1.0);
     }
 
     /// YIELD: BASE plus per-man local relief.  For each man carrying a live
@@ -180,6 +198,12 @@ impl Battle {
     /// INTO the neighbouring lane.
     fn style_local_yield(core: &mut CoreState, world: &mut World, fi: usize) {
         Self::style_moving_anchor(core, world, fi);
+        Self::yield_step(core, world, fi);
+    }
+
+    /// the dress-right step alone (YIELD's law without its own lattice pass)
+    /// — SMOOTH lays the governed lattice then applies this
+    fn yield_step(core: &mut CoreState, world: &mut World, fi: usize) {
         if form(core, world, fi).pass_k > 0.0 {
             return;
         }
@@ -283,6 +307,27 @@ impl Battle {
     fn style_governed_drill(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
         Self::style_governed(core, world, fi);
         Self::drill_overlay(core, world, fi, dt);
+        Self::passage_of_lines(core, world, fi, dt);
+    }
+
+    /// SMOOTH (D28): the candidate paradigm — YIELD's laws under the
+    /// governor's pace, plus the two-orientation march: the body facing
+    /// follows the travel bearing while the footprint (`lat_facing`) keeps
+    /// the arrival facing, so the block never wheels — it translates into
+    /// the drawn shape (world-relative places, set at order time in
+    /// lattice.rs) and turns in place on arrival (anchor.rs).
+    fn style_smooth(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
+        // the march facing is the travel bearing: the men look where the block moves
+        let (avx, avy) = {
+            let f = form(core, world, fi);
+            (f.avx, f.avy)
+        };
+        if avx * avx + avy * avy > cfg::SMOOTH_MARCH_SPEED2 {
+            let f = form_mut(core, world, fi);
+            f.facing = crate::battle::norm_a(crate::v8_trig::atan2(avy, avx));
+        }
+        Self::style_governed(core, world, fi);
+        Self::yield_step(core, world, fi);
         Self::passage_of_lines(core, world, fi, dt);
     }
 

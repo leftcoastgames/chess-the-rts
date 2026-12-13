@@ -93,21 +93,21 @@ impl Battle {
     /// must clear, and the passer never opens past its inner edge + need.
     /// A stand the road runs through is passed at full passage pitch.
     fn passer_extends(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
+        let march = core.movement_style.uses_march_frame();
         // a stand that just took an order: its lanes are dropped (the men dress home on the march) and the extension starts from closed files
         if form(core, world, fi).pass_frame.is_some() {
             let f = form_mut(core, world, fi);
             f.pass_frame = None;
             f.pass_k = 0.0;
         }
-        let (facing, ax, ay, avx, avy, half) = {
+        let (fx, fy, ax, ay, avx, avy, half) = {
             let f = form(core, world, fi);
-            let fx = v8_trig::cos(f.facing);
-            let fy = v8_trig::sin(f.facing);
+            let (r_fx, r_fy) = Self::road_axis(core, world, fi, march);
             let mut half = 0.0f64;
             for s in &f.slots {
-                half = half.max((-(s.x - f.anchor_x) * fy + (s.y - f.anchor_y) * fx).abs());
+                half = half.max((-(s.x - f.anchor_x) * r_fy + (s.y - f.anchor_y) * r_fx).abs());
             }
-            (f.facing, f.anchor_x, f.anchor_y, f.avx, f.avy, half)
+            (r_fx, r_fy, f.anchor_x, f.anchor_y, f.avx, f.avy, half)
         };
         let n = core.formations.len();
         let body_r = tables::unit(form(core, world, fi).dominant).body_r;
@@ -153,8 +153,6 @@ impl Battle {
             return;
         }
         // every file interpolates between its closed lateral position and the open one (which is clamped to ±half_open), about the anchor
-        let fx = v8_trig::cos(facing);
-        let fy = v8_trig::sin(facing);
         let px = -fy;
         let py = fx;
         for s in f.slots.iter_mut() {
@@ -286,6 +284,17 @@ impl Battle {
         }
     }
 
+    /// the passage road's axis for the passer `pi`: its facing — or, under the march frame (SMOOTH) while it actually moves, its line of march (the velocity bearing; the same rule YIELD's dress-right step uses).  A cross-body passer gets a road its men can actually walk
+    fn road_axis(core: &CoreState, world: &World, pi: usize, march: bool) -> (f64, f64) {
+        let p = form(core, world, pi);
+        let spd2 = p.avx * p.avx + p.avy * p.avy;
+        if march && spd2 > 1.0 {
+            (p.avx / spd2.sqrt(), p.avy / spd2.sqrt())
+        } else {
+            (v8_trig::cos(p.facing), v8_trig::sin(p.facing))
+        }
+    }
+
     /// the stand `hi` and the passer `pi`: the geometry of a crossing, and
     /// whether the passer is a GENUINE one (still far from its own
     /// destination — the shared passer gate) near enough to plan for.
@@ -307,8 +316,8 @@ impl Battle {
             return None; // it has landed: it is standing, not passing
         }
         let genuine = dist > p.spacing * 4.0;
-        let fx = v8_trig::cos(p.facing);
-        let fy = v8_trig::sin(p.facing);
+        let march = core.movement_style.uses_march_frame();
+        let (fx, fy) = Self::road_axis(core, world, pi, march);
         let lx = -fy;
         let ly = fx;
         // the two bodies' extents in the passer's frame.  Anchor-relative extents lie for a mover: at order issue `record_dest_slots` lays the slots at the DESTINATION pose while the anchor is still at the start, and the open-lane displacement moves a stand's slots without moving its anchor — so each body is measured about its slot cloud's centre, which is right in every pose the hook sees
@@ -357,8 +366,18 @@ impl Battle {
         let v_d = p.avx * fx + p.avy * fy;
         let body_r = tables::unit(p.dominant).body_r;
         let need = body_r * 2.0 + cfg::PASS_CLEAR;
-        // the CLOSED frontage is the one that must touch the stand: files opened for a stand they would already have cleared help nobody
-        let a_closed = 0.5 * p.files as f64 * p.spacing;
+        // the CLOSED frontage is the one that must touch the stand: files opened for a stand they would already have cleared help nobody.  The march frame (SMOOTH) reads the passer's real across-road footprint from its slot cloud — a cross-body mover's is its depth, not files x spacing
+        let a_closed = if march {
+            let mut a_lat = 0.0f64;
+            for s in &p.slots {
+                let rx = s.x - p_cx;
+                let ry = s.y - p_cy;
+                a_lat = a_lat.max((rx * lx + ry * ly).abs());
+            }
+            a_lat
+        } else {
+            0.5 * p.files as f64 * p.spacing
+        };
         let b_lat = 0.5 * (hi_l - lo);
         // the window bounds the longest walk either side can need — the stand's files to clear ground the passer's own frontage covers — and is deliberately generous: the opening itself waits for the walk
         let reach = a_closed + b_lat + lat.abs() + need;
@@ -388,16 +407,64 @@ impl Battle {
         spacing: f64,
     ) -> PassFrame {
         let p = form(core, world, pi);
+        let march = core.movement_style.uses_march_frame();
         let pitch = p.spacing * (1.0 + cfg::PASS_EXT);
         let files = p.files.max(1) as f64;
+        // the road's axis (SMOOTH: the passer's line of march) and the passer's lateral offsets about its anchor
+        let (fx, fy) = Self::road_axis(core, world, pi, march);
+        let lx = -fy;
+        let ly = fx;
+        let bands = if march {
+            // the passer's closed lattice's across-road structure (its files — or its ranks, when it crabs), clustered at its own pitch and opened by (1 + PASS_EXT) about the anchor: on open ground this is exactly the files formula, and it never moves with the passer's own pass_k
+            let closed = crate::lattice::static_slots(
+                core,
+                p.files,
+                p.lattice_ranks,
+                p.spacing,
+                p.depth,
+                p.slot_count,
+                p.anchor_x,
+                p.anchor_y,
+                p.facing,
+            );
+            let mut lats: Vec<f64> = closed
+                .iter()
+                .map(|s| (s.0 - p.anchor_x) * lx + (s.1 - p.anchor_y) * ly)
+                .collect();
+            lats.sort_by(f64::total_cmp);
+            let mut bands: Vec<f64> = Vec::new();
+            let (mut sum, mut cnt, mut first) = (0.0f64, 0usize, 0.0f64);
+            for l in lats {
+                if cnt > 0 && l - first > spacing * 0.3 {
+                    bands.push(sum / cnt as f64 * (1.0 + cfg::PASS_EXT));
+                    sum = 0.0;
+                    cnt = 0;
+                }
+                if cnt == 0 {
+                    first = l;
+                }
+                sum += l;
+                cnt += 1;
+            }
+            if cnt > 0 {
+                bands.push(sum / cnt as f64 * (1.0 + cfg::PASS_EXT));
+            }
+            bands
+        } else {
+            (0..p.files.max(1) as usize)
+                .map(|j| (j as f64 - (files - 1.0) / 2.0) * pitch)
+                .collect()
+        };
         let mut fr = PassFrame {
             passer: pi,
             ox: p.anchor_x,
             oy: p.anchor_y,
-            facing: p.facing,
-            bands: (0..p.files.max(1) as usize)
-                .map(|j| (j as f64 - (files - 1.0) / 2.0) * pitch)
-                .collect(),
+            facing: if march {
+                v8_trig::atan2(fy, fx)
+            } else {
+                p.facing
+            },
+            bands,
             pitch,
             off: Vec::new(),
             walk: 0.0,
