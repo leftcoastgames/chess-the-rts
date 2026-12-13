@@ -864,3 +864,41 @@ a front into a move.
 **Next**: the propagating bend — the column movement as drilled: the
 pivot is the route VERTEX, each rank turns as it passes it (the user's
 diagram; the bent-lattice slot generator).
+
+## Addendum 0.21 — D31: the committed width and the buffered A* (2026-12-13)
+
+**Law B — the fee.**  `tile_fee` grew a floor and a preference band: below
+the floor (SMOOTH's column stance) the search refuses; from the floor up
+to the drawn width the quadratic surcharge ramps, so wide detours and the
+CENTRES of gaps win on price (the centreline of a gap is its
+max-clearance lane — the middle-of-two-obstacles behaviour falls out of
+one fee).  The references keep the pre-D30 pricing exactly (floor 0,
+priced by the drawn want): the first wiring made the floor universal and
+BOULDERS BASE lost its weave (cohesion 0 again) — the search's narrow
+stance is a SMOOTH privilege, measured and gated.
+
+**Law A — the width commits.**  The corridor's per-tick solve, the sticky,
+the hysteresis and the relax loop are RETIRED.  At plan time
+(`set_route`) the whole route is walked (the tile-truth probes every half
+a rank depth), the narrowest span found, and the shape — the minimal
+folds + pitch — COMMITTED for the entire movement.  No oscillation by
+construction: one width per order; on replan the walk runs again.  Three
+lessons landed with it: (1) the arrival DEADLOCK — the men's targets were
+the committed shape while completion demanded the destination lattice;
+the commit releases in a window before the landing.  (2) The release
+STAMPEDE — an instant target jump read cohesion 22; the release cascades
+one fold at a time, settle-gated by the cohesion metric itself ("a
+marching block in good order").  (3) The commit CASCADE — a deep fold
+(fold 4 at FILE L2) re-shuffled the block at the order and furballed
+(floor 1.1); the fold count commits as a TARGET and the applied fold
+walks toward it one settle-gated step at a time, in both directions (the
+release fires only while the REMAINING route is wide — the remaining
+arc's narrowest span only rises as the block advances, so the check
+cannot flap).
+
+**Measured** (the gates): CLOSE L1 — compression to 12.7, floor 60.2,
+contact 32.5% (was 62.5 under the per-tick solve), arrives 50.1 s; the
+commit morph is the honest price of a flap-free march (the floors
+re-pinned from measurement: 12/18).  The bend (the propagating pivot) is
+the next slice — ruled, designed, not built.
+

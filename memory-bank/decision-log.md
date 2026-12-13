@@ -602,3 +602,36 @@ SMOOTH-only.  In force from D30:
 
 Next (ruled, not built): the propagating bend — the pivot is the route
 VERTEX; each rank turns as it passes it; the bent-lattice generator.
+
+## D31 — 2026-12-13 — the committed march width and the buffered A*
+
+Ruled by the user from free play: the marching width OSCILLATED in
+complicated ground (boulders), and the A* clipped obstacles it had room
+to avoid.  In force from D31:
+
+1. **Law A — the width commits once per plan.**  At `set_route` the whole
+   route is walked (the tile-truth probes) and the narrowest span fixes
+   the shape — the minimal folds + pitch — for the ENTIRE movement; the
+   per-tick corridor solve, the sticky, the hysteresis and the relax loop
+   are retired.  On replan the walk runs again.  The commit morphs at the
+   order (dress for the corridor before setting out) and releases in a
+   window before the landing.  This SUPERSEDES D29's just-in-time width:
+   the JIT principle survives in the bend (the pivot stays per-rank).
+2. **Law B — the buffered A*.**  `tile_fee` takes a floor and a
+   preference: below the floor the search refuses (SMOOTH: the column
+   stance); from the floor to the drawn width the quadratic surcharge
+   ramps — wide detours and gap CENTRELANES win on price.  The
+   references keep the pre-D30 pricing exactly (floor 0, priced by the
+   drawn want): the narrow search stance is a SMOOTH privilege.
+3. **The cascade.**  The fold count commits as a TARGET; the applied fold
+   walks toward it one settle-gated step at a time (gated by the cohesion
+   metric — "a marching block in good order"), in both directions: the
+   commit forms the column by walking; the release (while the REMAINING
+   route is wide — a monotone check that cannot flap) un-walks it.
+4. **Measured** (the gates): CLOSE L1 compression 12.7, floor 60.2,
+   contact 32.5%, arrives 50.1 s — the funnel HALVED against the per-tick
+   solve; the floors re-pinned from measurement (12/18).
+
+Next (ruled, designed, not built): the propagating bend — D30's "Next",
+now the only open piece of the column-movement law.
+
