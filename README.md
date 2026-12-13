@@ -49,8 +49,8 @@ swaps in the debug build for fast Rust iteration; `tools/build_demo.sh`
 rebuilds whichever is linked.  **Whatever is linked must be fresh** — a
 stale `.so` silently runs old sim code against new expectations (the
 D23 lesson: the smoke's view-path witnesses even self-confirm against
-stale pins).  `tools/check.sh` links the debug build it just made when
-the symlink is missing.  The demo (PARADE) shows two
+stale pins).  `tools/check.sh` builds whichever flavor the symlink names
+(debug by default when the link is missing).  The demo (PARADE) shows two
 Dwarf-Flavored-named pawn cohorts — heavy pawns parked on the road, light
 pawns marching past them — as chess-glyph sprites on the terrain, with every
 cohort's always-on card along the bottom of the screen (hover a card to
@@ -58,6 +58,14 @@ light its cohort up on the field).  The formation orders are live: **R-drag
 draws a front line** the cohort walks onto and faces (zoomed in), **G
 merges** the selection, **Alt+L-drag split-selects men** and any R-click /
 R-drag order detaches them as a new cohort.
+The **Style dropdown** in the top bar switches the movement model on the
+live battle, mid-run — BASE, SWARM, GOVERNED, YIELD, DRILL, GOVDRILL (D27's
+six slot-target laws; the doctrine lives in
+`docs/design/movement_styles.md`) — and the course picker's second section
+(behind the separator) loads the **trial ladder**: 28 stress courses (solo
+marches, defiles, crossings, overtakes, balls, swaps, the passage four) at
+levels 1–4 — the movement test battery (`tests/movement_bench.rs`) made
+watchable.  Pick a trial, turn the dial, compare the styles yourself.
 
 ## The Godot editor
 
@@ -85,12 +93,19 @@ R-drag order detaches them as a new cohort.
 | `memory-bank/techContext.md` | the locked stack, pins, tooling, environment |
 | `memory-bank/decision-log.md` | every ruling, dated, with its why |
 | `docs/design/design.md` | the design canon |
+| `docs/design/movement_styles.md` | the six movement models, the trials ladder, P16 — the D27 doctrine |
 | `docs/plans/` | numbered milestone plans |
 | `docs/dev_log.md` | the session-by-session record |
 | `docs/reference/js-prototype/` | **read-only archive** — the JS prototype, its build scripts and built pages |
 
 ## Status
 
-Repo founded 2026-12-07.  Sim skeleton green (deterministic movement slice);
-the full port of the prototype's movement/traffic engine is plan 01 — see
-`docs/plans/`.
+Repo founded 2026-12-07.  Plan 01 (the byte-parity movement port) closed
+and retired with D23 — the Rust sim is canonical.  D26 (offline turn 1)
+replaced the ported traffic/dress machine with the ultra-simple
+contact-physics baseline; D27 (offline turns 2–3) added the movement-style
+dial (six slot-target laws), the 28-course trial ladder with its bench,
+and P16 the passage of lines — all watchable in the Godot demo through the
+Style dropdown.  Next: the drill handbook's scheduler and training mask
+(02f), then combat/morale (plan 03) — see `docs/plans/` and
+`docs/dev_log.md`.

@@ -142,6 +142,14 @@ wheel-by-ranks, column→line, facing movements, passage of lines, movement
 noise) + the **URBAN test course** (dense streets/plazas/fortified corners —
 no JS oracle: bars + determinism per D14).
 
+**Status (the turn-3 landing, 2026-12-12):** P16 (passage of lines) and
+P15's interleave pass landed engine-side with the D27 drop — as styles on
+the dial (`styles.rs`'s DRILL overlay, `passage.rs`), measured by the
+PASSAGE-* trials and `contested_gate.rs`.  Still open in 02f: the play
+interface + scheduler skeleton, the training mask, the remaining D19 pins
+(wheel-by-ranks, column→line, facing movements, movement noise), the URBAN
+course.
+
 ## 02g — the movement batteries (D20)
 
 The optimization pass, measured: jam scenarios (N cohorts converging),
@@ -150,6 +158,13 @@ streets), dense-muster perf (L3-class numbers in urban density), and the
 smoothness-vs-training-mask plot.  **The bar: dense urban/fortified marching
 as smooth as open field.**  Chunky formations, competent commanders — no
 slippery modern-RTS movement.
+
+**Status (the turn-3 landing, 2026-12-12):** the batteries landed as the
+trials ladder + bench (`trials.rs`, `tests/movement_bench.rs`,
+`tests/contested_gate.rs` — 28 courses × 4 levels × 6 styles, per-cohort
+arrive/pace/cohesion/stuck/contact/cost) plus the course gate's re-based
+bars.  Still open: the smoothness-vs-training-mask plot (needs 02f's mask)
+and the scale rungs beyond L4 (plan 06's proposal — NOT LOCKED).
 
 ## The controls table (every 06_input control, and its home)
 
