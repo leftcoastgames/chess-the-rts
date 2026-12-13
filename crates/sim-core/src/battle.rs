@@ -235,6 +235,8 @@ pub struct Formation {
     pub narrow_pitch: f64,
     /// D29 SMOOTH: how many OUTER files have folded back into the inter-rank gaps in flight (0 = the drawn frontage; the count is the minimum the corridor allows)
     pub narrow_fold: u32,
+    /// D31 law A: the committed fold count for the whole movement — the applied `narrow_fold` cascades toward it one settle-gated step at a time
+    pub narrow_fold_target: u32,
     /// D29 SMOOTH: the footprint's wheel against the gap's skew, rad (0 = the drawn orientation; strictly in flight, undone on exit)
     pub narrow_cant: f64,
     pub files_ordered: bool,
@@ -346,6 +348,7 @@ impl Formation {
             spacing: 14.0,
             narrow_pitch: 14.0,
             narrow_fold: 0,
+            narrow_fold_target: 0,
             narrow_cant: 0.0,
             lane_k: 0.0,
             depth: 21.0,

@@ -342,35 +342,24 @@ impl Battle {
     /// corridor widens the whole thing runs in reverse (with hysteresis, so
     /// the block never flaps at the boundary).
     fn smooth_corridor(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
-        let (dest_set, ax, ay, avx, avy, spacing, files, cur_fold, cur_pitch, cur_cant, lat_facing) = {
+        let (dest_set, avx, avy, cur_cant, lat_facing, files, spacing, dep) = {
             let f = form(core, world, fi);
             (
                 f.dest,
-                f.anchor_x,
-                f.anchor_y,
                 f.avx,
                 f.avy,
-                f.spacing,
-                f.files,
-                f.narrow_fold,
-                f.narrow_pitch,
                 f.narrow_cant,
                 f.lat_facing,
+                f.files,
+                f.spacing,
+                f.depth,
             )
         };
         if dest_set.is_none() {
             return; // standing: the ordered shape
         }
-        // ---- the stance law (D29, the column movement) — independent of the width ----
+        // ---- the stance law (D30, the column movement) — the width is committed at plan time (D31 law A) and no longer solved here ----
         let speed = (avx * avx + avy * avy).sqrt();
-        let (ux, uy) = if speed > 1.0 {
-            (avx / speed, avy / speed)
-        } else {
-            (
-                crate::v8_trig::cos(lat_facing),
-                crate::v8_trig::sin(lat_facing),
-            )
-        };
         if speed > 1.0 {
             // the travel-bearing body facing (D28): the men look where the block moves
             let f = form_mut(core, world, fi);
@@ -391,12 +380,155 @@ impl Battle {
             f.narrow_cant += delta;
             f.lat_facing = crate::battle::norm_a(f.lat_facing + delta);
         }
-        // ---- the width solve (the fold and the compression) ----
-        let dom = form(core, world, fi).dominant;
-        let body_r = tables::unit(dom).body_r;
+        // ---- the fold cascade (D31 law A): `narrow_fold` walks toward its committed TARGET one settle-gated step at a time, in either direction — folding in honours the plan outright; folding out fires only while the REMAINING route is wide enough for the shape one fold shallower (the remaining arc's narrowest span only rises as the block advances, so the wide condition never flaps); with the fold spent the pitch opens at the drill rate ----
+        let (applied, target, pitch_now, spacing_now) = {
+            let f = form(core, world, fi);
+            (
+                f.narrow_fold,
+                f.narrow_fold_target,
+                f.narrow_pitch,
+                f.spacing,
+            )
+        };
+        if applied != target {
+            let folding_in = target > applied;
+            let go = folding_in || Self::remaining_wide(core, world, fi, files, spacing, dep);
+            // the gate is the metric's own ruling — "a marching block in good order": the next fold steps only while the block holds together
+            if go && form(core, world, fi).cohesion >= 55.0 {
+                let nf = if folding_in { applied + 1 } else { applied - 1 };
+                {
+                    let f = form_mut(core, world, fi);
+                    f.narrow_fold = nf;
+                    if nf == 0 {
+                        f.narrow_pitch = spacing_now;
+                    }
+                }
+                if nf > 0 {
+                    // the men re-assigned world-relative over the newly folded layout (they walk the difference)
+                    let (ax, ay, lf, n, rr, min_row) = {
+                        let f = form(core, world, fi);
+                        (
+                            f.anchor_x,
+                            f.anchor_y,
+                            f.lat_facing,
+                            f.slot_count,
+                            f.lattice_ranks,
+                            tables::unit(f.dominant).body_r * 2.0 + 1.5,
+                        )
+                    };
+                    if n > 0 {
+                        let slots = Battle::narrow_slots(
+                            core, files, rr, pitch_now, dep, min_row, nf, n, ax, ay, lf,
+                        );
+                        Battle::assign_slots_to(core, world, fi, &slots, lf);
+                    }
+                }
+            }
+        } else if target == 0
+            && pitch_now < spacing_now - 0.5
+            && Self::remaining_wide(core, world, fi, files, spacing, dep)
+        {
+            let f = form_mut(core, world, fi);
+            f.narrow_pitch = (pitch_now + cfg::NARROW_PITCH_RATE * dt).min(spacing_now);
+        }
+    }
+
+    /// D31 law A: true when the REMAINING route (from the anchor's arc to the goal) is wide enough for the drawn stance
+    fn remaining_wide(
+        core: &mut CoreState,
+        world: &mut World,
+        fi: usize,
+        files: u32,
+        spacing: f64,
+        dep: f64,
+    ) -> bool {
+        let (route, lens, s_now, leg) = {
+            let f = form(core, world, fi);
+            (
+                f._route.clone().unwrap_or_default(),
+                f._route_len.clone().unwrap_or_default(),
+                f._route_s,
+                f.path_idx,
+            )
+        };
+        if route.len() < 2 || lens.is_empty() {
+            return true;
+        }
+        let body_r = tables::unit(form(core, world, fi).dominant).body_r;
+        let cap = spacing * files as f64 + 96.0;
+        let drawn = Self::width_of(files, spacing, body_r);
+        let total = lens[lens.len() - 1];
+        let step = (dep * 0.5).max(12.0);
+        let mut span_min = f64::INFINITY;
+        let mut s = s_now;
+        while s <= total {
+            let q = Battle::route_point(core, world, fi, s, leg);
+            span_min = span_min.min(Self::span_at(core, q.0, q.1, cap));
+            s += step;
+        }
+        span_min - 2.0 * cfg::NARROW_MARGIN >= drawn
+    }
+
+    /// D31 law A: the drawn stance's cross-section — the width the block presents when fully dressed
+    fn width_of(files: u32, spacing: f64, body_r: f64) -> f64 {
+        if files <= 1 {
+            body_r * 2.0
+        } else {
+            (files as f64 - 1.0) * spacing + body_r * 2.0
+        }
+    }
+
+    /// D31 law A: the tile-truth span at a point — the narrowest of the 8-direction walks (a diagonal channel's width only shows in a walk that cuts it, not one that runs down it)
+    fn span_at(core: &CoreState, px: f64, py: f64, cap: f64) -> f64 {
+        let tt = |x: f64, y: f64| -> bool {
+            let ti = core.field.cell_at(x, y);
+            tables::TERRAIN[core.field.tiles[ti] as usize].passable
+        };
+        if !tt(px, py) {
+            return 0.0;
+        }
+        let st = 8.0;
+        let mut best = f64::INFINITY;
+        for k in 0..8usize {
+            let ang = k as f64 * std::f64::consts::FRAC_PI_4;
+            let (dx, dy) = (crate::v8_trig::cos(ang), crate::v8_trig::sin(ang));
+            let mut run = 0.0f64;
+            while run < cap {
+                run += st;
+                if !tt(px + dx * run, py + dy * run) {
+                    break;
+                }
+            }
+            let mut run2 = 0.0f64;
+            while run2 < cap {
+                run2 += st;
+                if !tt(px - dx * run2, py - dy * run2) {
+                    break;
+                }
+            }
+            best = best.min(run + run2);
+        }
+        best
+    }
+
+    /// D31 law A: the march width COMMITS once per plan — walk the whole route, take the narrowest span, solve the minimal shape (the folds + the pitch), and hold it to arrival.  No per-tick solve, no oscillation; on replan the walk runs again.  The men dress for the corridor at the order (world-relative over the folded layout).
+    pub fn commit_march_width(core: &mut CoreState, world: &mut World, fi: usize) {
+        let (files, spacing, dep) = {
+            let f = form(core, world, fi);
+            (f.files, f.spacing, f.depth)
+        };
+        let (route, lens) = {
+            let f = form(core, world, fi);
+            (
+                f._route.clone().unwrap_or_default(),
+                f._route_len.clone().unwrap_or_default(),
+            )
+        };
+        if route.len() < 2 || lens.is_empty() {
+            return;
+        }
+        let body_r = tables::unit(form(core, world, fi).dominant).body_r;
         let min_pitch = body_r * 2.0 + 1.5;
-        let (lx, ly) = (-uy, ux);
-        let look = (speed * cfg::NARROW_LOOK_T).max(cfg::NARROW_LOOK_MIN);
         let cap = spacing * files as f64 + 96.0;
         let width = |cols: u32, p: f64| -> f64 {
             if cols <= 1 {
@@ -405,129 +537,31 @@ impl Battle {
                 (cols as f64 - 1.0) * p + body_r * 2.0
             }
         };
-        let span_axis = |px: f64, py: f64| -> f64 {
-            // tile truth (the point's tile), not passable()'s body-margin envelope — the lattice's places need the geometric width
-            let tt = |x: f64, y: f64| -> bool {
-                let ti = core.field.cell_at(x, y);
-                tables::TERRAIN[core.field.tiles[ti] as usize].passable
-            };
-            // a probe inside a wall slides to the gap's mouth first (the mouth of a diagonal channel sits OFF the march line) — try the march lateral, then the world axes
-            let mut bx = px;
-            let mut by = py;
-            if !tt(bx, by) {
-                let st = 8.0;
-                let mut found = false;
-                'slide: for (wx, wy) in [(lx, ly), (1.0, 0.0), (0.0, 1.0)] {
-                    for kk in 1..=200 {
-                        for dir in [-1.0f64, 1.0] {
-                            let sx = bx + wx * st * kk as f64 * dir;
-                            let sy = by + wy * st * kk as f64 * dir;
-                            if tt(sx, sy) {
-                                bx = sx;
-                                by = sy;
-                                found = true;
-                                break 'slide;
-                            }
-                        }
-                    }
-                }
-                if !found {
-                    return 0.0;
-                }
-            }
-            // the narrowest crossing: fine-grained walks in 8 directions — a diagonal channel's width only shows in a walk that cuts it, not one that runs down it
-            let st = 8.0;
-            let mut best = f64::INFINITY;
-            for k in 0..8usize {
-                let ang = k as f64 * std::f64::consts::FRAC_PI_4;
-                let (dx, dy) = (crate::v8_trig::cos(ang), crate::v8_trig::sin(ang));
-                let mut run = 0.0f64;
-                while run < cap {
-                    run += st;
-                    if !tt(bx + dx * run, by + dy * run) {
-                        break;
-                    }
-                }
-                let mut run2 = 0.0f64;
-                while run2 < cap {
-                    run2 += st;
-                    if !tt(bx - dx * run2, by - dy * run2) {
-                        break;
-                    }
-                }
-                best = best.min(run + run2);
-            }
-            best
-        };
+        let total = lens[lens.len() - 1];
+        let step = (dep * 0.5).max(12.0);
         let mut need = f64::INFINITY;
-        for s in [0.0, 0.35, 0.7, 1.0] {
-            let w = span_axis(ax + ux * look * s, ay + uy * look * s);
-            need = need.min(w);
+        let mut s = 0.0f64;
+        while s <= total {
+            let q = Battle::route_point(core, world, fi, s, 0);
+            need = need.min(Self::span_at(core, q.0, q.1, cap));
+            s += step;
         }
         need -= 2.0 * cfg::NARROW_MARGIN;
-        let mut new_fold = cur_fold;
+        let mut new_fold = 0u32;
         while files - new_fold > 1 && width(files - new_fold, min_pitch) > need {
             new_fold += 1;
         }
-        // the fold also RELAXES when the wider stance fits (the hysteresis lives in the pitch ramp — the block never flaps at the boundary)
-        if new_fold == cur_fold {
-            while new_fold > 0 {
-                let wider = files - new_fold + 1;
-                let p = ((need - body_r * 2.0) / (wider as f64 - 1.0)).clamp(min_pitch, spacing);
-                if width(wider, p) <= need {
-                    new_fold -= 1;
-                } else {
-                    break;
-                }
-            }
-        }
         let cols = files - new_fold;
-        let target_pitch = if cols <= 1 {
+        let pitch = if cols <= 1 {
             spacing
         } else {
             ((need - body_r * 2.0) / (cols as f64 - 1.0)).clamp(min_pitch, spacing)
         };
-        let pitch = cur_pitch
-            + (target_pitch - cur_pitch)
-                .clamp(-cfg::NARROW_PITCH_RATE * dt, cfg::NARROW_PITCH_RATE * dt);
-        let changed = new_fold != cur_fold;
-        let dbg_w = if std::env::var("CORRIDOR_DEBUG").is_ok() {
-            span_axis(ax + ux * look, ay + uy * look)
-        } else {
-            0.0
-        };
+        // D31 law A: the fold count commits as a TARGET — the applied fold cascades toward it one settle-gated step at a time (smooth_corridor), so even a deep column forms by walking, not by re-shuffling at the order
         {
             let f = form_mut(core, world, fi);
+            f.narrow_fold_target = new_fold;
             f.narrow_pitch = pitch;
-            f.narrow_fold = new_fold;
-        }
-        if std::env::var("CORRIDOR_DEBUG").is_ok() && core.tick.is_multiple_of(30) {
-            eprintln!(
-                "CORR t={} ax={ax:.0} need={need:.0} span={dbg_w:.0} fold={cur_fold}->{new_fold} pitch={cur_pitch:.1}->{pitch:.2} target={target_pitch:.2} dt={dt:.4} files={files} minp={min_pitch:.1}",
-                core.tick
-            );
-        }
-        if changed {
-            // the shape changed discretely: the men re-assigned world-relative over the folded layout (they walk the difference)
-            let (n, cax, cay, lf, dep, p, rr, min_row) = {
-                let f = form(core, world, fi);
-                (
-                    f.slot_count,
-                    f.anchor_x,
-                    f.anchor_y,
-                    f.lat_facing,
-                    f.depth,
-                    f.narrow_pitch,
-                    f.lattice_ranks,
-                    tables::unit(f.dominant).body_r * 2.0 + 1.5,
-                )
-            };
-            if n > 0 {
-                let slots = Battle::narrow_slots(
-                    core, files, rr, p, dep, min_row, new_fold, n, cax, cay, lf,
-                );
-                Battle::assign_slots_to(core, world, fi, &slots, lf);
-            }
         }
     }
 
