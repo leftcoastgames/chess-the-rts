@@ -259,3 +259,16 @@ The planner draws SMOOTH's route at the column stance (the deepest fold's
 width), so the A* may thread a gap no drawn frontage can fit — and the
 corridor law narrows the block to honour it.  The references plan at
 their drawn width: they have no fold to hold a threaded line with.
+
+### The committed width (D31 law A)
+
+The marching width is not negotiated on the way.  At the order the whole
+route is walked and the narrowest span fixes the shape — folds and pitch —
+for the entire movement: the block dresses for the corridor before it
+sets out, holds that width to the far side, and restores in a window
+before the landing.  The folds cascade one settle-gated step at a time
+(both directions), gated by the cohesion metric itself; the release fires
+only while the remaining route is wide, a check that cannot flap.  The
+A* prices its preference the same way: the middle of a gap is the
+cheapest lane, and anything tighter than the column stance is not a
+route at all.
