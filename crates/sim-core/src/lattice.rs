@@ -10,6 +10,10 @@ use bevy_ecs::world::World;
 use sim_data::config::cfg;
 use sim_data::tables;
 
+/// D38: the reactive frame — the wheeled home slots, the march and right
+/// axes, the block's half-depth, the file count
+type ReactiveFrame = (Vec<(f64, f64)>, (f64, f64), (f64, f64), f64, usize);
+
 /// autoFiles — the default frontage for a strength (01_util.js port).
 fn auto_files(n: u32) -> u32 {
     let n = n.max(1);
@@ -216,6 +220,93 @@ impl Battle {
         slots
     }
 
+    /// D34: the march bearing at an arc, PIECEWISE-LINEAR over the route's
+    /// vertices — each leg's own bearing holds across its body and the bearing
+    /// swings linearly across a ±w window about each vertex (the nearest
+    /// vertex wins an overlap, so the field stays continuous and monotone).
+    /// Returns (ux, uy, bearing).  The old read averaged the directions at
+    /// (s−w) and (s+w): two vertices inside one window — the channel-mouth
+    /// dog-leg the ground genuinely forces — mushed three legs into an
+    /// oscillating cant target and the men chased it to cohesion 0.
+    pub fn march_bearing_at(
+        core: &CoreState,
+        world: &World,
+        fi: usize,
+        s: f64,
+        w: f64,
+    ) -> (f64, f64, f64) {
+        let f = form(core, world, fi);
+        let Some(route) = &f._route else {
+            return (1.0, 0.0, 0.0);
+        };
+        let lens = f._route_len.clone().unwrap_or_default();
+        if route.len() < 2 || lens.len() < 2 {
+            return (1.0, 0.0, 0.0);
+        }
+        let total = lens[lens.len() - 1];
+        let sc = s.clamp(0.0, total);
+        let lat = f.lat_facing;
+        // each leg's own FOLDED cant (the D30 nearest-edge fold, deadbanded): blending the CANTS — never the raw bearings — keeps the wheel inside one fold's side; a bearing-domain blend crossing the ±45 fold boundary flips the cant 90 degrees in a tick and the flank men's places teleport (the mouth crush this probe caught).  A leg sitting ON the fold boundary (an exact-45 channel off the drawn facing) breaks the tie toward the PREVIOUS leg's cant — the minimal wheel: the column tips 4 degrees over the top instead of flipping 86.
+        let mut prev_nonzero = 0.0f64;
+        let nlegs = route.len() - 1;
+        let mut leg_cants: Vec<f64> = Vec::with_capacity(nlegs);
+        for i in 0..nlegs {
+            let (ax, ay) = route[i];
+            let (bx, by) = route[i + 1];
+            let b = crate::battle::norm_a(crate::v8_trig::atan2(by - ay, bx - ax));
+            let off = crate::battle::norm_a(b - lat);
+            let m1 = (off / std::f64::consts::FRAC_PI_2).round() * std::f64::consts::FRAC_PI_2;
+            let m2 = m1 - std::f64::consts::FRAC_PI_2 * (if m1 >= 0.0 { 1.0 } else { -1.0 });
+            let c1 = off - m1;
+            let c2 = off - m2;
+            let mut c = if (c2 - prev_nonzero).abs() < (c1 - prev_nonzero).abs() {
+                c2
+            } else {
+                c1
+            };
+            if c.abs() <= cfg::NARROW_STANCE_DEADBAND {
+                c = 0.0;
+            } else {
+                prev_nonzero = c;
+            }
+            leg_cants.push(c);
+        }
+        let leg_cant = |i: usize| -> f64 { leg_cants[i.min(nlegs - 1)] };
+        // the leg containing sc
+        let mut k = 0usize;
+        for i in 0..lens.len() - 1 {
+            if sc >= lens[i] {
+                k = i;
+            }
+        }
+        // the nearest interior vertex
+        let mut nearest: Option<(usize, f64)> = None;
+        for j in 1..lens.len() - 1 {
+            let take = match nearest {
+                Some((_, va)) => (sc - lens[j]).abs() < (sc - va).abs(),
+                None => true,
+            };
+            if take {
+                nearest = Some((j, lens[j]));
+            }
+        }
+        // inside that vertex's window: blend the two legs' cants by the proximity — the overlap of two windows (vertices closer than 2w) resolves to the nearer vertex, so the field stays continuous and the cant sweep monotone
+        let cant = if let Some((j, va)) = nearest
+            && (sc - va).abs() < w
+        {
+            let t = ((sc - (va - w)) / (2.0 * w)).clamp(0.0, 1.0);
+            leg_cant(j - 1) + (leg_cant(j) - leg_cant(j - 1)) * t
+        } else {
+            leg_cant(k)
+        };
+        let bearing = crate::battle::norm_a(lat + cant);
+        (
+            crate::v8_trig::cos(bearing),
+            crate::v8_trig::sin(bearing),
+            bearing,
+        )
+    }
+
     /// D32 the propagating bend: the committed rows, each placed at its OWN arc along the route —
     /// the row's centre rides the polyline at (anchor arc − its depth offset), its rank abreast of
     /// the local march direction.  The local direction is the route's smoothed direction (the
@@ -261,27 +352,26 @@ impl Battle {
         'rows: for (r, row) in rows.iter().enumerate() {
             let back = depths[r] - m_dep;
             let s = anchor_arc - back;
-            // the row's centre: on the route, or trailing the first/last leg's line when the row hangs off an end (a rear row's arc is negative until the block advances past its depth)
+            // the row's centre: on the route, or trailing the first/last leg's line when the row hangs off an end.  D34 the ENTRY PIVOT: a rear row's arc is negative until the block advances past its depth, and such a row walks on its own DRAWN line (back-extended along the footprint facing) — the old back-extension along the first leg re-laid the whole standing block onto the march bearing the moment the order landed (the user's "the entire formation rotates around all at once").  The ranks behind walk forward un-turned and swing where the first rank swung: the pivot.
             let sc = s.clamp(0.0, total);
             let qc = Battle::route_point(core, world, fi, sc, 0);
             let (mut cx, mut cy) = (qc.0, qc.1);
             if s < 0.0 {
-                cx += qc.2 * s;
-                cy += qc.3 * s;
+                let (fx0, fy0) = (v8_trig::cos(lat_facing), v8_trig::sin(lat_facing));
+                cx += fx0 * s;
+                cy += fy0 * s;
             } else if s > total {
                 cx += qc.2 * (s - total);
                 cy += qc.3 * (s - total);
             }
-            // the smoothed march direction at this row's arc: the average of the route directions a window behind and ahead (a vertex swings the average through the intermediate)
-            let qa = Battle::route_point(core, world, fi, (s - w).max(0.0), 0);
-            let qb = Battle::route_point(core, world, fi, (s + w).min(total), 0);
-            let (ddx, ddy) = (qa.2 + qb.2, qa.3 + qb.3);
-            let dl = (ddx * ddx + ddy * ddy).sqrt();
-            let bearing = if dl > 1e-6 {
-                crate::battle::norm_a(crate::v8_trig::atan2(ddy / dl, ddx / dl))
-            } else {
-                lat_facing
-            };
+            // D34: the latched centering — the row shifts along the route's own perpendicular by the offset sampled at its arc (the block centres itself in the gap it must thread)
+            let off = Battle::lat_off_at(core, world, fi, s);
+            if off != 0.0 {
+                cx += -qc.3 * off;
+                cy += qc.2 * off;
+            }
+            // the march bearing at this row's arc: the piecewise-linear field (D34 — the old two-endpoint average mushed vertices closer than one window into an oscillating cant target)
+            let (_, _, bearing) = Battle::march_bearing_at(core, world, fi, s, w);
             // the rank's cant: the nearest-edge fold of the local march offset, deadbanded, engaged
             let off = crate::battle::norm_a(bearing - lat_facing);
             let quad = (off / std::f64::consts::FRAC_PI_2).round() * std::f64::consts::FRAC_PI_2;
@@ -289,7 +379,9 @@ impl Battle {
             if cant.abs() <= cfg::NARROW_STANCE_DEADBAND {
                 cant = 0.0;
             }
-            cant *= engagement;
+            // D34r: the entry pivot — a rank holds the DRAWN facing while it walks the drawn line (s < 0) and engages its cant as it crosses the route's start, the swing spread over its first window ON the road (the D33 tempo): the front rank steps off into the column immediately, the ranks behind rotate where the first rank rotated — the old ramp swung the ranks while they still stood on the drawn line, fanning the block into a diagonal smear
+            let entry = (s / w).clamp(0.0, 1.0);
+            cant *= engagement * entry;
             max_cant = Some(match max_cant {
                 Some(m) => m.max(cant),
                 None => cant,
@@ -320,7 +412,195 @@ impl Battle {
         (slots, deepest, shearing)
     }
 
-    /// computeSlots' static path (D26): the close-order lattice at the
+    /// D34: the latched centering offset at an arc (linear between the
+    /// commit's samples; clamped past the ends; 0.0 when unlatched)
+    pub fn lat_off_at(core: &CoreState, world: &World, fi: usize, s: f64) -> f64 {
+        let Some((step, offs)) = &form(core, world, fi)._lat_off else {
+            return 0.0;
+        };
+        if offs.is_empty() || *step <= 0.0 {
+            return 0.0;
+        }
+        let x = (s / step).max(0.0);
+        let i = (x as usize).min(offs.len() - 1);
+        let j = (i + 1).min(offs.len() - 1);
+        let t = x - i as f64;
+        offs[i] + (offs[j] - offs[i]) * t
+    }
+
+    /// D38 THE REACTIVE MARCH (part 1 of the slot law): the wheeled home
+    /// lattice — the drawn formation at the anchor, canted <= 45 degrees onto
+    /// the march by the uniform wheel (the D30 stance law), no fold, no
+    /// pitch, no clearance slide.  The reactive rules own the ground.
+    fn reactive_home(
+        core: &CoreState,
+        world: &World,
+        fi: usize,
+        n: usize,
+        arc: f64,
+    ) -> ReactiveFrame {
+        let f = form(core, world, fi);
+        let files = f.files.max(1) as usize;
+        let ranks = f.lattice_ranks as usize;
+        let (sp, dep) = (f.spacing, f.depth);
+        let facing = f.lat_facing;
+        let (ax, ay) = (f.anchor_x, f.anchor_y);
+        let (_, _, wbearing) = Battle::march_bearing_at(core, world, fi, arc, 24.0);
+        let mut woff = crate::battle::norm_a(wbearing - facing);
+        let wquad = (woff / std::f64::consts::FRAC_PI_2).round() * std::f64::consts::FRAC_PI_2;
+        woff -= wquad;
+        if woff.abs() <= cfg::NARROW_STANCE_DEADBAND {
+            woff = 0.0;
+        }
+        let wheel = facing + woff * f.narrow_cant; // the engagement ramp: the block takes the wheel at a walk
+        let (wx, wy) = (v8_trig::cos(wheel), v8_trig::sin(wheel));
+        let (rx, ry) = (-wy, wx);
+        let mut homes: Vec<(f64, f64)> = Vec::with_capacity(n);
+        for i in 0..n {
+            let col = (i % files) as f64;
+            let row = (i / files) as f64;
+            let along = (col - (files as f64 - 1.0) / 2.0) * sp;
+            let back = (row - (ranks as f64 - 1.0) / 2.0) * dep;
+            homes.push((ax + rx * along - wx * back, ay + ry * along - wy * back));
+        }
+        let half_depth = ranks as f64 * dep * 0.5;
+        (homes, (wx, wy), (rx, ry), half_depth, files)
+    }
+
+    /// D38: the law's hard floor — a target the ground cannot host glides to
+    /// the nearest clear ground (the walls gate's own promise: no slot target
+    /// ever stands in impassable terrain)
+    fn clear_target(core: &CoreState, x: f64, y: f64) -> (f64, f64) {
+        if core.field.passable(x, y) {
+            (x, y)
+        } else {
+            core.field.nearest_clear_point(x, y, cfg::MEMBER_R)
+        }
+    }
+
+    /// D38r THE REACTIVE MARCH (part 2): the four per-slot rules — re-form
+    /// when the home cell is passable and the line to it is clear; WAIT at a
+    /// LATCHED wall-face point (computed once the tick he first blocks,
+    /// stationary while he waits, so he stands instead of pressing) when
+    /// blocked and not yet passed; ride the TAIL — a column behind the block
+    /// at the corridor's own width, ranks front to back — once the block's
+    /// rear edge has passed him (the flanks close in and follow directly
+    /// behind the middle); re-form when his line out of the corridor finally
+    /// clears.  Sets `_reacting` while anyone waits or rides — the catch-up
+    /// governor's own signal.
+    fn reactive_slots(core: &mut CoreState, world: &mut World, fi: usize) -> Vec<(f64, f64)> {
+        let n = form(core, world, fi).slot_count;
+        let (homes, march, _right, half_depth, files) =
+            Self::reactive_home(core, world, fi, n, form(core, world, fi)._route_s);
+        let files = files.max(1);
+        let members = form(core, world, fi).members.clone();
+        let (ax, ay) = (
+            form(core, world, fi).anchor_x,
+            form(core, world, fi).anchor_y,
+        );
+        let mut man_of: Vec<usize> = vec![usize::MAX; n];
+        for &mi in &members {
+            let s = mem(core, world, mi).slot;
+            if s >= 0 && (s as usize) < n {
+                man_of[s as usize] = mi;
+            }
+        }
+        // the tail's width: the corridor's capacity at the block's rear arc
+        let rear_arc = form(core, world, fi)._route_s - half_depth;
+        let rq = Battle::route_point(core, world, fi, rear_arc.max(0.0), 0);
+        let (trp, trm) = Battle::span_sides(core, rq.0, rq.1, rq.2, rq.3, 400.0);
+        let spacing = form(core, world, fi).spacing;
+        let dep = form(core, world, fi).depth;
+        let tail_files = ((((trp + trm) - 2.0 * cfg::MEMBER_R) / spacing).floor() as usize)
+            .max(1)
+            .min(files);
+        // the wait latches, sized to the slots (NaN = none)
+        {
+            let f0 = form_mut(core, world, fi);
+            if f0._react_wait.len() != n {
+                f0._react_wait.resize(n, (f64::NAN, f64::NAN));
+            }
+        }
+        let mut out: Vec<(f64, f64)> = Vec::with_capacity(n);
+        let mut reacting = false;
+        let mut tail_k = 0usize; // the tail's fill order: ranks front to back, files left to right
+        let rank_count = n.div_ceil(files);
+        for rank in 0..rank_count {
+            let base = rank * files;
+            let count = n.saturating_sub(base).min(files);
+            for k in 0..count {
+                let i = base + k;
+                let home = homes[i];
+                // D38 second-gap: the re-form needs a passable cell AND a clear line to it — the rear stays in line through the next gap
+                let man = man_of[i];
+                let (mx, my) = if man == usize::MAX {
+                    (home.0, home.1)
+                } else {
+                    let m = mem(core, world, man);
+                    (m.x, m.y)
+                };
+                let line_ok = man == usize::MAX
+                    || crate::movement::line_walkable(&core.field, mx, my, home.0, home.1, 0.0);
+                let blocked = !core.field.passable(home.0, home.1) || !line_ok;
+                if !blocked {
+                    out.push(home);
+                    continue;
+                }
+                let man_along = (mx - ax) * march.0 + (my - ay) * march.1;
+                let passed = man_along < -half_depth;
+                if !passed {
+                    // WAIT at the latched wall-face point — computed ONCE the tick he first blocks, stationary while he waits (he marches up and stands; contacts' shoves spring back because the target never moves)
+                    let latch = form(core, world, fi)._react_wait[i];
+                    let target = if latch.0.is_nan() {
+                        let mut wx2 = mx;
+                        let mut wy2 = my;
+                        let dx = home.0 - mx;
+                        let dy = home.1 - my;
+                        let l = (dx * dx + dy * dy).sqrt().max(1.0);
+                        let steps = ((l / 4.0).ceil() as usize).min(60);
+                        for st in 1..=steps {
+                            let t = st as f64 / steps as f64;
+                            let px = mx + dx * t;
+                            let py = my + dy * t;
+                            if !core.field.passable(px, py) {
+                                break;
+                            }
+                            wx2 = px;
+                            wy2 = py;
+                        }
+                        let p = Self::clear_target(core, wx2, wy2);
+                        form_mut(core, world, fi)._react_wait[i] = p;
+                        p
+                    } else {
+                        latch
+                    };
+                    out.push(target);
+                    reacting = true;
+                    continue;
+                }
+                // TAIL: the k-th passed man falls in behind the block at the corridor's own width — the flanks close in and follow directly behind the middle
+                let depth_i = tail_k / tail_files;
+                let file_i = tail_k % tail_files;
+                let s = rear_arc - 8.0 - (depth_i as f64 * dep);
+                let qp = Battle::route_point(core, world, fi, s, 0);
+                let lat = (file_i as f64 - (tail_files as f64 - 1.0) / 2.0) * spacing;
+                let (tx, ty) = Self::clear_target(core, qp.0 - qp.3 * lat, qp.1 + qp.2 * lat);
+                out.push((tx, ty));
+                tail_k += 1;
+                reacting = true;
+            }
+        }
+        let f = form_mut(core, world, fi);
+        f._reacting = reacting;
+        // the latch bookkeeping: a man who re-formed or rides the tail holds no wait point (his pushed target no longer equals his latch) — a later block latches fresh
+        for (i, w) in f._react_wait.iter_mut().enumerate() {
+            if i >= out.len() || *w != out[i] {
+                *w = (f64::NAN, f64::NAN);
+            }
+        }
+        out
+    }
+
     /// anchor's pose, the clearance slide, and the per-place motion
     /// feed-forward.  In flight the slot targets are overwritten by
     /// update_slot_targets' stretch law; this is the standing answer.
@@ -340,67 +620,24 @@ impl Battle {
             (f.lat_facing, f.anchor_x, f.anchor_y)
         };
         // D29 SMOOTH: the narrowed in-flight shape overrides the plain lattice (the pitch compression and the folds; the corridor is clear, so the clearance slide is skipped)
-        let (dest_set, has_route, arc, g_now) = {
+        let (dest_set, has_route, arc, _g_now) = {
             let f = form(core, world, fi);
             (f.dest, f._route.is_some(), f._route_s, f.narrow_cant)
         };
-        // D32: the bend stands down inside the release window — but only once the WHOLE block fits the remaining route (D33): a long column's head lands while its tail is still on the old legs — freeing the slots then drags the tail off the road (the L2 furball)
-        let near_goal = dest_set.is_some() && {
+        // D36 the landing v3 (the march-through): the final leg runs from the approach edge THROUGH the footprint in the arrival orientation; the anchor parks ON the goal and the landed handover gives every man his frozen cell at once — the all-at-once dress (DRESS RIGHT, DRESS)
+        let d_goal = dest_set.map_or(f64::INFINITY, |g| {
             let f = form(core, world, fi);
-            let g = dest_set.unwrap();
-            let d_goal = ((f.anchor_x - g.0).powi(2) + (f.anchor_y - g.1).powi(2)).sqrt();
-            if d_goal >= 150.0 {
-                false
-            } else {
-                let cols = f.files.saturating_sub(f.narrow_fold).max(1);
-                let ranks_now = f.slot_count.div_ceil(cols as usize) as f64;
-                let total = f
-                    ._route_len
-                    .as_ref()
-                    .and_then(|l| l.last().copied())
-                    .unwrap_or(0.0);
-                total - f._route_s < ranks_now * f.depth
-            }
-        };
-        let narrow = {
-            let f = form(core, world, fi);
-            f.narrow_fold > 0 || f.narrow_pitch < f.spacing - 0.5
-        };
+            ((f.anchor_x - g.0).powi(2) + (f.anchor_y - g.1).powi(2)).sqrt()
+        });
+        let landed = dest_set.is_some() && d_goal < 0.5;
         let slots = if core.movement_style == crate::styles::Style::Smooth
             && dest_set.is_some()
             && has_route
-            && !near_goal
+            && !landed
         {
-            // D32 the propagating bend: each row rides its own arc along the route — a straight route degenerates to the uniform edge-on stance (narrow or not: the committed pitch/fold ride inside)
-            let min_row = tables::unit(form(core, world, fi).dominant).body_r * 2.0 + 1.5;
-            let (slots, _max_cant, shearing) = Self::bend_slots(
-                core,
-                world,
-                fi,
-                files,
-                ranks,
-                form(core, world, fi).narrow_pitch,
-                dep,
-                min_row,
-                form(core, world, fi).narrow_fold,
-                n,
-                facing,
-                g_now,
-                arc,
-            );
-            // D33: the column takes the wheel at a walk — the anchor eases ONLY while the rows DISAGREE (a seam inside the block); a uniformly canted stance marches at full pace.  The flag rides the one-tick lag like creep_mul.
-            form_mut(core, world, fi)._seam_slow = if shearing { cfg::SEAM_SLOW } else { 0.0 };
-            slots
-        } else if narrow {
-            let (p, fo, min_row) = {
-                let f = form(core, world, fi);
-                (
-                    f.narrow_pitch,
-                    f.narrow_fold,
-                    tables::unit(f.dominant).body_r * 2.0 + 1.5,
-                )
-            };
-            Self::narrow_slots(core, files, ranks, p, dep, min_row, fo, n, ax, ay, facing)
+            // D38 THE REACTIVE MARCH: prediction retired — the four rules react to the ground
+            let _ = arc;
+            Self::reactive_slots(core, world, fi)
         } else {
             static_slots(core, files, ranks, sp, dep, n, ax, ay, facing)
         };
@@ -802,6 +1039,59 @@ impl Battle {
         Self::lattice_shape_fits(core, &shape, x, y, facing)
     }
 
+    /// D36 the reversed leading-edge solver: the nearest spot (fit_lattice's
+    /// own ring search) where the lattice fits AND its approach edge — the
+    /// ground the formation marches in from, `approach_len` against the
+    /// facing — fits too.  The leading-edge solver at a march's start,
+    /// mirrored: the formation cannot march in from impassable ground.
+    /// None = keep the placed destination (the centre landing fallback).
+    pub fn fit_lattice_with_approach(
+        core: &CoreState,
+        world: &World,
+        fi: usize,
+        x: f64,
+        y: f64,
+        facing: f64,
+        approach_len: f64,
+    ) -> Option<(f64, f64)> {
+        let (fx, fy) = (v8_trig::cos(facing), v8_trig::sin(facing));
+        let fits_both = |core: &CoreState, world: &World, px: f64, py: f64| -> bool {
+            Battle::lattice_fits_at(core, world, fi, px, py, facing)
+                && Battle::lattice_fits_at(
+                    core,
+                    world,
+                    fi,
+                    px - fx * approach_len,
+                    py - fy * approach_len,
+                    facing,
+                )
+        };
+        if fits_both(core, world, x, y) {
+            return Some((x, y));
+        }
+        const STEP: f64 = 16.0;
+        const RINGS: i64 = 16;
+        let (w, h) = (core.field.w, core.field.h);
+        for k in 0..=RINGS {
+            for i in -k..=k {
+                for j in -k..=k {
+                    if i.abs().max(j.abs()) != k {
+                        continue;
+                    }
+                    let px = x + i as f64 * STEP;
+                    let py = y + j as f64 * STEP;
+                    if px < 8.0 || py < 8.0 || px > w - 8.0 || py > h - 8.0 {
+                        continue;
+                    }
+                    if fits_both(core, world, px, py) {
+                        return Some((px, py));
+                    }
+                }
+            }
+        }
+        None
+    }
+
     /// 03_sim.js fitLattice — nearest spot (16 px steps, up to 256 px away)
     /// where the whole lattice fits.
     pub fn fit_lattice(
@@ -1015,6 +1305,9 @@ impl Battle {
         f._look = (0.0, 0.0);
         f._replan = false;
         f._plan_pending = false;
+        f._approach = None;
+        f._lat_off = None;
+        f._react_wait.clear();
         f.dirty = true;
     }
 
@@ -1081,6 +1374,8 @@ impl Battle {
             f.narrow_fold = 0;
             f.narrow_fold_target = 0;
             f.narrow_cant = 0.0;
+            f._lat_off = None;
+            f._react_wait.clear();
             f.dest = Some((dx, dy));
             f.attack_target = None;
             f.path = None;
@@ -1095,6 +1390,26 @@ impl Battle {
             Self::assign_slots_world_relative(core, world, fi, (dx, dy), facing_n);
         }
         Self::record_dest_slots(core, world, fi, (dx, dy), facing_n);
+        // D36 the march-through: the approach edge — the ground the formation marches in from must fit the block (the leading-edge solver at the march's start, reversed).  When it fits, the route gains the approach waypoint and the final leg marches THROUGH the footprint; when it doesn't, the centre landing is the fallback.
+        {
+            let (lr, dep) = {
+                let f = form(core, world, fi);
+                (f.lattice_ranks, f.depth)
+            };
+            let len = lr as f64 * dep * 0.5 + 8.0;
+            match Battle::fit_lattice_with_approach(core, world, fi, dx, dy, facing_n, len) {
+                Some(p) => {
+                    let f = form_mut(core, world, fi);
+                    f._approach = Some((
+                        p.0 - v8_trig::cos(facing_n) * len,
+                        p.1 - v8_trig::sin(facing_n) * len,
+                    ));
+                }
+                None => {
+                    form_mut(core, world, fi)._approach = None;
+                }
+            }
+        }
     }
 
     fn order_move_inner(core: &mut CoreState, world: &mut World, fi: usize, x: f64, y: f64) {
@@ -1155,6 +1470,8 @@ impl Battle {
             f.narrow_fold = 0;
             f.narrow_fold_target = 0;
             f.narrow_cant = 0.0;
+            f._lat_off = None;
+            f._react_wait.clear();
             f.dest = Some((dx, dy));
             f.attack_target = None;
             f.path = None;
@@ -1169,5 +1486,25 @@ impl Battle {
             Self::assign_slots_world_relative(core, world, fi, (dx, dy), facing_n);
         }
         Self::record_dest_slots(core, world, fi, (dx, dy), facing_n);
+        // D36 the march-through (order_move's own copy — see order_place's)
+        {
+            let (lr, dep) = {
+                let f = form(core, world, fi);
+                (f.lattice_ranks, f.depth)
+            };
+            let len = lr as f64 * dep * 0.5 + 8.0;
+            match Battle::fit_lattice_with_approach(core, world, fi, dx, dy, facing_n, len) {
+                Some(p) => {
+                    let f = form_mut(core, world, fi);
+                    f._approach = Some((
+                        p.0 - v8_trig::cos(facing_n) * len,
+                        p.1 - v8_trig::sin(facing_n) * len,
+                    ));
+                }
+                None => {
+                    form_mut(core, world, fi)._approach = None;
+                }
+            }
+        }
     }
 }

@@ -25,12 +25,38 @@ var _place_g1 = null ## the front line's end ground point
 @onready var g: Node = get_parent()
 @onready var _drag_box: Panel = g.get_node("HUD/DragBox")
 
-var hovered := -1 ## the card the mouse is over — its cohort lights up
+var hovered := -1 ## the cohort the mouse points at — its card lights up and its cohort lights up on the field (either direction sets it; the source is whichever the mouse is over)
 var space_held := false ## Space (hold): the intents overlay on the ground
+var _hover_mouse := Vector2(-1e6, -1e6) ## the last cursor position the field pick ran for
+var _hover_tick := -1 ## the last sim tick the field pick ran for
 
 ## Sets the hovered cohort (the card hover lights it on the field).
 func set_hover(fi: int) -> void:
 	hovered = fi
+
+## The field-side hover pick (D34r): the cohort under the cursor highlights
+## its card (and lights on the field through the existing hovered reads).
+## Runs only when no UI Control holds the mouse — a card hover keeps its own
+## claim — and only when the cursor moved or the tick changed (the
+## view-reads law: the sim changes on ticks only).
+func field_hover_at(gp: Vector2) -> void:
+	hovered = -1
+	var fi: int = g.sim.pick_formation(gp.x, gp.y, _pick_radius())
+	if fi < 0:
+		return
+	## pick_formation's centroid rule is the 06_input law and has NO distance
+	## cap — it returns the nearest formation from anywhere on the field, so
+	## a raw hover lit the card from across the map.  A hover must be a
+	## genuine hit: the cursor inside the selection ring (anchor + bound
+	## radius), or a member actually under the cursor (a tight pick).
+	var a: Vector2 = g.sim.formation_anchor(fi)
+	var ring: float = maxf(g.sim.formation_bound_radius(fi), 20.0)
+	if gp.distance_to(a) <= ring:
+		hovered = fi
+		return
+	var tight: int = g.sim.pick_formation(gp.x, gp.y, 10.0)
+	if tight >= 0:
+		hovered = tight
 
 ## the Space state polls the physical key every frame (02d-tweaks-4): a
 func _process(_delta: float) -> void:
@@ -55,6 +81,18 @@ func _process(_delta: float) -> void:
 			alt_members.erase(idx)
 	if hovered >= 0 and (hovered >= g.sim.formation_count() or not g.sim.formation_alive(hovered)):
 		hovered = -1
+	## D34: hovering the field highlights that cohort — the pick runs only
+	## when no UI control has the mouse (a card hover keeps its own claim)
+	if get_viewport().gui_get_hovered_control() == null:
+		var mp := g.get_viewport().get_mouse_position()
+		if mp != _hover_mouse or g.sim.tick() != _hover_tick:
+			_hover_mouse = mp
+			_hover_tick = g.sim.tick()
+			var gp = g.pick_ground(mp)
+			if gp != null:
+				field_hover_at(gp)
+			else:
+				hovered = -1
 
 ## UI Controls consume their events first — clicks on the HUD never land here.
 func _unhandled_input(event: InputEvent) -> void:

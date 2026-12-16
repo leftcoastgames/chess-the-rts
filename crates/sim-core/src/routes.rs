@@ -143,6 +143,104 @@ fn chord_ok(pts: &[(f64, f64)], i: usize, j: usize, tol: f64) -> bool {
     true
 }
 
+/// D36: the cleanup pass — the drill route's polish, the user's own spec.
+/// (1) vertices closer than `min_sep` to their predecessor merge (the leg
+/// extends past them when the merged leg still clears the ground); (2) a
+/// near-right turn snaps to the axis intersection — the tight S becomes
+/// 90-degree stairsteps, which by the D30 stance law wheel nothing; (3) each
+/// interior vertex nudges to its gap's centreline (the straightish line down
+/// the middle of runs whose obstacles present different widths).  Every move
+/// re-verifies both adjacent legs at the column stance; a move that breaks a
+/// leg is dropped.
+pub(crate) fn cleanup_route(
+    core: &mut CoreState,
+    route: &mut Vec<(f64, f64)>,
+    min_sep: f64,
+    hw: f64,
+    want: f64,
+) {
+    if route.len() < 3 {
+        return;
+    }
+    let leg_ok = |core: &mut CoreState, a: (f64, f64), b: (f64, f64)| -> bool {
+        line_cost(core, a.0, a.1, b.0, b.1, want, 0.0) >= 0.0
+    };
+    let unit = |a: (f64, f64), b: (f64, f64)| -> (f64, f64) {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let l = (dx * dx + dy * dy).sqrt();
+        if l < 1e-6 {
+            (1.0, 0.0)
+        } else {
+            (dx / l, dy / l)
+        }
+    };
+    // (1) the minimum separation between column movements
+    let mut k = 1usize;
+    while k + 1 < route.len() {
+        let dx = route[k].0 - route[k - 1].0;
+        let dy = route[k].1 - route[k - 1].1;
+        if (dx * dx + dy * dy).sqrt() < min_sep && leg_ok(core, route[k - 1], route[k + 1]) {
+            route.remove(k);
+        } else {
+            k += 1;
+        }
+    }
+    // (2) the axis snap at near-right turns: the vertex moves to where the two legs' snapped axes intersect (the stairstep), when both snapped legs clear the ground and the intersection sits forward on both
+    for k in 1..route.len().saturating_sub(1) {
+        let a1 = unit(route[k - 1], route[k]);
+        let a2 = unit(route[k], route[k + 1]);
+        let dot = (a1.0 * a2.0 + a1.1 * a2.1).clamp(-1.0, 1.0);
+        let turn = dot.acos().to_degrees();
+        if !(60.0..=120.0).contains(&turn) {
+            continue;
+        }
+        let snap = |d: (f64, f64)| -> (f64, f64) {
+            if d.0.abs() > d.1.abs() {
+                (d.0.signum(), 0.0)
+            } else {
+                (0.0, d.1.signum())
+            }
+        };
+        let s1 = snap(a1);
+        let s2 = snap(a2);
+        // P + t*s1 = N - u*s2  →  t = cross(N-P, -s2) / cross(s1, -s2)
+        let (px, py) = route[k - 1];
+        let (nx, ny) = route[k + 1];
+        let (ex, ey) = (nx - px, ny - py);
+        let den = s1.0 * (-s2.1) - s1.1 * (-s2.0);
+        if den.abs() < 1e-6 {
+            continue;
+        }
+        let t = (ex * (-s2.1) - ey * (-s2.0)) / den;
+        let u = (ex * s1.1 - ey * s1.0) / den;
+        if t <= 8.0 || u <= 8.0 {
+            continue;
+        }
+        let cand = (px + s1.0 * t, py + s1.1 * t);
+        if leg_ok(core, route[k - 1], cand) && leg_ok(core, cand, route[k + 1]) {
+            route[k] = cand;
+        }
+    }
+    // (3) the centreline nudge: each interior vertex centres in its gap's measured span (both sides walled, half a frontage of authority), when the nudge is worth more than a spacing and both legs still clear
+    let cap = hw * 2.0 + 96.0;
+    for k in 1..route.len().saturating_sub(1) {
+        let dir = unit(route[k], route[k + 1]);
+        let (rp, rm) = Battle::span_sides(core, route[k].0, route[k].1, dir.0, dir.1, cap);
+        if rp >= cap || rm >= cap {
+            continue; // open ground: the route line is the safest there
+        }
+        let off = ((rp - rm) * 0.5).clamp(-hw, hw);
+        if off.abs() < 4.0 {
+            continue;
+        }
+        let perp = (-dir.1, dir.0);
+        let cand = (route[k].0 + perp.0 * off, route[k].1 + perp.1 * off);
+        if leg_ok(core, route[k - 1], cand) && leg_ok(core, cand, route[k + 1]) {
+            route[k] = cand;
+        }
+    }
+}
+
 /// The three ways _planRoute can answer (the JS returns an array, null, or
 /// undefined — three distinct meanings).
 pub enum PlanOutcome {
@@ -318,6 +416,10 @@ impl Battle {
         // D33 SMOOTH: the drill route — collapse the tile zigzag into the fewest straight legs that still clear the ground (half-a-tile chord tolerance, every candidate leg re-tested at the search's hard floor), so the column movement fires once per real turn instead of jittering at octile vertices.  The references keep their exact routes (law B's ruling).
         if core.movement_style == crate::styles::Style::Smooth && out.len() > 2 {
             out = simplify_route(core, ax, ay, &out, want);
+            // D36: the cleanup pass — the user's spec: merge the close vertices (column movements separated by a minimum), snap the tight-turn clusters to 90-degree stairsteps, and centre each leg in its gap's measured span
+            let f_depth = form(core, world, fi).depth;
+            let min_sep = (f_files as f64 * f_spacing * 0.5).max(f_depth * 2.0);
+            crate::routes::cleanup_route(core, &mut out, min_sep, hw, want_narrow);
         }
         let mut total = 0.0f64;
         fx = ax;

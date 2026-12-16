@@ -299,3 +299,47 @@ block recovered to good order (DEFILE-CANT, un-parked on it).  And SMOOTH
 is the product's default march — the dial's first entry, the engine's
 default, the viewer's boot style — the references marching on as exhibits.
 
+### The honest width, the ordered landing (D34)
+
+Four laws and a read.  The width commit measures the ground HONESTLY:
+`span_sides` walks the across-route axis both ways separately (a summed
+span let a rock hard against one flank pass whenever the other side ran
+open — the scraped edge files), a wall-stopped run gives back the walk's
+8 px quantisation, the per-side margin is the body's radius + slack, and
+vertex samples are skipped (across a vertex the block never presents — a
+45-degree corner priced at 17 px once folded a column to one file).  The
+commit latches a per-sample LATERAL CENTERING (`_lat_off`): the block
+centres itself in an off-centre gap — the drill answer — so both sides
+keep room and the capacity is the sides' sum.  The entry pivot: rear rows
+back-extend along the DRAWN facing and each rank's cant engages as IT
+crosses the route's start — the front rank steps off into the column, the
+ranks behind swing where the first rank swung.  The turn-in: the final
+stretch is the block's own depth, the bend holds through it, and the
+ranks cross onto the destination lattice rank by rank, front first, each
+rank gated on the previous being dressed (`turn_row`).  The march
+bearing is a PIECEWISE field of per-leg folded cants (boundary ties
+toward the previous leg's cant — the minimal wheel); blending raw
+bearings across the ±45 fold boundary flips the cant 90 degrees in a
+tick, and blending across two close vertices mushes the swing.  The fold
+cascade paces itself (15 ticks between steps, gated on mean_dev) with the
+urgency override intact.  DEFILE-CLOSE re-carved to the one-shallower
+width plus the honest margins; DEFILE-CANT re-parked — the mouth's dog-leg
+demands the wheel-zone width (the canted solve), the channel widened (wd 6)
+for when it lands.
+
+### The marching-orders read (D34)
+
+`orders.rs` composes the drill command lines a formation is executing from
+live state — COMPANY, HALT (standing) / QUICK TIME, MARCH (the march) /
+COLUMN LEFT/RIGHT, MARCH (the bend seam, the side named) / CLOSE, MARCH /
+EXTEND, MARCH (the fold cascade and the passages) / OPEN RANKS, MARCH (the
+P16 stand) / FORWARD INTO LINE, MARCH (the rank-by-rank turn-in) / DRESS
+RIGHT, DRESS (the arrival dress) / MARK TIME, MARCH (the standing pause).
+A composed movement (a column turn WHILE compressing) shows two lines,
+primary on top.  Pure read, the view-reads law: the bridge's
+`formation_orders`, drawn by the viewer along the block's TOP EDGE as the
+player sees it — the screen-highest edge wins, so the tilt follows that
+edge and never reads steeper than 45 degrees (the orbiting camera
+re-anchors to an adjacent edge); the text is the cohort's colour.
+
+
