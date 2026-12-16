@@ -31,7 +31,8 @@ courses data (plan 01+).
 
 ## D4 — 2026-12-07 — Repo topology
 
-In-place founding of `~/chess_the_rts`.  Gitea primary + GitHub
+In-place founding of the chess_the_rts repo (now
+`~/projects/speculative/chess_the_rts`).  Gitea primary + GitHub
 mirror via dual push URLs on `origin` (the knkn pattern).  Repo-local git
 identity `Corey Dunaway <corey@dunaway.io>`.
 
