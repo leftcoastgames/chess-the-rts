@@ -1124,4 +1124,37 @@ impl SimHost {
     pub fn formation_pressure(&self, _formation: i32) -> f32 {
         0.0
     }
+
+    /// The marching-orders read (D34): the drill command lines the cohort is
+    /// executing right now, primary first — a composed movement (a column
+    /// turn WHILE compressing the files) shows two lines.  Empty when the
+    /// cohort is dead or merged away.
+    #[func]
+    pub fn formation_orders(&self, formation: i32) -> PackedStringArray {
+        let mut arr = PackedStringArray::new();
+        if let Some(b) = self.battle.as_ref() {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                for line in b.march_orders(fi) {
+                    arr.push(&GString::from(line));
+                }
+            }
+        }
+        arr
+    }
+
+    /// The footprint facing (D28): the slot lattice's orientation — the BODY
+    /// faces the travel bearing on the march, this stays the drawn facing.
+    /// The command lines align along the footprint's edges.
+    #[func]
+    pub fn formation_lat_facing(&self, formation: i32) -> f32 {
+        self.battle.as_ref().map_or(0.0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi < b.core().formations.len() {
+                b.form(fi).lat_facing as f32
+            } else {
+                0.0
+            }
+        })
+    }
 }

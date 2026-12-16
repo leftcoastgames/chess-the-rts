@@ -5,6 +5,7 @@
 use crate::battle::{Battle, ScenarioSpec};
 use crate::courses::{Watch, shape};
 use crate::styles::Style;
+use sim_data::config::cfg;
 use sim_data::tables;
 
 /// the trial ladder, in family order (stable — CSV rows key on it).  A
@@ -80,7 +81,8 @@ pub fn window_ticks(id: &str, level: usize) -> usize {
         "SOLO-PLAIN" => 1900,
         "SOLO-BOULDERS" | "SOLO-SCATTER" => 2100,
         "DEFILE-WIDE" | "DEFILE-NARROW" => 2700,
-        "DEFILE-CLOSE" | "DEFILE-FILE" => 2700,
+        // D36: the drill tempo halves the march through the defiles — the windows own the march's length, the gates own the end state
+        "DEFILE-CLOSE" | "DEFILE-FILE" => 3600,
         // D33: the CANT course rides the real diagonal (1823 px with two doglegs and the wheel's walk) — the window holds the march plus the bends plus the dress
         "DEFILE-CANT" => 3300,
         "DEFILE-SNAKE" => 3300,
@@ -320,10 +322,12 @@ pub fn build_trial(id: &str, level: usize) -> (Battle, Vec<Watch>) {
         }
         "DEFILE-CLOSE" => {
             b.core_mut().field.tiles.fill(0);
-            // D29: the corridor fits the CLOSED ranks but not the drawn frontage — the pitch compresses, no fold.  D30: one tile under the drawn width (the probe's envelope reads gap+40: the walk's margin), so the compression is forced at every level and no fold is ever honest
+            // D29: the corridor fits the CLOSED ranks but not the drawn frontage — the pitch compresses, no fold.  D30: one tile under the drawn width (the probe's envelope read gap+40: the walk's over-read).  D34: re-sized for the HONEST span walk — the gap is the one-shallower shape's width plus the commit's own margins, rounded up to tiles: exactly one honest fold may fire, the pitch compression stays forced at every level
             let br = tables::unit("pawnL").body_r * 2.0;
+            let min_p = br + 1.5;
             let width = |cols: u32, p: f64| (cols as f64 - 1.0) * p + br;
-            let gt = ((width(files, tables::unit("pawnL").spacing) / 32.0).floor() as i64 - 1)
+            let gt = (((width(files.max(1) - 1, min_p) + 2.0 * cfg::NARROW_MARGIN) / 32.0).ceil()
+                as i64)
                 .clamp(2, 12);
             wall_with_gap(&mut b, 37, 38, gt);
             let fi = b.muster_at(0, "pawnL", n, 500.0, 800.0, 0.0, "C1".into(), files);
@@ -332,12 +336,12 @@ pub fn build_trial(id: &str, level: usize) -> (Battle, Vec<Watch>) {
         }
         "DEFILE-CANT" => {
             b.core_mut().field.tiles.fill(0);
-            // D29: a NARROW DIAGONAL channel — the drawn square front cannot thread it at any pitch or fold: the footprint wheels to the channel's skew for the passage, then realigns on exit.  D33: the carve walks at exactly 45 degrees so adjacent columns SHARE rows — the tile thread is connected (the old 2.5-rows-per-column slope left the strip disconnected and the planner fell back to the goal ghost); the perpendicular width is ~68 px.
+            // D29: a NARROW DIAGONAL channel — the drawn square front cannot thread it at any pitch or fold: the footprint wheels to the channel's skew for the passage, then realigns on exit.  D33: the carve walks at exactly 45 degrees so adjacent columns SHARE rows — the tile thread is connected (the old 2.5-rows-per-column slope left the strip disconnected and the planner fell back to the goal ghost).  D34: the channel widens (wd 6, perpendicular ~136 px) — the honest span walk prices the stair-notched throat where the over-reading probe dreamed 40 px of phantom room: at wd 3 the column folded to 4-5 files and the wheel had nothing left to bend (the bend-fold interaction jammed), at wd 6 it threads 6-7 wide with honest body margins and the wheel is the passage's own work again
             let cols_f = b.core().field.cols;
             let rows_f = b.core().field.rows as i64;
             let last = rows_f - 1;
             tile_rect(&mut b, 28, 0, 43, last, 3);
-            let (ra, ca, cb, wd) = (10i64, 28i64, 43i64, 3i64);
+            let (ra, ca, cb, wd) = (10i64, 28i64, 43i64, 6i64);
             for c in ca..=cb {
                 let rr = ra + (c - ca);
                 for kk in -(wd >> 1)..(wd >> 1) + 1 {

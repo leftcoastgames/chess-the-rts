@@ -29,18 +29,6 @@ const COURSES := [
 	"PARADE", "GAP-WIDE", "GAP-NARROW", "BOULDERS", "CHANNEL", "OPEN-RANKS",
 	"OVERTAKE", "FRIEND-LINE", "CONVOY", "CROSS", "LINE-UP",
 ]
-## the trial ladder rides behind the courses (separated by a blank item so
-## the picker groups them visually)
-const TRIALS := [
-	"SOLO-PLAIN", "SOLO-BOULDERS", "SOLO-SCATTER",
-	"DEFILE-WIDE", "DEFILE-NARROW", "DEFILE-SNAKE",
-	"CROSS-0", "CROSS-45", "CROSS-90", "CROSS-135", "CROSS-UNEQUAL",
-	"CONVERGE-3", "CONVERGE-4", "CROSS-PILE",
-	"OVERTAKE-OPEN", "OVERTAKE-DEFILE", "OVERTAKE-COLUMN",
-	"BALL-LINE", "BALL-COLUMN",
-	"SWAP-LATERAL", "SWAP-THROUGH", "TRAIN-3", "STREAM-4", "FIELD-MARCH",
-	"PASSAGE-FRONT", "PASSAGE-FLANK", "PASSAGE-OBLIQUE", "PASSAGE-GATE",
-]
 ## SMOOTH first — the product's default march (D33); the rest are the reference exhibits
 const STYLES := ["SMOOTH", "BASE", "SWARM", "GOVERNED", "YIELD", "DRILL", "GOVDRILL"]
 
@@ -69,6 +57,7 @@ var _hud_t := 0.0
 var _band := 0 ## the global LOD band: 0 individual / 1 cohort (zoom-level toggle)
 var _labels := {} ## fi -> Label3D (the strength numbers)
 var _view_key := "" ## the tick|band|hover|selection key gating the per-man pass
+var order_labels: Node3D ## the marching-orders explainer (D34)
 
 ## boot the demo course, build the meshes, wire the HUD transport
 func _ready() -> void:
@@ -83,6 +72,9 @@ func _ready() -> void:
 	_setup_members()
 	_wire_hud()
 	_update_checker()
+	order_labels = preload("res://scripts/order_labels.gd").new()
+	order_labels.name = "OrderLabels"
+	add_child(order_labels)
 
 ## fixed-timestep stepping at the chosen speed — the sim never sees a
 func _process(delta: float) -> void:
@@ -109,6 +101,7 @@ func _process(delta: float) -> void:
 		_update_cohort_symbols()
 	_position_cohort_labels()
 	_update_readout()
+	order_labels.update(sim) ## the marching-orders explainer (D34) — pose follows the camera every frame
 	_hud_t += delta
 	if _hud_t >= 0.25:
 		_hud_t = 0.0
@@ -374,8 +367,12 @@ func _wire_hud() -> void:
 	for c in COURSES:
 		pick.add_item(c)
 	pick.add_separator()
-	for t in TRIALS:
-		pick.add_item(t)
+	## the trial ladder straight from the engine (D34r): trial_ids() is the ONE
+	## list — the hand-copied const had gone stale and the D28+ trials
+	## (DEFILE-CLOSE/FILE/CANT, the turn trio, PASSAGE-SIDLE) were never
+	## selectable
+	for t_id in sim.trial_ids():
+		pick.add_item(String(t_id))
 	pick.select(0)
 	var lvl: OptionButton = $HUD/TopBar/LevelPick
 	for l in [1, 2, 3, 4]:
@@ -467,7 +464,14 @@ func _load(_idx: int) -> void:
 	var course: String = $HUD/TopBar/CoursePick.get_item_text($HUD/TopBar/CoursePick.selected)
 	var level: int = $HUD/TopBar/LevelPick.selected + 1
 	var sty: String = $HUD/TopBar/StylePick.get_item_text($HUD/TopBar/StylePick.selected)
-	if course in TRIALS:
+	## a trial id sits behind the separator (D34r: the ladder comes straight
+	## from trial_ids() — membership is positional, not a hand-copied const)
+	var pick: OptionButton = $HUD/TopBar/CoursePick
+	var is_trial := false
+	for k in pick.selected:
+		if pick.is_item_separator(k):
+			is_trial = true
+	if is_trial:
 		sim.load_trial(course, level)
 	else:
 		sim.load_course(course, level)
@@ -479,6 +483,12 @@ func _load(_idx: int) -> void:
 	_build_water()
 	_setup_members()
 	_update_members()
+	## D36: the label pools key on formation indices — a course swap
+	## reshuffles the roster and ghosts would linger past the new count
+	order_labels.reset()
+	for lbl in _labels.values():
+		lbl.queue_free()
+	_labels.clear()
 
 ## the style dial: re-apply to the live battle (the dial never reloads the
 ## course — the style is per-battle state, switchable mid-run)

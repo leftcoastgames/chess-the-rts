@@ -1,5 +1,5 @@
 ## smoke_orders.gd
-## Produces: the plan-02 gate #3 through the VIEW path — the 3D scene's own input controller issues the same mid-march order at the same tick that crates/sim-core/tests/order_roundtrip.rs drives in pure Rust, and the position hashes must match (determinism through view → bridge → sim).  The 02e legs do the same for the formation orders: MERGE/SPLIT/PLACE/PLACE2 mirror crates/sim-core/tests/formation_orders.rs's witnesses through the controller's merge_selected / alt-select+detach / place_front paths. Prints ORDER_WITNESS_OK, HUD_LEG_OK, PICK_LEG_OK, MERGE_LEG_OK, SPLIT_LEG_OK, PLACE_LEG_OK, PLACE2_LEG_OK, PLACE3_LEG_OK on success.  Run headless: godot --headless --path godot --script res://tests/smoke_orders.gd
+## Produces: the plan-02 gate #3 through the VIEW path — the 3D scene's own input controller issues the same mid-march order at the same tick that crates/sim-core/tests/order_roundtrip.rs drives in pure Rust, and the position hashes must match (determinism through view → bridge → sim).  The 02e legs do the same for the formation orders: MERGE/SPLIT/PLACE/PLACE2 mirror crates/sim-core/tests/formation_orders.rs's witnesses through the controller's merge_selected / alt-select+detach / place_front paths.  The D34 legs: the marching-orders read (HALT at rest, a MARCH command in flight), the card click selecting, and the field hover highlighting the card. Prints ORDER_WITNESS_OK, HUD_LEG_OK, ORDERS_READ_OK, CARD_LINK_OK, PICK_LEG_OK, MERGE_LEG_OK, SPLIT_LEG_OK, PLACE_LEG_OK, PLACE2_LEG_OK, PLACE3_LEG_OK on success.  Run headless: godot --headless --path godot --script res://tests/smoke_orders.gd
 ## Consumes: battle_3d.tscn (the scene's sim + InputController).  NOTE: --script runs fire NO _ready during _initialize (the main loop does not exist yet) — the scene work happens in the first _process frame.
 extends SceneTree
 
@@ -106,6 +106,71 @@ func _process(_delta: float) -> bool:
 		quit(1)
 		return true
 	print("HUD_LEG_OK")
+	## the D34 legs: the marching-orders read, the card click, the field hover
+	## (the orders read is style-agnostic — the smoke pins BASE)
+	var at_rest: PackedStringArray = sim.formation_orders(0)
+	if at_rest.size() != 1 or at_rest[0] != "COMPANY, HALT":
+		push_error("orders at rest: expected [COMPANY, HALT], got %s" % str(at_rest))
+		quit(1)
+		return true
+	input.clear_selection()
+	input.select_only(0)
+	input.issue_move(1900.0, 900.0) ## a fresh point — the cohort stands on its old goal, and a move to where you stand is an honest halt
+	for _i in 30:
+		sim.step()
+	var marching: PackedStringArray = sim.formation_orders(0)
+	if marching.is_empty() or not String(marching[0]).ends_with("MARCH"):
+		push_error("orders on the march: expected a MARCH command first, got %s" % str(marching))
+		quit(1)
+		return true
+	print("ORDERS_READ_OK ", str(marching))
+	hud.click_card(0)
+	if not input.selected.has(0):
+		push_error("the card click did not select the cohort")
+		quit(1)
+		return true
+	var anchor0: Vector2 = sim.formation_anchor(0)
+	input.clear_selection()
+	input.field_hover_at(anchor0)
+	if input.hovered != 0:
+		push_error("the field hover did not reach the controller: hovered=%d" % input.hovered)
+		quit(1)
+		return true
+	if not hud.card_is_highlighted(0):
+		push_error("the field hover did not highlight the card")
+		quit(1)
+		return true
+	print("CARD_LINK_OK")
+	## the D34r picker leg: the ladder comes straight from trial_ids() and
+	## _load routes by the separator — pick the first trial item and load it
+	## through the scene's own handler (the stale-const crash this leg pins)
+	var pick_node: OptionButton = _scene.get_node("HUD/TopBar/CoursePick")
+	var trial_item := -1
+	for k in pick_node.item_count:
+		if pick_node.is_item_separator(k):
+			trial_item = k + 1
+			break
+	if trial_item < 0:
+		push_error("the course picker lost its separator")
+		quit(1)
+		return true
+	pick_node.select(trial_item)
+	_scene._load(trial_item)
+	if sim.member_count() != 40 or sim.formation_count() != 1:
+		push_error(
+			"the picker's trial load landed wrong: men=%d formations=%d"
+				% [sim.member_count(), sim.formation_count()]
+		)
+		quit(1)
+		return true
+	## _load re-applies the DIAL's selection (SMOOTH is its first entry) — the
+	## later legs' witnesses pin BASE, so the pin goes back; and PARADE comes
+	## back through the scene so the view's meshes resize for the later legs'
+	## 80-man rosters
+	pick_node.select(0)
+	_scene._load(0)
+	sim.set_style("BASE")
+	print("PICKER_LEG_OK ", pick_node.get_item_text(trial_item))
 	## the preview-point crash regression (02d-tweaks-4): pick_ground returns
 	## the sim coords as Vector2 (the Vector3/Vector2 type crash stays dead)
 	## a Vector3/Vector2 type crash
