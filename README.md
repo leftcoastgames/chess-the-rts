@@ -112,3 +112,8 @@ and P16 the passage of lines — all watchable in the Godot demo through the
 Style dropdown.  Next: the drill handbook's scheduler and training mask
 (02f), then combat/morale (plan 03) — see `docs/plans/` and
 `docs/dev_log.md`.
+
+## License
+
+Code: GPL-3.0-or-later (`LICENSE`). Self-made assets: CC-BY-SA-4.0
+(`LICENSE.ASSETS` — the attribution table).
