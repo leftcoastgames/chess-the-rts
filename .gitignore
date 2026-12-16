@@ -13,7 +13,7 @@ godot/bin/*.wasm
 
 # ── Secrets (NEVER commit API keys) ─────────────────────────
 .env
-*.local.json
+deploy.local.json
 
 # ── Python (the archived prototype's build script) ──────────
 __pycache__/
