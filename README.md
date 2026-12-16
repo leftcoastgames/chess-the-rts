@@ -1,4 +1,4 @@
-# chess_the_rts
+# chess-the-rts
 
 **Chess: the RTS** — chess armies fought as Total-War-style field battles.
 Every side musters a full chess army as sixteen cohorts (pawns, rooks, knights,
