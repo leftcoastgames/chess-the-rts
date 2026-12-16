@@ -689,3 +689,246 @@ rank gap err 0.0 / 0.1 px — the drill-book end state to a tenth of a
 pixel.  The battery 10/10; PARADE_T30 and every reference witness
 unchanged; SMOKE_TRIALS OK with the SMOOTH-default assert.
 
+
+## D34 — 2026-12-13 — the honest march width, the ordered landing, the marching-orders read, the card links
+
+Ruled by the user from free play on the boulders map: the column movement
+was crisp mid-flight but wrong at BOTH ends (the whole block rotated at the
+march's start instead of the front rank stepping off; the square collapsed
+on the final stretch instead of turning in), the width estimate scraped
+edge files off on the terrain, and nothing told the player what a
+formation was doing.  In force from D34:
+
+1. **The entry pivot**: a rank's cant engages as IT crosses the route's
+   start — the front rank steps off into the column immediately, the ranks
+   behind walk forward on their DRAWN line (bend_slots back-extends along
+   the footprint facing, not the first leg) and swing where the first rank
+   swung.  The old first-leg back-extension re-laid the whole standing
+   block onto the march bearing the moment the order landed.
+2. **The turn-in**: the final stretch is the block's OWN depth along the
+   remaining route (bend_release_span — D31's flat 150 px is gone), the
+   bend HOLDS through it, and the ranks cross onto the frozen destination
+   lattice rank by rank, front first, each gated on the previous rank
+   being dressed (Formation.turn_row + compute_slots' mixer).  The old
+   wholesale hand-out of the destination slots collapsed the square.
+3. **The honest march width**: the span walk returns the two SIDES
+   separately (span_sides), a wall-stopped run gives back the walk's 8 px
+   quantisation, the per-side margin is the body's radius + slack
+   (NARROW_MARGIN 2.0 → 6.0), vertex samples are skipped (across a vertex
+   the block never presents — the old walk priced a 45-degree channel's
+   corner at 17 px and folded the column to one file), and the commit
+   latches a per-sample LATERAL CENTERING (Formation._lat_off: the block
+   centres itself in an off-centre gap — the shallow side's files stop
+   scraping the wall, and the gap's honest capacity is the sum of the
+   sides).
+4. **The piecewise cant field** (march_bearing_at): each leg's own FOLDED
+   cant holds across its body and blends across a ±half-frontage window
+   about each vertex, boundary ties breaking toward the previous leg's
+   cant (the minimal wheel).  Two banked traps: a bearing-domain blend
+   crossing the ±45 fold boundary flips the cant 90 degrees in a tick
+   (the flank men's places teleport); two vertices inside one window (the
+   channel-mouth dog-leg the honest route forces) mush three legs into an
+   oscillating target under the old two-endpoint average.
+5. **The paced fold cascade**: one fold step at most every 15 ticks,
+   settle-gated on mean_dev <= 0.9 spacing (the men's own dressing error,
+   not the lagging smoothed cohesion); the D33 urgency override stands.
+6. **The marching-orders read** (orders.rs): the drill command lines a
+   formation is executing, composed from live state — COMPANY, HALT /
+   QUICK TIME, MARCH / COLUMN LEFT/RIGHT, MARCH (the bend seam's side) /
+   CLOSE, MARCH / EXTEND, MARCH / OPEN RANKS, MARCH (the P16 stand) /
+   FORWARD INTO LINE, MARCH (the turn-in) / DRESS RIGHT, DRESS / MARK
+   TIME, MARCH; a composed movement shows two lines, primary on top.
+   Read through the bridge's formation_orders (the view-reads law).
+7. **The card links**: clicking a card selects the cohort (shift/ctrl
+   toggles), hovering the FIELD highlights the card (single `hovered`,
+   sourced by whichever the mouse is over — the gui hover rule keeps the
+   two directions from fighting).
+8. **The explainer drawing**: Label3D lines aligned along the block's TOP
+   EDGE as the player sees it — the edge whose screen projection runs
+   highest wins, so the text's tilt follows that edge and never reads
+   steeper than 45 degrees (the orbiting camera re-anchors to an adjacent
+   edge); the text is the cohort's colour.
+
+Measured (re-lawed from measurement — the honest law changed the ground
+the D29/D31 bars were tuned on): DEFILE-CLOSE L1 folds 2 / floor 45.3 /
+contact 35% / arrive 50.8 s (L2 folds 1 / floor 52.9 / contact 27.5%) —
+the carve re-sized to the one-shallower width plus the commit's own
+margins, the funnel answered by a shallow fold instead of a pitch squeeze.
+DEFILE-FILE L1 folds 4 / floor 35.4 / contact 82.5% / arrive 55.3 s (L2
+folds 6 / floor 0.6 mid-march — the urgency fold's documented price — /
+at-dress 98.9) — the fold's contact is geometric (the interleave rows
+stand half a rank apart) and the contract is the far side: the fold
+restores and the block dresses.  DEFILE-CANT re-parked (the D32
+precedent): the honest law priced the channel and its mouth for real —
+the mouth's dog-leg demands the wheel-zone width (the canted solve), the
+channel widened to wd 6 so the exhibit is there when it lands; the
+minimal-wheel fold and the piecewise field hold the sweep inside one
+fold's side.  The battery 10/10; PARADE_T30, H_ORDER and every reference
+witness unchanged; the full gate green with the new ORDERS_READ_OK /
+CARD_LINK_OK smoke legs.
+
+
+## D35 — 2026-12-13 — the D34 repair: the pivot-side swing, the three-beat landing, the fenced centering, the D31 pace restored
+
+The user played D34 and returned five failures: the takeoff blobbed into a
+diagonal line, the landing looped and inverted, the width estimate put half
+the formation in the walls (worse than before), the channel course marched
+into the water, and the verification was self-certifying (the bars had been
+moved to fit the output).  Ruled and repaired:
+
+1. **The entry pivot swings AFTER the pivot**: the ranks held the drawn
+   facing while still ON the drawn line but the old ramp completed the
+   swing AT the route's start — every rear rank at a different partial cant
+   on the muster ground fanned the block into a diagonal smear.  The ramp
+   now runs over each rank's FIRST WINDOW ON THE ROAD (`entry = s/w`).
+2. **The landing is three beats**: the bend holds to the goal (the window
+   is ANCHOR-TO-GOAL distance — the arc-based window flipped false on every
+   replan because set_route resets the arcs: the loop); the fold release
+   completes FIRST (its last step re-assigns the men over the drawn
+   lattice — mixing before it scrambles the index spaces: the inversion);
+   then the ranks turn in FRONT FIRST, each gated on the previous rank
+   being within ~a dozen pixels of its final cell, and the standing dress
+   (the anchor parked on the goal) walks the remainder.  SOLO-BOULDERS
+   lands in good order at 90.2 s (historically 64 s by collapse — the
+   extra time is the drill and the user owns that trade).
+3. **The cascade reverts to the D31 pace** (per tick, cohesion-gated,
+   urgency standing): the D34 pacing dressed the corridor SLOWER than the
+   block marched — it reached the gaps still folding.  The user's contract,
+   verbatim: collapse to the width first, then step off.
+4. **The centering is fenced**: the lateral shift applies only where BOTH
+   sides are wall-stopped under the probe cap (a genuine channel) and never
+   past half a frontage — the fence-less shift lunged the block off the
+   route line the A* had cleared, placing slot targets in rock and water.
+5. **The bend placement carries a clearance slide** (static_slots' own
+   idiom): the seam sweep and the centering could still graze a wall.
+6. **The margin lands at 5.0/side** (6.0 folded identically at the defile
+   sizes).  FILE L2's mid-march floor (0.6, recovering to 98.9) is reported
+   to the user, not accepted silently — the deep honest fold's price.
+7. **The hover is a genuine hit**: the cursor inside the selection ring
+   (anchor + bound radius) or a member under the cursor — pick_formation's
+   centroid rule has no distance cap (the 06_input law) and lit the card
+   from across the map.
+8. **The dropdown reads trial_ids()**: the hand-copied TRIALS const had
+   gone stale — DEFILE-CLOSE/FILE/CANT and the turn trio were never
+   selectable (the user could not see CANT); _load routes by the separator.
+9. **The gate discipline**: bars move only with the user's ruling on a law
+   change; the takeoff-ordering, landing-completion, and
+   no-one-in-the-walls gates now encode the user's own reports
+   (tests/drill_gates.rs — the trials AND the courses); NOTHING COMMITS
+   WITHOUT THE USER'S WINDOWED PASS.
+
+Measured: the takeoff gate reads a clean front-to-back cant gradient
+(21/16/11/5 deg at one second, uniform 41 by five, mean_dev <= 10, the
+rear never leads — 0/239 checks); the landing gate completes every case
+within 2.5-9.2 s of the anchor's arrival at facing 0.00 deg off the order
+(TURN-90 21.3->23.8 s, MARCH-TURN 47.1->49.6, SOLO-PLAIN 53.4->55.9,
+SOLO-BOULDERS 81.0->90.2, CHANNEL 80.2->84.7, BOULDERS 68.1->81.3); the
+walls gate reads 0 slot targets and 0 men in impassable ground on
+SOLO-BOULDERS, SOLO-SCATTER, DEFILE-FILE, CHANNEL and BOULDERS.  CLOSE L1
+folds 2 / floor 41 / contact 30%; FILE L1 folds 4 / at-dress 98.9.  The
+smoke gained PICKER_LEG_OK; PARADE_T30, H_ORDER and every witness
+unchanged; the full suite green.
+
+
+## D36 — 2026-12-13 — the A* cleanup pass, the march-through landing, the tempo law, the width holes
+
+The user's windowed pass on D35 returned fourteen findings, and proposed the
+shape of the fix himself: an A* CLEANUP PASS.  In force from D36:
+
+1. **The cleanup pass** (routes.rs `cleanup_route`, SMOOTH only, after the
+   drill-route simplification, the user's spec): vertices closer than
+   max(half-frontage, two rank depths) MERGE when the extended leg clears
+   the ground (column movements separated by a minimum); a near-right turn
+   (60-120 deg) SNAPS to the axis intersection — the tight S becomes
+   90-degree stairsteps, which by the D30 stance law wheel nothing (the
+   SNAKE fix); each interior vertex NUDGES to its gap's centreline (the
+   measured span's midpoint — the straightish line down the middle of runs
+   whose obstacles present different widths).  Every move re-verifies both
+   adjacent legs at the column stance.
+2. **The march-through landing** (the landing v3): the route's final leg
+   runs from the APPROACH EDGE — the point behind the destination,
+   `dest − facing × (half depth + 8)` — through the footprint to the goal,
+   so the column arrives IN the arrival orientation, the ranks within ~a
+   dozen pixels of their cells, and the standing dress moves EVERYONE at
+   once.  The rank-by-rank sweep is retired (it rhombus'd the arrival,
+   sprinted the front rank on small adjustments, delayed FORWARD INTO
+   LINE, and stuck the blob at the destination).  **The reversed
+   leading-edge solver**: at the order, the destination's approach side
+   gets the fit law the leading edge gets at a march's start, mirrored
+   (`fit_lattice_with_approach` — the same ring search, both the footprint
+   and its approach must fit); the destination slides until both fit, else
+   the centre landing is the fallback (the user's ruling: the approach
+   edge — the side the formation marches in from — cannot be pressed
+   against terrain).
+3. **The tempo law**: quick time with no obstacles — full speed under the
+   catch-up governor; ANY drill state (folded or compressed files, a live
+   wheel, a passage the cohort itself yields in) drops the column to HALF
+   SPEED FLAT, no governor; men always full speed.  The seam latches
+   (SEAM_HOLD_S = 0.5 s past the last rank's clearance) — the wheel's
+   duration only, then QUICK TIME returns; the per-tick flapping is dead.
+4. **The width holes**: the fold solve ITERATES to a true fit (fold →
+   pitch → the shape the block actually wears — the min-pitch clamp
+   under-folded L3/L4 into the mountain); the vertex-skip window caps at
+   two rank depths (the half-frontage window at L4 swallowed most of a
+   boulder weave's samples — gaps went undetected on the return trip); and
+   OFF-MAP IS A WALL to the span probe (cell_at clamped, so the field edge
+   read as open ground and the block bunched on it).
+5. **The COLUMN sign**: positive cant = the column swings toward its own
+   LEFT (the fold keeps the swung-flank's sign) — the labels were
+   mirrored; flipped.
+6. **The label ghosts**: the course dropdown's swaps left stale cohort
+   labels past the new roster — the pools clear on _load.
+
+Measured: the takeoff gate (the 21/16/11/5 gradient, the rear never
+leading), the landing gate on six marches (all complete 2.5-9.2 s after
+the anchor's arrival at 0.00 deg off the order; SOLO-PLAIN's through-leg
+0.0 deg off the arrival facing and the dress a single all-at-once handover;
+CHANNEL 119.7 -> 124.1 s under the drill tempo), and the walls gate at
+zero — including GAP-NARROW/BOULDERS to be re-run at L3/L4 by the windowed
+pass.  The defile windows grew to 3600 ticks (the drill tempo halves the
+march — the windows own the length, the gates own the end state); SIDLE's
+mover bar re-pinned to 72 s (the yielding half-speed, measured 67.8).
+CLOSE L1 folds 2 / floor 41.8 / contact 30% / 95.3 s; FILE L1 folds 4 /
+floor 5.0 / at-dress 98.9 / 95.3 s.  PARADE_T30, H_ORDER and every
+reference witness unchanged; the full suite green.  NOT COMMITTED — the
+user's windowed pass rules.
+
+
+## D37 — 2026-12-13 — the sticky route, the transition tempo, the two-leg max probe
+
+The windowed pass on D36 returned three findings: the path changed a lot
+during the march (the bounce), the half-speed outlasted the open/close, and
+GAP-NARROW still under-folded (a quarter in, both sides scraping, tons of
+room left to compress).  In force from D37:
+
+1. **The route is STICKY** (SMOOTH): the periodic REPLAN_TICKS review is
+   retired — replans fire on a fresh order, a real stray, or a deferred
+   plan only.  The cleanup-passed drill route is the march's contract; a
+   mid-march re-draw shifted the vertices, re-latched the centering, and
+   bounced the block.  (The references keep their cadence.)
+2. **The drill tempo is the TRANSITION**: half speed FLAT only while
+   `narrow_fold != narrow_fold_target` (or the extension's pitch is still
+   opening), a live wheel, or an open passage — the steady folded march
+   re-establishes QUICK TIME under the catch-up governor, men always full
+   speed.  Measured on FILE L1: the folding phase crawls, the steady folded
+   march reads 28.9 px/s over a 27.2 base (the governor's own catch-up) —
+   never pinned at half.
+3. **The two-leg max probe** replaces the vertex skip in the width commit:
+   near a vertex, BOTH adjacent legs get their own honest probe and the
+   wider read wins — never the corner's wall-face read (the 17 px that once
+   folded a column to one file), and never a skipped sample (the skip let
+   GAP-NARROW's entrance and exit vertices swallow the whole 64 px passage,
+   so the narrowest ground never measured and the commit folded a quarter).
+4. Measured (GAP-NARROW, the honest commit): L3 folds 16 of 20, L4 folds 16
+   of 24 — the deep narrowing the user asked for, with zero slot targets
+   and zero men in impassable ground across 96k-192k checks (the walls gate
+   now covers GAP-NARROW and BOULDERS at L3/L4).  Route stickiness: 0 swaps
+   on the SOLO-BOULDERS weave (legs 7, fold 0 — the weave needs no fold).
+   Tempo: folding crawls, the steady folded march re-establishes the
+   governor pace.  FILE L2's mid-march floor (0.6) still reported to the
+   user.  NOT COMMITTED — the windowed pass rules.
+
+
+
+
+

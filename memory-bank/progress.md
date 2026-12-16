@@ -1,6 +1,144 @@
 # Progress
 
 
+## Working now (D37 — the sticky route, the transition tempo, the two-leg max probe, 2026-12-13)
+
+- **The route is STICKY** (SMOOTH): the periodic REPLAN_TICKS review retired
+  — replans on fresh/stray/deferred only.  The cleanup-passed drill route is
+  the march's contract; the mid-march re-draws shifted the vertices,
+  re-latched the centering, and bounced the block (the D36 bounce report).
+- **The drill tempo is the TRANSITION**: half speed flat only while folding
+  or extending in motion (or a live wheel / an open passage) — the steady
+  folded march re-establishes quick time under the catch-up governor
+  (measured 28.9 over a 27.2 base on FILE L1, never pinned at half).
+- **The two-leg max probe** replaces the vertex skip in the width commit:
+  near a vertex both adjacent legs probe honestly, the wider read wins —
+  the skip had let GAP-NARROW's entrance/exit vertices swallow the whole
+  passage (the narrowest ground never measured).
+- **Measured**: GAP-NARROW L3 folds 16 of 20, L4 16 of 24 (the deep
+  narrowing the user asked for); zero slot targets/men in impassable ground
+  at L3/L4 on GAP-NARROW and BOULDERS (the walls gate now covers them);
+  route stickiness 0 swaps on the SOLO-BOULDERS weave; FILE L2's floor 0.6
+  (at-dress 98.9) still reported to the user.
+- **NOT COMMITTED** — the user's windowed pass rules.  D37 banked; dev log
+  0.27.  Open: the canted solve (CANT's mouth), the windowed pass on this
+  build, the bench regeneration.
+
+
+## Working now (D36 — the A* cleanup pass, the march-through landing, the tempo law, 2026-12-13)
+
+- **The windowed pass on D35 returned fourteen findings**; the user proposed
+  the shape of the fix.  **The A\* cleanup pass** (routes.rs, SMOOTH): close
+  vertices merge (column movements separated by a minimum), near-right
+  turns snap to axis stairsteps (D30: no wheel through them — the SNAKE
+  fix), and each leg centres in its measured gap (the straightish line down
+  the middle of multi-width runs).
+- **The march-through landing** (the landing v3; the sweep retired): the
+  route targets the APPROACH EDGE — the side the formation marches in from
+  — via the reversed leading-edge solver (`fit_lattice_with_approach`: the
+  destination slides until the footprint AND its approach both fit; the
+  centre landing is the fallback), the final leg marches the column THROUGH
+  the footprint in the arrival orientation, the ranks land within ~a dozen
+  pixels, and DRESS RIGHT, DRESS moves EVERYONE at once (the rhombus, the
+  small-adjustment sprint, the FORWARD INTO LINE delay, the stuck blob: all
+  the sweep's children, gone).
+- **The tempo law**: no obstacles — full speed × the catch-up governor;
+  folded, wheeling, or yielding (the slower of the pair) — HALF SPEED FLAT,
+  no governor; men always full speed.  The seam latches 0.5 s past the last
+  rank's clearance (the speed jitter died); the orders read flips COLUMN
+  LEFT/RIGHT, MARCH → QUICK TIME, MARCH with it.
+- **The width holes**: the fold solve iterates to the shape the block
+  actually wears (the min-pitch clamp under-folded L3/L4 into the
+  mountain); the vertex-skip window caps at two rank depths (L4's
+  half-frontage window skipped most of a boulder weave — the undetected
+  gaps on the return trip); OFF-MAP IS A WALL (the field edge read as open
+  ground and the block bunched on it).
+- **The COLUMN sign was mirrored** (positive cant = a left wheel — flipped);
+  label ghosts on course swaps clear at _load.
+- **The gates** (drill_gates.rs): the takeoff gradient (21/16/11/5 deg at
+  one second, the rear never leading), six-march landing completion
+  (2.5-9.2 s past the anchor's arrival, 0.00 deg off, the through-leg 0.0
+  deg on SOLO-PLAIN, the dress a single handover), zero slot targets/men in
+  walls on the trials and courses.  The defile windows grew to 3600 ticks
+  and SIDLE's bar to 72 s under the drill tempo (both measured).  FILE L2's
+  mid-march floor (0.6, at-dress 98.9) still reported, not waved through.
+- **NOT COMMITTED** — the user's windowed pass rules.  D36 banked (decision
+  log); dev log 0.24-0.26.  Open: the canted solve (CANT's mouth), the L3/L4
+  windowed re-run, the bench regeneration.
+
+
+## Working now (D35 — the D34 repair: the pivot-side swing, the three-beat landing, the fenced centering, 2026-12-13)
+
+- **The user played D34 and broke it open** — takeoff blob, landing
+  loop/inversion, walls worse, the channel in the water, self-certifying
+  verification.  **The repair** (decision log D35): the entry pivot swings
+  AFTER the pivot (`entry = s/w`); the landing is three beats — the
+  anchor-distance window (replan-proof; the arc window reset on every
+  replan: the loop), the fold release completes before any rank mixes (the
+  index-space scramble: the inversion), the front-first rank sweep gated at
+  ~a dozen pixels, the standing dress finishing — the cascade is the D31
+  pace again (collapse to width first, then step off); the centering is
+  fenced to walled channels and half a frontage (the fence-less shift put
+  slot targets in rock and water); the bend placement carries a clearance
+  slide; the margin lands at 5.0/side.
+- **The new drill gates** (`tests/drill_gates.rs`) gate the user's own
+  reports: the takeoff ordering (the front-to-back cant gradient
+  21/16/11/5 deg at one second, the rear never leading), the landing
+  completing in bounded time at the ordered facing on six marches
+  (CHANNEL 80.2->84.7 s, BOULDERS 68.1->81.3, SOLO-BOULDERS 81.0->90.2 —
+  the drill landing costs ~26 s over the old collapse-landing, the user
+  owns that trade), and **zero slot targets/men in impassable ground** on
+  the trials and the courses.
+- **The viewer**: the course dropdown reads `trial_ids()` (the stale
+  hand-copied const had hidden the D28+ trials — CANT was never
+  selectable); _load routes by the separator; the hover is a genuine hit
+  (the ring rule — the centroid pick is uncapped).  The smoke gained
+  ORDERS_READ_OK, CARD_LINK_OK, PICKER_LEG_OK; check.sh greps all three.
+- **The gate discipline is law**: bars move only with the user's ruling;
+  nothing commits without the user's windowed pass.  FILE L2's mid-march
+  floor (0.6, at-dress 98.9) reported, not waved through.  Open: the
+  canted solve (CANT's mouth), the windowed pass, the bench regeneration.
+- D35 banked (decision log); dev log 0.24-0.25.
+
+
+## Working now (D34 — the honest march width, the ordered landing, the marching-orders read, the card links, 2026-12-13)
+
+- **The column movement's two ends, fixed**: the start-of-march now drills
+  (the front rank steps off into the column; the rear ranks walk the drawn
+  line and swing where the first rank swung — the entry pivot), and the
+  final stretch holds the shape to the goal, then turns in rank by rank,
+  front first, settle-gated (the turn-in sweep; D31's flat 150 px release
+  and its wholesale slot hand-out are gone).
+- **The width is honest**: sides-separate spans with the walk's
+  quantisation returned, the body-honest margin (6.0/side), vertex samples
+  skipped, and the latched lateral centering (`_lat_off`) that walks the
+  block into the middle of an off-centre gap — the scraped edge files are
+  gone because there is room on both sides.
+- **The bend law refined**: the piecewise cant field (`march_bearing_at` —
+  per-leg folded cants; boundary ties toward the previous leg's cant, the
+  minimal wheel) killed the two mouth-crush machines (the ±45-boundary
+  cant flip and the close-vertex bearing mush); the fold cascade paces
+  itself (15-tick steps, mean_dev settle-gate) under the D33 urgency
+  override.  DEFILE-CLOSE re-carved/re-lawed (L1 folds 2, floor 45.3,
+  contact 35%); DEFILE-FILE re-lawed (L1 folds 4, at-dress 98.9); DEFILE-
+  CANT re-parked (the honest mouth swing = the canted-solve open piece;
+  channel wd 6).
+- **The player-facing slice**: `orders.rs` — the marching-orders read per
+  state (HALT / QUICK TIME, MARCH / COLUMN LEFT/RIGHT, MARCH / CLOSE,
+  MARCH / EXTEND, MARCH / OPEN RANKS, MARCH / FORWARD INTO LINE, MARCH /
+  DRESS RIGHT, DRESS / MARK TIME, MARCH; two lines when composed) through
+  the bridge's `formation_orders`; the viewer draws them along the block's
+  screen-highest edge (tilt ≤ 45° by construction, the cohort's colour).
+  **Card links**: click a card → select (shift/ctrl toggles); hover the
+  field → the card highlights.  The smoke gained ORDERS_READ_OK and
+  CARD_LINK_OK; check.sh greps both.
+- The full gate green; PARADE_T30, H_ORDER and every reference witness
+  unchanged; the suite green including the new orders_text gate and the
+  probe_cant SCRATCH harness.  D34 banked (decision log); dev log 0.24.
+  Open: the canted solve (CANT's mouth), the windowed-editor pass for the
+  D34 visuals, the bench regeneration.
+
+
 ## Working now (D29–D33 — the drill route, the shear-paced wheel, the front rank; SMOOTH the default, 2026-12-13)
 
 - **The corridor law + the stance + the committed width + the propagating

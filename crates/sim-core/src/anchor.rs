@@ -67,14 +67,35 @@ impl Battle {
             let (bx, by) = r[i];
             l[i] = l[i - 1] + ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt();
         }
+        // D36 the march-through: the approach edge waypoint goes before the goal — the final leg marches through the destination footprint in the arrival orientation (the ground validated at the order by the reversed leading-edge solver)
+        if let Some(ap) = f._approach {
+            let n = r.len();
+            if n >= 2 {
+                let goal = r[n - 1];
+                let d = ((goal.0 - ap.0).powi(2) + (goal.1 - ap.1).powi(2)).sqrt();
+                let prev = r[n - 2];
+                let dp = ((ap.0 - prev.0).powi(2) + (ap.1 - prev.1).powi(2)).sqrt();
+                if d > 8.0
+                    && dp > 8.0
+                    && crate::movement::line_walkable(&core.field, ap.0, ap.1, goal.0, goal.1, 0.0)
+                {
+                    let idx = n - 1;
+                    r.insert(idx, ap);
+                    l.resize(r.len(), 0.0);
+                    for k in idx..r.len() {
+                        let a = r[k - 1];
+                        let b = r[k];
+                        l[k] = l[k - 1] + ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+                    }
+                }
+            }
+        }
         f._route = Some(r);
         f._route_len = Some(l);
         f._route_s = 0.0;
         f._route_off = 0.0;
-        // D31 law A: the march width commits for the WHOLE movement at plan time (SMOOTH only — the references march at their drawn width)
-        if core.movement_style == crate::styles::Style::Smooth {
-            Battle::commit_march_width(core, world, fi);
-        }
+        f._lat_off = None; // D38: the centering retired with the commit — stays None
+        f._react_wait.clear(); // D38r: a new route re-latches the wait points fresh
     }
 
     /// 03_sim.js _pursue — nearest leg, one-way progress, the look-ahead point;
@@ -221,10 +242,12 @@ impl Battle {
                 let f = form_mut(core, world, fi);
                 f._prev_goal = Some(goal_now);
             }
-            // reviewed every REPLAN_TICKS, each block in its own tick
-            let f_id = form(core, world, fi).id;
-            let review = core.tick % cfg::REPLAN_TICKS as u64
-                == ((f_id as u64 * 11) % cfg::REPLAN_TICKS as u64);
+            // D36: reviewed every REPLAN_TICKS, each block in its own tick — but NOT for SMOOTH (D37): the cleanup-passed drill route is the march's contract, and a mid-march re-draw shifted the vertices, re-latched the centering, and bounced the block.  SMOOTH replans on a fresh order, a real stray, or a deferred plan.
+            let review = core.movement_style != crate::styles::Style::Smooth && {
+                let f_id = form(core, world, fi).id;
+                core.tick % cfg::REPLAN_TICKS as u64
+                    == ((f_id as u64 * 11) % cfg::REPLAN_TICKS as u64)
+            };
             let stray = {
                 let f = form(core, world, fi);
                 f.path.is_some()
@@ -354,18 +377,27 @@ impl Battle {
             // JS `Math.sqrt(...) || 1` — a zero-guard, not a clamp
             let d_raw = (dx * dx + dy * dy).sqrt();
             let d = if d_raw == 0.0 { 1.0 } else { d_raw };
-            let (f_speed, pending, creep, seam) = {
+            let (f_speed, pending, creep) = {
                 let f = form(core, world, fi);
-                (f.speed, f._plan_pending, f.creep_mul, f._seam_slow)
+                (f.speed, f._plan_pending, f.creep_mul)
             };
-            // D27 GOVERNED: the governor's cruise factor scales the whole pace; 0 is the not-set default of the other styles (BASE etc. never write it — their march is at full pace)
-            let creep_eff = if creep > 0.0 { creep } else { 1.0 };
-            // D33: the column takes the wheel at a walk — the anchor eases while a bend seam is live (styles.rs sets the flag; 0 is the not-set default)
-            let seam_eff = if seam > 0.0 { seam } else { 1.0 };
-            let v_full = f_speed * cfg::WALK_ANCHOR * terr * creep_eff * seam_eff;
+            // D38 THE TEMPO LAW: the column ALWAYS cruises at full speed under the catch-up governor — the reactive march's waiting men stand ON target (cohesion holds), the follow/queue men hand their dip to the governor through cohesion, and the re-form sprints full speed.  The ONE half-speed case is the passage of lines: the slower of the pair yields at half pace (the drill's own rule).  The fold/seam machinery is retired (D38).
+            let drill_slow = {
+                let f = form(core, world, fi);
+                f.pass_k > 0.05 || f.lane_k > 0.05
+            };
+            let pace_mul = if drill_slow { cfg::SEAM_SLOW } else { 1.0 };
+            let creep_eff = if drill_slow {
+                1.0
+            } else if creep > 0.0 {
+                creep // D27 GOVERNED: the in-place fraction scales the cruise; 0 is the not-set default
+            } else {
+                1.0
+            };
+            let v_full = f_speed * cfg::WALK_ANCHOR * terr * pace_mul * creep_eff;
             let v_stop = (2.0 * (v_walk / cfg::ANCHOR_DECEL) * (d_rem - 0.3).max(0.0)).sqrt()
-                * creep_eff.sqrt()
-                * seam_eff.sqrt();
+                * pace_mul.sqrt()
+                * creep_eff.sqrt();
             let v = if pending {
                 0.0
             } else {
@@ -414,8 +446,8 @@ impl Battle {
                 f.narrow_fold = 0;
                 f.narrow_fold_target = 0;
                 f.narrow_pitch = f.spacing;
-            } else if d_now < 150.0 {
-                // D31 law A: the release window — the commit's TARGET drops before the landing and the settle-gated cascade walks the restoration (the snap above is the backstop)
+            } else if Self::in_turn_in_window(core, world, fi) {
+                // D31 law A → D34: the release window is the TURN-IN window — the remaining route can no longer hold the block's own depth (the final stretch), not a flat 150 px.  The commit's TARGET drops and the settle-gated cascade walks the restoration while the rank-by-rank turn-in runs (the snap above is the backstop)
                 let f = form_mut(core, world, fi);
                 f.narrow_fold_target = 0;
             }
@@ -451,6 +483,9 @@ impl Battle {
             f.narrow_pitch = f.spacing;
             f.narrow_fold = 0;
             f.narrow_fold_target = 0;
+            f._approach = None;
+            f._lat_off = None;
+            f._react_wait.clear();
             f.facing = f.lat_facing;
             f.narrow_cant = 0.0;
             f.dirty = true;

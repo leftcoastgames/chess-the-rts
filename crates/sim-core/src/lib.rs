@@ -15,6 +15,7 @@ pub mod layout;
 pub mod math;
 pub mod movement;
 pub mod names;
+pub mod orders;
 pub mod passage;
 pub mod rng;
 pub mod routes;

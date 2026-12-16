@@ -108,6 +108,15 @@ fi
 if ! grep -q 'HUD_LEG_OK' /tmp/cts_orders.log; then
   echo "the HUD leg failed (cards/strength/help); log:"; tail -20 /tmp/cts_orders.log; exit 1
 fi
+if ! grep -q 'ORDERS_READ_OK' /tmp/cts_orders.log; then
+  echo "the D34 orders-read leg failed; log:"; tail -20 /tmp/cts_orders.log; exit 1
+fi
+if ! grep -q 'CARD_LINK_OK' /tmp/cts_orders.log; then
+  echo "the D34 card-link leg failed (card click select / field hover highlight); log:"; tail -20 /tmp/cts_orders.log; exit 1
+fi
+if ! grep -q 'PICKER_LEG_OK' /tmp/cts_orders.log; then
+  echo "the D34r picker leg failed (trial_ids ladder + separator routing); log:"; tail -20 /tmp/cts_orders.log; exit 1
+fi
 if ! grep -q 'PICK_LEG_OK' /tmp/cts_orders.log; then
   echo "the preview leg failed (pick_ground/space arm); log:"; tail -20 /tmp/cts_orders.log; exit 1
 fi

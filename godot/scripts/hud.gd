@@ -49,6 +49,9 @@ func refresh_cards(sim: SimHost) -> void:
 			## hover a card → its cohort lights up on the field
 			card.mouse_entered.connect(ctrl.set_hover.bind(fi))
 			card.mouse_exited.connect(ctrl.set_hover.bind(-1))
+			## D34: click a card → that cohort selects (the mirror of clicking
+			## it on the field; shift/ctrl toggles it in or out of the selection)
+			card.gui_input.connect(_on_card_input.bind(fi))
 			_cards[fi] = card
 	for fi in _cards:
 		_update_card(_cards[fi], sim, fi)
@@ -56,6 +59,29 @@ func refresh_cards(sim: SimHost) -> void:
 ## Live card count (the smoke asserts it).
 func card_count() -> int:
 	return _cards.size()
+
+## D34: the card's gui_input — a left press selects that cohort (shift/ctrl
+## toggles it in or out of the selection), exactly the field-click semantics.
+func _on_card_input(event: InputEvent, fi: int) -> void:
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.shift_pressed or event.ctrl_pressed:
+			if ctrl.selected.has(fi):
+				ctrl.selected.erase(fi)
+			else:
+				ctrl.selected[fi] = true
+		else:
+			ctrl.select_only(fi)
+
+## D34: the click path the smoke drives — the same selection the gui_input
+## handler runs, without synthesizing a mouse event.
+func click_card(fi: int) -> void:
+	ctrl.select_only(fi)
+
+## D34: whether the card for fi is carrying the hover highlight (the field
+## hover sets ctrl.hovered; the mirror of the card hover lighting the field).
+func card_is_highlighted(fi: int) -> bool:
+	return ctrl.hovered == fi and _cards.has(fi)
 
 ## Flips the help overlay.
 func toggle_help() -> void:
@@ -71,6 +97,9 @@ func _style_card(card: PanelContainer, army: int) -> void:
 ## Refreshes one card's sprite, counts, state line and bars.
 func _update_card(card: PanelContainer, sim: SimHost, fi: int) -> void:
 	var tint: Color = Palette.cohort_color(sim.formation_army(fi), sim.formation_color_id(fi))
+	## D34: the card brightens while the mouse hovers its cohort — either
+	## direction (the card itself, or the field under the cursor)
+	card.self_modulate = Color(1.28, 1.28, 1.28) if ctrl.hovered == fi else Color.WHITE
 	## the big sprite: the dominant type's atlas cell, army-tinted
 	var at := AtlasTexture.new()
 	at.atlas = ATLAS

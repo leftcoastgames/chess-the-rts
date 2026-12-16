@@ -305,8 +305,27 @@ pub struct Formation {
     pub _at_foe: bool,
     /// JS `_creepMul` — the stall-creep pace factor
     pub creep_mul: f64,
-    /// D33: the seam-slow cruise factor (SEAM_SLOW while a bend seam is live; 0.0 = full pace — the not-set default, like creep_mul)
-    pub _seam_slow: f64,
+    /// D36: the seam's latch — `_seam_live` is this tick's raw read (bend_slots), `_seam_hold` the seconds of half-speed remaining (latched 0.5 s past the last live read, so the pace cannot flap while a wheel's tail clears).  The drill tempo reads the hold; the walk-pace law lives in march_anchor.
+    pub _seam_live: bool,
+    pub _seam_hold: f64,
+    /// D38 THE REACTIVE MARCH: true while any man waits, follows, or queues — the orders read's REFORM line and the honest cohesion reading ride it
+    pub _reacting: bool,
+    /// D38r: the per-slot WAIT latch — the wall-face point computed once the tick a man first blocks (NaN = none); the target is stationary while he waits, so he stands instead of pressing
+    pub _react_wait: Vec<(f64, f64)>,
+    /// D36 the march-through: the approach edge waypoint — the point behind
+    /// the destination (opposite the arrival facing) that the column reaches
+    /// in stance before marching THROUGH the footprint to the goal, so the
+    /// ranks arrive in the arrival orientation within ~a dozen pixels and
+    /// the standing dress finishes ("DRESS RIGHT, DRESS").  Set at the order
+    /// when the approach ground fits (the reversed leading-edge solver);
+    /// None = the fallback centre landing.
+    pub _approach: Option<(f64, f64)>,
+    /// D34: the latched lateral centering (the commit's per-sample shift that
+    /// centres the block in the gap it must thread: `Some((step, offs))` —
+    /// the sample arc step and one offset per sample, +toward the route's own
+    /// right).  The old block rode the route line whether or not the gap was
+    /// centred on it — the shallow side's files scraped the wall.
+    pub _lat_off: Option<(f64, Vec<f64>)>,
     /// JS `_stallY` — the stall-clock anchor's y (with `_stallX`)
     pub _stall_y: Option<f64>,
     /// JS `enemyGap` — edge-to-edge distance to the nearest enemy (plan 03)
@@ -367,7 +386,12 @@ impl Formation {
             foe_near: None,
             _at_foe: false,
             creep_mul: 0.0,
-            _seam_slow: 0.0,
+            _seam_live: false,
+            _seam_hold: 0.0,
+            _reacting: false,
+            _react_wait: Vec::new(),
+            _approach: None,
+            _lat_off: None,
             _stall_y: None,
             enemy_gap: 9999.0,
             in_contact_t: 0.0,

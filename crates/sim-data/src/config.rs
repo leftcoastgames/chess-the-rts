@@ -76,19 +76,20 @@ pub mod cfg {
 
     // D29 — the SMOOTH corridor: the in-flight pitch compression and the fold (narrow by the minimum necessary)
     pub const NARROW_LOOK_T: f64 = 2.0; // the corridor look-ahead, in seconds of march
-    pub const NARROW_MARGIN: f64 = 2.0; // the skin taken off the corridor's width, per side
+    pub const NARROW_MARGIN: f64 = 5.0; // the skin taken off the corridor's width, per side (D34: the body's radius plus walk slack — the old 2.0 let edge files scrape the walls; the walk's own quantisation is subtracted at the source)
     pub const NARROW_WIDEN: f64 = 1.15; // the corridor must clear the next-wider shape by this factor before it unfolds
     pub const NARROW_PITCH_RATE: f64 = 20.0; // px/s the lateral pitch compresses or opens
     pub const NARROW_CANT_STEP: f64 = 0.26; // the candidate cant step, rad (~15 degrees)
     pub const NARROW_STANCE_DEADBAND: f64 = 0.14; // the march within this angle of an edge axis runs without a wheel (~8 degrees)
     pub const BEND_BLEND_RANKS: f64 = 0.5; // the bend's seam blend, in rank depths — the arc window's floor (D32)
     pub const BEND_BLEND_FRONT: f64 = 0.5; // the seam window as a fraction of the FRONTAGE — the classic wheel's tempo: the swing spreads over the outer man's own sweep distance (D33)
-    pub const SEAM_SLOW: f64 = 0.5; // the column takes the wheel at a walk — the anchor's cruise multiplier while a bend seam is live (D33)
+    pub const SEAM_SLOW: f64 = 0.5; // the drill tempo's flat half-speed multiplier (D36: obstacles, a live wheel, a passage — half speed, no governor)
+    pub const SEAM_HOLD_S: f64 = 0.5; // how long the seam latch keeps the drill tempo after the last rank clears the wheel (the flapping killer)
     pub const NARROW_SKEW_MIN: f64 = 0.35; // the constriction skew (rad, ~20 deg) beyond which the block wheels to the gap's axis instead of folding
     pub const NARROW_CANT_RATE: f64 = 0.6; // rad/s the footprint wheels to the gap's skew
     pub const NARROW_LOOK_MIN: f64 = 160.0; // the look-ahead floor, px (the fold needs march room to re-form)
 
-    // P16 — the passage of lines (styles.rs / passage.rs): a standing cohort opens lanes for a genuine passer, the passer extends its files; every place walks at PASS_OPEN_V, and opens exactly when that walk just fits before the passer's body arrives
+    // D36 — the drill landing: the march-through (the approach edge waypoint at the order; the column marches THROUGH the footprint and the standing dress moves everyone at once) P16 — the passage of lines (styles.rs / passage.rs): a standing cohort opens lanes for a genuine passer, the passer extends its files; every place walks at PASS_OPEN_V, and opens exactly when that walk just fits before the passer's body arrives
     pub const PASS_EXT: f64 = 1.0; // the passer's files open to pitch ×(1 + this)
     pub const PASS_OPEN_V: f64 = 24.0; // px/s a place walks out at (the men keep it)
     pub const PASS_CLEAR: f64 = 1.6; // skin beyond body contact before a place counts as "on the road"
