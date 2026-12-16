@@ -1,6 +1,8 @@
-# chess_the_rts — Editing Conventions & Rules
+# chess-the-rts — Editing Conventions & Rules
 
 **mode: archive**
+
+class: game
 
 > **The AI editing quick-reference for this repo.**  Rules to follow when
 > editing code + the standards that keep the port faithful.
@@ -9,7 +11,7 @@
 > For the record, `docs/dev_log.md`.
 >
 > The universal law lives in `AGENTS.md` (the shared standards file this
-> repo symlinks). This file adds chess_the_rts's specifics. The repo sits
+> repo symlinks). This file adds chess-the-rts's specifics. The repo sits
 > in the speculative lane: mode `archive` — read-only plus housekeeping
 > unless the human revives it.
 

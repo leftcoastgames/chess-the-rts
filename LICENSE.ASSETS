@@ -1,0 +1,15 @@
+# LICENSE.ASSETS — chess-the-rts
+
+Code: GPL-3.0-or-later (see `LICENSE`). Self-made assets: CC-BY-SA-4.0
+(full text: the standards tree, `licenses/CC-BY-SA-4.0.txt`).
+
+## Attribution table
+
+| Asset | Source / author | License | Notes |
+|:---|:---|:---|:---|
+| `godot/assets/glyph_font.ttf` | extracted from this repo's archived prototype (`docs/reference/js-prototype/unicode-field-battle.html`) by `tools/extract_font.mjs` | CC-BY-SA-4.0 (self-made) | the prototype is this repo's own work |
+| `godot/assets/unit_atlas.png` | baked by this repo's tooling (`tools/bake_atlas.sh` → `tests/bake_atlas.gd`) | CC-BY-SA-4.0 (self-made, generated) | re-bake after a roster/glyph change |
+| `godot/icon.svg` | Godot Engine's default project icon | MIT (Godot Engine contributors) | replace or redraw whenever the project gets a face |
+
+Third-party assets keep their own license — none ship today. Never
+relicense third-party work; add a row here before anything new ships.
