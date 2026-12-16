@@ -1,0 +1,45 @@
+name: CI
+
+# The gate mirrors tools/check.sh (fmt → comment law → clippy → tests →
+# boundary audit); the headless Godot smoke runs locally via check.sh —
+# CI runs the import instead.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    name: check (fmt, comment law, clippy, tests, boundary)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Comment law + project map
+        run: node tools/projectmap.mjs --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --quiet -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --quiet
+      - name: Boundary audit (sim crates never depend on godot)
+        run: |
+          if cargo tree -p sim-core -p sim-data -e normal --no-dedupe 2>/dev/null | grep -qi 'godot'; then
+            echo "BOUNDARY LAW VIOLATION: a sim crate depends on godot" >&2
+            exit 1
+          fi
+          echo "boundary clean"
+
+  secrets:
+    uses: leftcoastgames/standards/.github/workflows/secrets-scan.yml@main
+
+  standards:
+    uses: leftcoastgames/standards/.github/workflows/standards-check.yml@main

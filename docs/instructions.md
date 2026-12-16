@@ -1,10 +1,17 @@
 # chess_the_rts — Editing Conventions & Rules
 
+**mode: archive**
+
 > **The AI editing quick-reference for this repo.**  Rules to follow when
 > editing code + the standards that keep the port faithful.
-> For the *what*, see `memory-bank/projectbrief.md`.  For the *stack*, see
-> `memory-bank/techContext.md`.  For rulings, `memory-bank/decision-log.md`.
+> For the *what*, see `docs/projectbrief.md`.  For the *stack*, see
+> `docs/techContext.md`.  For rulings, `docs/decisions.md`.
 > For the record, `docs/dev_log.md`.
+>
+> The universal law lives in `AGENTS.md` (the shared standards file this
+> repo symlinks). This file adds chess_the_rts's specifics. The repo sits
+> in the speculative lane: mode `archive` — read-only plus housekeeping
+> unless the human revives it.
 
 ---
 
@@ -63,14 +70,15 @@
   `bridge: …`, `tools: …`, `docs: …`, `foundation: …`).
 - The gate must be green at every pushed commit.
 
-## 5. Memory-bank maintenance (condensed)
+## 5. Memory maintenance (condensed)
 
-- **Decision** → `memory-bank/decision-log.md` at the moment of ruling (dated,
+- **Decision** → `docs/decisions.md` at the moment of ruling (dated,
   with the why).
-- **State** (what the code IS) → `memory-bank/projectMap.md` / `techContext.md`;
-  **activity** (what we're DOING) → `activeContext.md` / `progress.md`.
-- Don't update for uncommitted WIP or opinion/discussion.  When unsure: state →
-  projectMap, activity → activeContext.
+- **State** (what the code IS) → `docs/PROJECT_MAP.md` (generated) /
+  `docs/techContext.md`;  **activity** (what we're DOING) →
+  `docs/current_plan.md`.
+- Don't update for uncommitted WIP or opinion/discussion.  When unsure:
+  state → PROJECT_MAP, activity → current_plan.
 
 ## 6. Bugs-if-broken (verify on every edit)
 
