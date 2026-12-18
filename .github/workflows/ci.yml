@@ -1,13 +1,17 @@
 name: CI
 
 # The gate mirrors tools/check.sh (fmt → comment law → clippy → tests →
-# boundary audit); the headless Godot smoke runs locally via check.sh —
-# CI runs the import instead.
+# boundary audit); the headless Godot import runs here too — it catches
+# a broken view compile before the merge, the gameplay smoke stays
+# local via check.sh.
 
 on:
   push:
     branches: [main]
   pull_request:
+
+env:
+  GODOT_VERSION: "4.8"
 
 jobs:
   check:
@@ -21,7 +25,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version-file: .nvmrc
       - name: Format
         run: cargo fmt --all -- --check
       - name: Comment law + project map
@@ -37,6 +41,13 @@ jobs:
             exit 1
           fi
           echo "boundary clean"
+
+      - name: Set up Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: ${{ env.GODOT_VERSION }}
+      - name: Godot import (headless — the view must compile)
+        run: godot --headless --import --path godot
 
   secrets:
     uses: leftcoastgames/standards/.github/workflows/secrets-scan.yml@main

@@ -113,6 +113,13 @@ Style dropdown.  Next: the drill handbook's scheduler and training mask
 (02f), then combat/morale (plan 03) — see `docs/plans/` and
 `docs/dev_log.md`.
 
+## Credits
+
+chess-the-rts is built by Corey Dunaway (corey@dunaway.io) — the Rust
+port of the archived JS prototype; asset attribution lives in
+[`LICENSE.ASSETS`](LICENSE.ASSETS). The fleet conventions live in the
+[standards repo](https://github.com/leftcoastgames/standards).
+
 ## License
 
 Code: GPL-3.0-or-later (`LICENSE`). Self-made assets: CC-BY-SA-4.0

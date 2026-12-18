@@ -6,8 +6,8 @@ class: game
 
 > **The AI editing quick-reference for this repo.**  Rules to follow when
 > editing code + the standards that keep the port faithful.
-> For the *what*, see `docs/projectbrief.md`.  For the *stack*, see
-> `docs/techContext.md`.  For rulings, `docs/decisions.md`.
+> For the *what*, see `docs/project-brief.md`.  For the *stack*, see
+> `docs/tech-context.md`.  For rulings, `docs/decisions.md`.
 > For the record, `docs/dev_log.md`.
 >
 > The universal law lives in `AGENTS.md` (the shared standards file this
@@ -68,8 +68,10 @@ class: game
 
 ## 4. Commit style
 
-- `scope: description` — short subject, present tense (`sim: …`, `godot: …`,
-  `bridge: …`, `tools: …`, `docs: …`, `foundation: …`).
+- The universal law governs (AGENTS.md §7): conventional prefixes from
+  the closed type list, optionally scoped — `fix(sim): …`,
+  `feat(godot): …`, `docs(bridge): …`. The old bare `scope: description`
+  style retires.
 - The gate must be green at every pushed commit.
 
 ## 5. Memory maintenance (condensed)
