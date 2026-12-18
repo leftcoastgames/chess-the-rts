@@ -24,6 +24,7 @@ Thumbs.db
 *.swp
 *.swo
 *~
+.vscode/settings.json
 godot/extension_api.json
 
 # ── Experiments ─────────────────────────────────────────────
