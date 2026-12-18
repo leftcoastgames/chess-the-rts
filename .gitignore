@@ -33,3 +33,10 @@ experimental/
 # ── Bench scratch (the movement_bench smoke writes its CSV at the crate root) ──
 crates/sim-core/movement_bench.csv
 crates/sim-core/movement_bench.md
+nohup.out
+*.log
+*.pyc
+.coverage
+.coverage.*
+coverage.xml
+**/*.rs.bk
