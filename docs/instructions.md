@@ -80,9 +80,10 @@ class: game
   with the why).
 - **State** (what the code IS) → `docs/PROJECT_MAP.md` (generated) /
   `docs/techContext.md`;  **activity** (what we're DOING) →
-  `docs/current_plan.md`.
+  the issue tracker (`gh issue list`; ruled 2026-12-18 — the retired
+  `docs/current_plan.md` is the stub pointer).
 - Don't update for uncommitted WIP or opinion/discussion.  When unsure:
-  state → PROJECT_MAP, activity → current_plan.
+  state → PROJECT_MAP, activity → the tracker.
 
 ## 6. Bugs-if-broken (verify on every edit)
 
