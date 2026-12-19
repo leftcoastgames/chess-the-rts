@@ -933,3 +933,11 @@ room left to compress).  In force from D37:
 
 
 
+## D38 — 2026-12-19 — The repo moves to the experimental lane
+
+Owner ruling: chess-the-rts joins the new `experimental/` lane and
+declares `mode: experimental` — no specific shape in mind. The lane
+and the tag are all that changes: the full flow (roadmap → issue →
+branch → PR → merge) and every gate still apply. The stale
+`mode: archive` line is retired by this ruling.
+
