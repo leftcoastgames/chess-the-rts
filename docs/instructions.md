@@ -4,6 +4,8 @@
 
 class: game
 
+gates: tests on, map on, comments on, a11y stub(#9), credits on
+
 > **The AI editing quick-reference for this repo.**  Rules to follow when
 > editing code + the standards that keep the port faithful.
 > For the *what*, see `docs/project-brief.md`.  For the *stack*, see

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # check.sh — THE GATE.  Nothing lands that doesn't pass this.
-# fmt → clippy → tests → boundary audit → headless Godot smoke.
+# fmt → comment law + map → clippy → tests → boundary audit → credits
+# → headless Godot smoke; the a11y stub announces its hand-roll.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -130,5 +131,11 @@ done
 if grep -Eq 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_orders.log; then
   echo "errors in an 02e leg; log:"; grep -Ei 'error|mismatch' /tmp/cts_orders.log | head -10; exit 1
 fi
+
+echo "── credits (the attribution ledger) ──"
+python3 tools/asset_attribution_check.py
+
+echo "── a11y stub ──"
+echo "STUB: a11y — adopt the godot audit (#9)"
 
 echo "GATE GREEN"
