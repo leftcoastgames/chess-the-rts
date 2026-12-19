@@ -1,6 +1,6 @@
 # chess-the-rts — Editing Conventions & Rules
 
-**mode: archive**
+**mode: experimental**
 
 class: game
 
@@ -14,8 +14,8 @@ gates: tests on, map on, comments on, a11y stub(#9), credits on
 >
 > The universal law lives in `AGENTS.md` (the shared standards file this
 > repo symlinks). This file adds chess-the-rts's specifics. The repo sits
-> in the speculative lane: mode `archive` — read-only plus housekeeping
-> unless the human revives it.
+> in the experimental lane: mode `experimental` — no specific shape in
+> mind; the full flow and every gate still apply.
 
 ---
 
