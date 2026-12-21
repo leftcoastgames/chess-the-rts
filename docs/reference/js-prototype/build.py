@@ -6,9 +6,9 @@ top, and no external resources — no Phaser, no network, no build step for the 
 """
 import pathlib
 
-ROOT = pathlib.Path("~/my-project")
-GAME = ROOT / "scripts" / "game"
-OUT = ROOT / "download" / "unicode-field-battle.html"
+ROOT = pathlib.Path(__file__).resolve().parent      # this dir — the modules sit beside the script
+GAME = ROOT
+OUT = ROOT / "unicode-field-battle.html"
 
 GAME_FILES = [
     "01_util.js", "02_data.js", "03_sim.js", "03b_battle.js",
@@ -22,7 +22,7 @@ def js_payload(path: pathlib.Path) -> str:
     return src.replace("</script", "<\\/script").replace("<!--", "<\\!--")
 
 
-font_js = (ROOT / "scripts" / "vendor" / "00_font.js").read_text()
+font_js = (ROOT / "vendor" / "00_font.js").read_text()
 font_js = font_js.replace("</script", "<\\/script")
 
 game_js = "\n\n".join(js_payload(GAME / f) for f in GAME_FILES)
