@@ -32,14 +32,14 @@
   `~/.var/app/io.github.MakovWait.Godots/data/godot/app_userdata/Godots/versions/Godot_v4_7_2-stable_linux_x86_64/Godot_v4.7.2-stable_linux.x86_64`
   (`tools/godot_headless.sh` resolves it; `GODOT_BIN` overrides)
 - Node v24.23.0 — reference-vector generation only (the JS parity pins)
-- cargo 1.93.0; `gitea` SSH alias → lab-host:2222, user `git`
-- Remotes: `origin` = `gitea:owner/chess_the_rts.git` (fetch) + dual push
-  (gitea, `git@github.com:leftcoastgames/chess_the_rts.git`) — knkn pattern.
-  **VERIFY BOTH after every push** (`git ls-remote` on each URL): a failed
-  first push URL does not fail the push command, and its result is not
-  retried by the next one (founding-session lesson, 2026-12-07)
-- **Repo-local git identity `Corey Dunaway <corey@dunaway.io>`** — the global
-  config is the Gmail identity; never rely on it here
+- cargo 1.93.0
+- Remotes: `origin` = GitHub `git@github.com:leftcoastgames/chess-the-rts.git`
+  (canonical) + a read-only gitea pull-mirror alias (`gitea`; topology +
+  credentials in `shared/gitea.env` — the fleet standard, ruled 2026-12-19).
+  The mirror is poked via its API after merges; its 10-minute pull catches
+  up regardless.
+- **Repo-local git identity `Corey Dunaway <corey@dunaway.io>`** — the only
+  allowed email fleet-wide; never rely on global config
 - Prototype archive: `docs/reference/js-prototype/` — read-only; the JS
   prototype was a working copy, its tests are NOT part of this repo's contract
   (ruling D3)

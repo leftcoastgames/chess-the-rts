@@ -40,3 +40,6 @@ nohup.out
 .coverage.*
 coverage.xml
 **/*.rs.bk
+
+# Agent scratch (generated) — never tracked
+memory-bank/
