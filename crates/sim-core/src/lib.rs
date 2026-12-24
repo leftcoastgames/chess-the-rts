@@ -6,6 +6,7 @@
 
 pub mod anchor;
 pub mod battle;
+pub mod combat;
 pub mod contacts;
 pub mod courses;
 pub mod field;

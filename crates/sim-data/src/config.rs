@@ -39,6 +39,20 @@ pub mod cfg {
     pub const MAX_ACC: f64 = 0.95;
     pub const MIN_ACC: f64 = 0.05;
 
+    // D39–D45 — plan 03: the pressure combat model (design 01, revision 3); first-tranche values — every re-tune is a measured, decision-ruled change with a dev_log entry (the ONE table law)
+    pub const KILL_K: f64 = 0.005; // the per-hit kill chance coefficient (D40: chance = KILL_K × applied pressure / target per-man capacity) — 0.02 halved twice against the measured press-course rate (dev_log 0.28): the low-lethality law
+    pub const VULN_K: f64 = 6.0; // the vulnerable rate multiplier vs routing/broken targets (consumed by 03d/03e)
+    pub const PRESS_SHOVE: f64 = 2.0; // the enemy contact-split bias at full pressure-fraction difference (D39/D40)
+    pub const PRESS_RECOVER: f64 = 0.08; // gauge recovery, fraction of capacity per second, off the line (canon 01 §2)
+    pub const PRESS_HOLD_T: f64 = 0.6; // the in-contact hold a blow refreshes (the 03b meleeAttack value)
+    pub const ACQUIRE_R: f64 = 90.0; // melee acquisition reach (03b acquire)
+    pub const VET_HIT: f64 = 0.08; // to-hit per veterancy step (03b meleeAttack; vet = kills >> 1, cap 3)
+
+    // D44 — the cadence bases: interval = CLASS_BASE × weight (the ladders the guideline)
+    pub const CAD_MELEE: f64 = 1.2; // s per blow, melee at weight 1.0
+    pub const CAD_CAVALRY: f64 = 0.9; // s per blow, cavalry at weight 1.0
+    pub const CAD_RANGED: f64 = 3.2; // s per shot, ranged at weight 1.0
+
     // movement — a deliberate pace; the block walks slower than its men so that holding a slot never requires running.
     pub const WALK_ANCHOR: f64 = 0.85;
     pub const SIDE_ANCHOR: f64 = 0.72;
