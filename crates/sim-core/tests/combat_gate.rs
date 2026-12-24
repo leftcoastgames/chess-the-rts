@@ -80,7 +80,7 @@ fn the_standing_rooks_hold_the_wall() {
     let (h, peak_pawn, peak_rook, dead) = run_press(2400);
     let _ = h;
     assert!(peak_pawn >= 0.5, "the pawn gauge engages: {}", peak_pawn);
-    assert!(peak_rook >= 0.5, "the rook gauge engages: {}
+    assert!(peak_rook >= 0.5, "the rook gauge engages: {}", peak_rook);
     let mut b = press_course();
     let rook_start = men_mean_x(&b, 1);
     for _ in 0..2400 {
