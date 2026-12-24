@@ -152,8 +152,8 @@ possible later: cohort resolution needs a cohort-level entity to hang it on.
    replaced with idiomatic bevy_ecs whenever they get in the way of future
    development, via a recorded decision, verified against the behavioral
    gates. The inventory lives in techContext ("the JS-assumption debt list").
-4. **Iteration beyond the initial port will change the expectations of
-   the game's behavior.** The prototype is reference, not law — FIELD arrivals,
+4. **Iteration beyond the initial port will change the expectations of the
+   game's behavior.** The prototype is reference, not law — FIELD arrivals,
    balance, feel: the numbers are ours now.
 During the 02a migration the byte fixtures remain the preferred *diagnostic*
 (a refactor should change nothing); a red fixture is information, not failure
@@ -245,7 +245,7 @@ note; (3) none starts before the plan that owns it.
 
 The user ruled the contrast model after the light-red army got lost against
 the light-brown terrain: **terrain is darker hues, armies are brighter
-hue**s — the ground reads as background for the units (the demo's dark
+hues** — the ground reads as background for the units (the demo's dark
 green / deep blue look was the target).  Rulings:
 
 1. **Eight player-army hues, LOCKED** (red #E43B3B, blue #4D78E8, yellow
@@ -550,7 +550,7 @@ from D29:
    per-formation — a MOVING cohort yields to a faster mover on its course
    (the slower opens for the faster; ties to the higher index) and opens
    lanes on the line of march while both keep marching.  The link's
-   closing pace counts the stand's own motion (`(h.av − h.av)·road` — for
+   closing pace counts the stand's own motion (`(p.av − h.av)·road` — for
    a standing stand this is byte-identical to before); the plan's
    per-place offsets ride the moving cloud unchanged.  The mobile stand's
    ramp lives on its own field (`lane_k`) — the extension keeps `pass_k` —
@@ -756,8 +756,8 @@ contact 35% / arrive 50.8 s (L2 folds 1 / floor 52.9 / contact 27.5%) —
 the carve re-sized to the one-shallower width plus the commit's own
 margins, the funnel answered by a shallow fold instead of a pitch squeeze.
 DEFILE-FILE L1 folds 4 / floor 35.4 / contact 82.5% / arrive 55.3 s (L2
-folds 6 / floor 0.6 mid-march — the urgency fold's documented price —
-/ at-dress 98.9) — the fold's contact is geometric (the interleave rows
+folds 6 / floor 0.6 mid-march — the urgency fold's documented price — /
+at-dress 98.9) — the fold's contact is geometric (the interleave rows
 stand half a rank apart) and the contract is the far side: the fold
 restores and the block dresses.  DEFILE-CANT re-parked (the D32
 precedent): the honest law priced the channel and its mouth for real —
@@ -837,36 +837,36 @@ The user's windowed pass on D35 returned fourteen findings, and proposed the
 shape of the fix himself: an A* CLEANUP PASS.  In force from D36:
 
 1. **The cleanup pass** (routes.rs `cleanup_route`, SMOOTH only, after the
-drill-route simplification, the user's spec): vertices closer than
-max(half-frontage, two rank depths) MERGE when the extended leg clears the
-ground (column movements separated by a minimum); a near-right turn
-(60-120 deg) SNAPS to the axis intersection — the tight S becomes
-90-degree stairsteps, which by the D30 stance law wheel nothing (the
-SNAKE fix); each interior vertex NUDGES to its gap's centreline (the
-measured span's midpoint — the straightish line down the middle of runs
-whose obstacles present different widths).  Every move re-verifies both
-adjacent legs at the column stance.
+   drill-route simplification, the user's spec): vertices closer than
+   max(half-frontage, two rank depths) MERGE when the extended leg clears
+   the ground (column movements separated by a minimum); a near-right turn
+   (60-120 deg) SNAPS to the axis intersection — the tight S becomes
+   90-degree stairsteps, which by the D30 stance law wheel nothing (the
+   SNAKE fix); each interior vertex NUDGES to its gap's centreline (the
+   measured span's midpoint — the straightish line down the middle of runs
+   whose obstacles present different widths).  Every move re-verifies both
+   adjacent legs at the column stance.
 2. **The march-through landing** (the landing v3): the route's final leg
-runs from the APPROACH EDGE — the point behind the destination,
-`dest − facing × (half depth + 8)` — through the footprint to the goal,
-so the column arrives IN the arrival orientation, the ranks within ~a
-dozen pixels of their cells, and the standing dress moves EVERYONE at
-once.  The rank-by-rank sweep is retired (it rhombus'd the arrival,
-sprinted the front rank on small adjustments, delayed FORWARD INTO
-LINE, and stuck the blob at the destination).  **The reversed
-leading-edge solver**: at the order, the destination's approach side
-gets the fit law the leading edge gets at a march's start, mirrored
-(`fit_lattice_with_approach` — the same ring search, both the footprint
-and its approach must fit); the destination slides until both fit, else
-the centre landing is the fallback (the user's ruling: the approach
-edge — the side the formation marches in from — cannot be pressed against
-terrain).
+   runs from the APPROACH EDGE — the point behind the destination,
+   `dest − facing × (half depth + 8)` — through the footprint to the goal,
+   so the column arrives IN the arrival orientation, the ranks within ~a
+   dozen pixels of their cells, and the standing dress moves EVERYONE at
+   once.  The rank-by-rank sweep is retired (it rhombus'd the arrival,
+   sprinted the front rank on small adjustments, delayed FORWARD INTO
+   LINE, and stuck the blob at the destination).  **The reversed
+   leading-edge solver**: at the order, the destination's approach side
+   gets the fit law the leading edge gets at a march's start, mirrored
+   (`fit_lattice_with_approach` — the same ring search, both the footprint
+   and its approach must fit); the destination slides until both fit, else
+   the centre landing is the fallback (the user's ruling: the approach
+   edge — the side the formation marches in from — cannot be pressed
+   against terrain).
 3. **The tempo law**: quick time with no obstacles — full speed under the
-catch-up governor; ANY drill state (folded or compressed files, a live
-wheel, a passage the cohort itself yields in) drops the column to HALF
-SPEED FLAT, no governor; men always full speed.  The seam latches
-(SEAM_HOLD_S = 0.5 s past the last rank's clearance) — the wheel's
-duration only, then QUICK TIME returns; the per-tick flapping is dead.
+   catch-up governor; ANY drill state (folded or compressed files, a live
+   wheel, a passage the cohort itself yields in) drops the column to HALF
+   SPEED FLAT, no governor; men always full speed.  The seam latches
+   (SEAM_HOLD_S = 0.5 s past the last rank's clearance) — the wheel's
+   duration only, then QUICK TIME returns; the per-tick flapping is dead.
 4. **The width holes**: the fold solve ITERATES to a true fit (fold →
    pitch → the shape the block actually wears — the min-pitch clamp
    under-folded L3/L4 into the mountain); the vertex-skip window caps at
@@ -938,8 +938,9 @@ room left to compress).  In force from D37:
 Owner ruling: chess-the-rts joins the new `experimental/` lane and
 declares `mode: experimental` — no specific shape in mind. The lane
 and the tag are all that changes: the full flow (roadmap → issue →
-branch → PR → merge) and every gate still apply. The stale `mode: archive`
-line is retired by this ruling.
+branch → PR → merge) and every gate still apply. The stale
+`mode: archive` line is retired by this ruling.
+
 
 
 

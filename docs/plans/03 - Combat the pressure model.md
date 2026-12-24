@@ -60,7 +60,7 @@ dev_log entry:
 
 | Constant | First value | Meaning |
 | --- | --- | --- |
-| `KILL_K` | 0.02 | per-hit kill chance coefficient (the a2 small chance) |
+| `KILL_K` | 0.005 | per-hit kill chance coefficient (the a2 small chance) — measured: the 0.02 guess ran hot (5 dead in ~20 s of grind), 0.005 reads 3 dead over 80 s (dev_log 0.28) |
 | `VULN_K` | 6.0 | the vulnerable rate multiplier vs routing/broken (consumed 03d/03e) |
 | `PRESS_SHOVE` | 2.0 | the enemy contact-split bias at full pressure-fraction difference |
 | `PRESS_RECOVER` | 0.08 | gauge recovery, fraction of capacity per second, off the line |
@@ -96,11 +96,12 @@ Derived cadence, weight × class (the port's `interval` field retires):
   contact-split bias (additive to D26 — the one movement-branch touch,
   flagged for the D39 merge). **Melee only** — bishops idle until 03f.
   `formation_pressure` on the bridge goes live (the card bar stops reading
-  0). **Gate:** the two-block press course (40 pawnL vs 40 rookH, seed
-  20261223) — twice-identical trace hashes, both gauges engage, the
-  midpoint drifts to the pawn side (the rook block out-shoves), casualties
-  pinned at the measured low count, the gauge recovers on disengage; the full
-  movement battery green.
+  0). **Gate:** the press course (40 pawnL marching into 40 standing braced
+  rookH, seed 20261225) — twice-identical trace hashes, both gauges engage
+  and max, the standing rook block holds its ground to within a pixel while
+  the pawn block's advance stalls at the face (the shove, read on the
+  bodies), casualties pinned at the measured count (3 of 80 over 80 s), the
+  gauge recovers on disengage; the full movement battery green.
 - **03b — lethality endgame, veterancy, victory** (#21). Phase 8: prune empty
   formations, `winner`, army defeat. The kill→vet→hit feedback measured
   (a vet cohort measurably out-hits a green one). Casualty-rate bar from
