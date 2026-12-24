@@ -1,10 +1,15 @@
 //! tables.rs
 //! Produces: the unit roster, terrain rules, cohesion bands, scenarios and the
-//! chess muster — verbatim ports of the JS prototype's 02_data.js tables. Consumes: nothing (pure data).
+//! chess muster — verbatim ports of the JS prototype's 02_data.js tables. Consumes: config.rs (the D44 cadence bases — cadence is derived now).
+
+use crate::config::cfg;
 
 /// One chess-piece unit type (light / heavy variants of each piece, plus the
 /// king and queen generals).  `speed` = walking pace px/s; `range` doubles as
-/// the melee contact radius for melee units.
+/// the melee contact radius for melee units.  Under D40 `hp` is the
+/// per-man pressure capacity and `dmg` the pressure a hit applies (hits do
+/// not decrement hp — kills roll separately); `interval` is retired (D44 —
+/// `cadence` derives it).
 #[derive(Clone, Copy, Debug)]
 pub struct UnitType {
     pub key: &'static str,
@@ -14,7 +19,6 @@ pub struct UnitType {
     pub speed: f64,
     pub range: f64,
     pub dmg: u8,
-    pub interval: f64,
     pub acc: f64,
     pub morale_base: f64,
     pub spacing: f64,
@@ -40,7 +44,6 @@ pub const TYPES: &[UnitType] = &[
         speed: 34.0,
         range: 26.0,
         dmg: 1,
-        interval: 1.2,
         acc: 0.50,
         morale_base: 55.0,
         spacing: 14.0,
@@ -59,7 +62,6 @@ pub const TYPES: &[UnitType] = &[
         speed: 31.0,
         range: 26.0,
         dmg: 1,
-        interval: 1.0,
         acc: 0.55,
         morale_base: 65.0,
         spacing: 14.0,
@@ -78,7 +80,6 @@ pub const TYPES: &[UnitType] = &[
         speed: 34.0,
         range: 250.0,
         dmg: 1,
-        interval: 1.9,
         acc: 0.48,
         morale_base: 60.0,
         spacing: 17.0,
@@ -97,7 +98,6 @@ pub const TYPES: &[UnitType] = &[
         speed: 30.0,
         range: 185.0,
         dmg: 2,
-        interval: 2.5,
         acc: 0.55,
         morale_base: 70.0,
         spacing: 17.0,
@@ -116,7 +116,6 @@ pub const TYPES: &[UnitType] = &[
         speed: 82.0,
         range: 34.0,
         dmg: 1,
-        interval: 0.9,
         acc: 0.60,
         morale_base: 60.0,
         spacing: 20.0,
@@ -135,7 +134,6 @@ pub const TYPES: &[UnitType] = &[
         speed: 88.0,
         range: 36.0,
         dmg: 2,
-        interval: 1.0,
         acc: 0.65,
         morale_base: 80.0,
         spacing: 22.0,
@@ -154,7 +152,6 @@ pub const TYPES: &[UnitType] = &[
         speed: 30.0,
         range: 30.0,
         dmg: 1,
-        interval: 1.1,
         acc: 0.62,
         morale_base: 80.0,
         spacing: 15.0,
@@ -173,7 +170,6 @@ pub const TYPES: &[UnitType] = &[
         speed: 27.0,
         range: 30.0,
         dmg: 2,
-        interval: 1.3,
         acc: 0.66,
         morale_base: 92.0,
         spacing: 15.0,
@@ -192,7 +188,6 @@ pub const TYPES: &[UnitType] = &[
         speed: 24.0,
         range: 28.0,
         dmg: 1,
-        interval: 1.4,
         acc: 0.50,
         morale_base: 95.0,
         spacing: 16.0,
@@ -211,7 +206,6 @@ pub const TYPES: &[UnitType] = &[
         speed: 84.0,
         range: 34.0,
         dmg: 2,
-        interval: 0.95,
         acc: 0.65,
         morale_base: 90.0,
         spacing: 21.0,
@@ -230,6 +224,23 @@ pub fn unit(key: &str) -> &'static UnitType {
         .iter()
         .find(|t| t.key == key)
         .expect("unknown unit key")
+}
+
+/// D44: the attack cadence — weight and weapon derived, the design ladders
+/// (01 §1) the guideline: interval = CLASS_BASE × weight.  The roster's
+/// weights order every ladder the notes list (pawnL < pawnH < rookL <
+/// rookH, knightL < knightH, bishopL < bishopH; the king sits between the
+/// heavy pawns and the light rooks where his weight places him); the queen
+/// ties knightH until the fairy variants land (D42).
+pub fn cadence(t: &UnitType) -> f64 {
+    let base = if t.cavalry {
+        cfg::CAD_CAVALRY
+    } else if t.ranged {
+        cfg::CAD_RANGED
+    } else {
+        cfg::CAD_MELEE
+    };
+    base * t.weight
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -603,5 +614,26 @@ mod tests {
         // red's queenside wing is light, blue's heavy (point symmetry)
         assert_eq!(red[0].type_key, "rookL");
         assert_eq!(blue[0].type_key, "rookH");
+    }
+
+    /// D44: the derived cadence follows the design ladders (01 §1)
+    #[test]
+    fn cadence_follows_the_ladders() {
+        use super::*;
+        let c = |k: &str| cadence(unit(k));
+        assert!(c("pawnL") < c("pawnH"), "light pawns act before heavy");
+        assert!(c("pawnH") < c("king"), "heavy pawns before the king");
+        assert!(c("king") < c("rookL"), "the king before light rooks");
+        assert!(c("rookL") < c("rookH"), "light rooks before heavy");
+        assert!(c("knightL") < c("knightH"), "light cavalry before heavy");
+        assert_eq!(
+            c("queen"),
+            c("knightH"),
+            "the queen ties knightH (the fairy variants are D42-deferred)"
+        );
+        assert!(c("bishopL") < c("bishopH"), "light bishops before heavy");
+        // the anchors: pawnL and knightL keep the ported values
+        assert!((c("pawnL") - 1.2).abs() < 1e-9);
+        assert!((c("knightL") - 0.9).abs() < 1e-9);
     }
 }
