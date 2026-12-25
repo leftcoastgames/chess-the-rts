@@ -42,30 +42,36 @@ grow_horizontal = 2
 layout_mode = 2
 custom_minimum_size = Vector2(150, 0)
 focus_mode = 0
+accessibility_name = "Course selection"
 
 [node name="LevelPick" type="OptionButton" parent="TopBar"]
 layout_mode = 2
 custom_minimum_size = Vector2(90, 0)
 focus_mode = 0
+accessibility_name = "Level selection"
 
 [node name="PlayPause" type="Button" parent="TopBar"]
 layout_mode = 2
 focus_mode = 0
 text = "⏸"
+accessibility_name = "Pause or resume the battle"
 
 [node name="Step" type="Button" parent="TopBar"]
 layout_mode = 2
 focus_mode = 0
 text = "▶|"
+accessibility_name = "Advance one tick"
 
 [node name="Speed" type="OptionButton" parent="TopBar"]
 layout_mode = 2
 focus_mode = 0
+accessibility_name = "Simulation speed"
 
 [node name="StylePick" type="OptionButton" parent="TopBar"]
 layout_mode = 2
 focus_mode = 0
 custom_minimum_size = Vector2(120, 0)
+accessibility_name = "Visual style"
 
 [node name="Readout" type="Label" parent="TopBar"]
 layout_mode = 2

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check.sh — THE GATE.  Nothing lands that doesn't pass this.
 # fmt → comment law + map → clippy → tests → boundary audit → credits
-# → headless Godot smoke; the a11y stub announces its hand-roll.
+# → headless Godot smoke; the a11y audit runs over every interactive node.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -136,6 +136,7 @@ echo "── credits (the attribution ledger) ──"
 python3 tools/asset_attribution_check.py
 
 echo "── a11y stub ──"
-echo "STUB: a11y — adopt the godot audit (#9)"
+python3 tools/godot_a11y_audit.py --project-dir godot
+echo "a11y: the godot audit over every interactive node"
 
 echo "GATE GREEN"
