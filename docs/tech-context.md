@@ -673,8 +673,9 @@ as long as its neutralizations stay maintainable.
 - **The PARADE course** (Rust-only, no JS oracle): heavy cohort parked
   mid-road at (560, 800) → (1300, 800); light cohort at (240, 800) →
   (2000, 800) — the natural overtake showcase.  It is now the SCENE DEFAULT;
-  `PARADE_T30 = 8893bb964ac08944` (pinned in order_roundtrip.rs, asserted by
-  check.sh's 3D-scene witness).  `smoke_orders.gd` loads GAP-WIDE explicitly
+  `PARADE_T30 = 169d799ae0fb1493` (re-pinned at D27; pinned in
+  order_roundtrip.rs, asserted by check.sh's 3D-scene witness).
+  `smoke_orders.gd` loads GAP-WIDE explicitly
   so H_ORDER stays GAP-WIDE's.
 - **The cards are ALWAYS-ON** (one per cohort, bottom-centred table,
   playing-card proportions: DF name top, big atlas sprite, ×men, state ·

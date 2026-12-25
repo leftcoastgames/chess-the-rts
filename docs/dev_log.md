@@ -940,49 +940,6 @@ enter the bent path.
 
 **The two viewer complaints, decoded.**  (1) "A series of rapid 5-degree
 turns": the A*'s tile path zigzags at octile granularity and every surviving
-## Addendum 0.28 — the 4.8 launch fix, and a gate that tests what ships (2026-12-25)
-
-**The bug (#32)** was a cascade, not an engine break. A fresh tree carries no
-`godot/bin/libchess_sim.so` (gitignored; the gate builds it), so the
-chess_sim GDExtension failed to load, `battle_3d.gd` could not resolve
-`SimHost` (parse error at :48), the scene root stayed a bare Node3D, and
-`input_controller.gd:88` spammed `g.sim` errors over a blank frame. The
-smoke suites never saw it because `tools/godot_headless.sh` served the
-NEWEST installed binary — **4.7.2**, while `project.godot` declares
-**4.8**: the suites were green on the wrong engine. CI was no court
-either: it downloaded 4.8 but never built the bridge, and its `--import`
-step grepped nothing — green regardless. The 4.8 migration was verified
-nowhere.
-
-**The fix** — the three holes closed:
-1. `tools/godot_headless.sh` reads the declared version out of
-   `project.godot` (config/features) and **hard-fails on a mismatch**;
-   `GODOT_BIN` still overrides. The gate can no longer silently test an
-   engine the project does not declare.
-2. CI builds the bridge before the import and judges the log exactly as
-   `check.sh` does — `Initialize godot-rust` present, no SCRIPT ERROR /
-   extension-load errors. The green check finally means the extension
-   loaded on the declared engine.
-3. The state docs read 4.8 (README's stack lines, tech-context's stack /
-   environment / commit-style drift).
-
-**Verified end-to-end on 4.8-stable** (rustc 1.100.0; gdext 0.5.6,
-`api-4-5`, `compatibility_minimum = "4.5"`): the bridge loads clean —
-`Initialize godot-rust (API v4.5.stable.official, runtime
-v4.8.stable.official, safeguards strict)` — the import judges clean, the
-windowed pass renders with zero script/shader errors and the tick-30
-witness holds (`HASH 169d799ae0fb1493`, PARADE_T30), and the full gate is
-green on 4.8 (fmt · comment law · clippy `-D warnings` · the test battery
-incl. contested + courses gates · the headless smokes: courses, trials,
-orders legs, the 3D-scene hash). D5's within-major compatibility ruling
-stands unbroken: no engine or bridge change was needed — this was the
-migration's first real end-to-end run.
-
-Ride-along note, ruled by the user: the fix shares the branch (and the
-commit) with the fleet's single-source tooling (#105 — the vendored
-auditors became symlinks into `../standards/tools/`); the credits and
-a11y legs ran clean against the symlinked tools.
-
 vertex is an order the bend obeys — the engine was obeying a jittery order.
 Fix: the drill route — a greedy farthest-visibility pass over the string-pulled
 waypoints (SMOOTH only): from each point take the farthest waypoint that every
@@ -1191,6 +1148,50 @@ L4 16 of 24 (the deep narrowing), zero slot targets/men in walls at
 L3/L4 on GAP-NARROW and BOULDERS, route stickiness 0 swaps on the
 SOLO-BOULDERS weave, FILE L2's floor (0.6) still reported.  NOT COMMITTED
 — the windowed pass rules.
+
+
+## Addendum 0.28 — the 4.8 launch fix, and a gate that tests what ships (2026-12-25)
+
+**The bug (#32)** was a cascade, not an engine break. A fresh tree carries no
+`godot/bin/libchess_sim.so` (gitignored; the gate builds it), so the
+chess_sim GDExtension failed to load, `battle_3d.gd` could not resolve
+`SimHost` (parse error at :48), the scene root stayed a bare Node3D, and
+`input_controller.gd:88` spammed `g.sim` errors over a blank frame. The
+smoke suites never saw it because `tools/godot_headless.sh` served the
+NEWEST installed binary — **4.7.2**, while `project.godot` declares
+**4.8**: the suites were green on the wrong engine. CI was no court
+either: it downloaded 4.8 but never built the bridge, and its `--import`
+step grepped nothing — green regardless. The 4.8 migration was verified
+nowhere.
+
+**The fix** — the three holes closed:
+1. `tools/godot_headless.sh` reads the declared version out of
+   `project.godot` (config/features) and **hard-fails on a mismatch**;
+   `GODOT_BIN` still overrides. The gate can no longer silently test an
+   engine the project does not declare.
+2. CI builds the bridge before the import and judges the log exactly as
+   `check.sh` does — `Initialize godot-rust` present, no SCRIPT ERROR /
+   extension-load errors. The green check finally means the extension
+   loaded on the declared engine.
+3. The state docs read 4.8 (README's stack lines, tech-context's stack /
+   environment / commit-style drift).
+
+**Verified end-to-end on 4.8-stable** (rustc 1.100.0; gdext 0.5.6,
+`api-4-5`, `compatibility_minimum = "4.5"`): the bridge loads clean —
+`Initialize godot-rust (API v4.5.stable.official, runtime
+v4.8.stable.official, safeguards strict)` — the import judges clean, the
+windowed pass renders with zero script/shader errors and the tick-30
+witness holds (`HASH 169d799ae0fb1493`, PARADE_T30), and the full gate is
+green on 4.8 (fmt · comment law · clippy `-D warnings` · the test battery
+incl. contested + courses gates · the headless smokes: courses, trials,
+orders legs, the 3D-scene hash). D5's within-major compatibility ruling
+stands unbroken: no engine or bridge change was needed — this was the
+migration's first real end-to-end run.
+
+Ride-along note, ruled by the user: the fix shares the branch (and the
+commit) with the fleet's single-source tooling (#105 — the vendored
+auditors became symlinks into `../standards/tools/`); the credits and
+a11y legs ran clean against the symlinked tools.
 
 
 
