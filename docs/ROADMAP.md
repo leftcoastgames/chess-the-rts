@@ -23,6 +23,13 @@ windowed pass.**
 
 ## Later
 
-- plan 03: combat, morale, charges
 - the retired plan's session log (D28–D37) lives in the dev_log
   (0.18–0.27) and git history
+
+## Parallel — the 03+ wave (D39, `plan-03-rewrite`)
+
+- [ ] plan 03: combat — the pressure model (03a–03h, #20–#27; the plan doc
+      is `docs/plans/03 - Combat the pressure model.md`; the old port plan
+      retired at 9940ddd/68445e8, plan 04 with it)
+- movement (#6, #7) develops on its own branch at the same time; the two
+  reconcile at the merge (D39 — D17's queue steps aside for this pair)

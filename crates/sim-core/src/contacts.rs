@@ -90,6 +90,14 @@ impl Battle {
             routing_of[fi] = f.state == MoraleState::Routing;
             ordered_of[fi] = f.dest.is_some();
         }
+        // D40/D41: the pressure fractions, frozen for the pass (pressure cannot change mid-contacts) — the shove bias's input
+        let mut press_of = vec![0.0f64; nf];
+        let mut pcap_of = vec![1.0f64; nf];
+        for fi in 0..nf {
+            let f = form(core, world, fi);
+            press_of[fi] = f.pressure;
+            pcap_of[fi] = f.pressure_capacity.max(1.0);
+        }
         // CONTACT_PHASES sub-timers (D13; zero cost when unset)
         let timed = std::env::var("CONTACT_PHASES").is_ok();
         let mut t_probe = std::time::Duration::ZERO;
@@ -250,6 +258,16 @@ impl Battle {
                             } else if o.dev > m.dev * 1.5 + 8.0 {
                                 im *= cfg::RIGHT_OF_WAY;
                             }
+                        }
+                    }
+                    // D39/D40 — the shove composition: relative pressure biases the ENEMY split (canon 01 §2: the formation with more pressure gets pushed by the one with less).  Weight, brace and right of way stay the substrate; this only tilts the yield — the same tilt flows into the bump, so a pressed man absorbs the shove in velocity too.  THE movement-branch touch (D39's merge reconciliation point): one-army battles never enter this branch.
+                    if !friend {
+                        let pm = press_of[mfi] / pcap_of[mfi];
+                        let po = press_of[ofi] / pcap_of[ofi];
+                        if pm > po {
+                            im *= 1.0 + cfg::PRESS_SHOVE * (pm - po);
+                        } else if po > pm {
+                            io *= 1.0 + cfg::PRESS_SHOVE * (po - pm);
                         }
                     }
                     // __PAIR2__

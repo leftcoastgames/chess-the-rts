@@ -941,3 +941,81 @@ and the tag are all that changes: the full flow (roadmap → issue →
 branch → PR → merge) and every gate still apply. The stale
 `mode: archive` line is retired by this ruling.
 
+
+
+
+
+## D39 — 2026-12-23 — Combat and movement develop in parallel
+
+Owner ruling on the plan-03 sequencing question (the A1 ambiguity):
+movement (#6, #7) and combat (plan 03, `plan-03-rewrite`) develop on
+separate branches at the same time; D17's in-order queue steps aside for
+this pair and the two branches reconcile at the merge. The consequence
+for combat: it may not refactor the movement surface — the one shared
+touch is the contact-split pressure bias (additive, D40), flagged as a
+merge-reconciliation point; attack orders that need anchor goal-selection
+changes land with 03c at the merge, not before.
+
+## D40 — 2026-12-23 — hp is pressure capacity, damage is pressure, kills are a small chance
+
+Owner ruling on the ONE-table clash (the A2 ambiguity): the ported
+roster's relative values carry into the new model with new semantics —
+`hp` is the **per-man pressure capacity**, `dmg` is **the pressure a hit
+applies**, and a kill is **a small chance that scales with the pressure
+the hit applied** (first formula: `KILL_K × dmg / target per-man hp`,
+`KILL_K` first-tranche 0.02, bars measured per D23). The hp-decrement
+damage path retires; hits below the break mostly shove (canon 01 §1-2).
+Retired with it: the JS meleeAttack flank/shock/morale block (canon 01
+§4 — flanking is diegetic) and the inspiration constants (D43).
+
+## D41 — 2026-12-23 — Individuals roll, cohorts carry the gauge
+
+Owner ruling on pressure granularity (the A3 ambiguity): individuals
+roll their attacks and take the hit and kill rolls, but **pressure
+accumulates per-cohort** and the **capacity is the sum of the live
+members' per-man capacities** (count × type). The gauge, the break, and
+the shove read at the cohort; the per-man read of "how hard a hit hits"
+is the target type's per-man capacity (D40's denominator). The canon's
+"weight-derived cap" (01 §2) is read through the roster: weight and
+per-man capacity correlate by design.
+
+## D42 — 2026-12-23 — Combat v1 runs on the ten ported types
+
+Owner ruling on the roster (the A4 ambiguity): relays, grenadiers,
+cataphracts, dragoons, amazons, flying artillery, cannons and elephants
+are deferred — combat v1 fields the ported ten types only (the chess
+muster). The cadence derivation (D44) generalizes to the exotic types by
+construction; their special modifiers (grenadier shock, cannon-vs-square,
+anti-cavalry webs beyond the rook's) get their own slices when they land.
+
+## D43 — 2026-12-23 — Inspiration is dropped
+
+Owner ruling (the A5 ambiguity): `INSPIRE_RADIUS`/`INSPIRE_ACC`/
+`INSPIRE_DMG`/`GENERAL_FALL`, the `inspired` flag's readers and the 6b
+phase retire. The mechanic appears nowhere in the design bible, and a
+steady-king buff radius is an aura — `[REJECTED]` (canon 01 §8). The
+king's weight arrives through the king-death morale switch (03e) and the
+no-king disadvantage instead.
+
+## D44 — 2026-12-23 — Cadence is weight-and-weapon derived, the ladders the guideline
+
+Owner ruling (the A6 ambiguity): attack cadence derives as
+`CLASS_BASE × weight` (melee / cavalry / ranged bases, first-tranche
+1.2 / 0.9 / 3.2 s at weight 1.0), ordered by the design ladders (01 §1,
+fastest-first working reading). The ported per-type `interval` constants
+retire — three of ten contradicted the ladders (pawnH 1.0 faster than
+pawnL 1.2; rookL 1.1; queen 0.95). The stamina term on cadence is gone
+with stamina ([SUPERSEDED], canon 01 §2). Known tie: queen = knightH at
+1.35 s — the ladder's light-queen-before-heavy-cavalry distinction needs
+the fairy variants (D42); re-read when they land.
+
+## D45 — 2026-12-23 — The cadence stagger is seeded (the plan-03 ruling the port deferred)
+
+The determinism law's completion for combat: `Member.cd` and
+`Member.acquire_off` initialize from `core.rng` at the muster — the JS
+ctor's unseeded `Math.random()*0.5` / `(Math.random()*6)|0`, now
+deterministic (same seed, same battle). Every combat roll draws the one
+seeded Mulberry32 in battle-member order; no other random source exists
+in the core. This is the ruling `battle.rs`'s muster comment reserved
+for plan 03 (movement never read those fields, so nothing before this
+point consumed the stream).

@@ -137,7 +137,7 @@ impl Member {
             formation: 0,
             slot: 0,
             target: None,
-            // JS: Math.random()*0.5 / ((Math.random()*6)|0) — unseeded there; the seeded ruling lands with plan 03 (movement never reads these)
+            // D45: the stagger seeds at the muster (see muster_at_inner) — movement never reads these
             cd: 0.0,
             acquire_off: 0,
             charging: false,
@@ -262,6 +262,12 @@ pub struct Formation {
     /// indices into Battle::members
     pub members: Vec<usize>,
     pub in_contact_t: f64,
+    /// D40/D41 (plan 03): the pressure gauge — blows land on the cohort,
+    /// accumulated from hits, clamped at the capacity below.
+    pub pressure: f64,
+    /// D41: the gauge's cap — the sum of the live members' per-man pressure
+    /// capacities (recomputed each tick in attacks_phase).
+    pub pressure_capacity: f64,
     pub death_t: f64,
     pub charging_count: u32,
     pub anticipate_t: f64,
@@ -395,6 +401,8 @@ impl Formation {
             _stall_y: None,
             enemy_gap: 9999.0,
             in_contact_t: 0.0,
+            pressure: 0.0,
+            pressure_capacity: 0.0,
             death_t: 99.0,
             charging_count: 0,
             anticipate_t: 0.0,
@@ -718,7 +726,15 @@ impl Battle {
             stamp(world, 5);
         }
 
-        // 4. target acquisition + attacks — plan 03 5. projectiles — plan 03 6. deaths cleanup — none in the movement slice 6b. inspiration — no generals in the courses
+        // 4. target acquisition + attacks — 03a (D39–D45: the pressure combat model, design 01 rev 3)
+        Battle::attacks_phase(&mut core, world, dt);
+
+        // 5. projectiles — plan 03f (bishop fire; ranged units idle in 03a)
+
+        // 6. deaths cleanup — 03a (the dead leave their formations; the corpse pools are 03h's view work)
+        Battle::deaths_cleanup(&mut core, world);
+
+        // 6b. inspiration — RETIRED (D43: dropped from the canon)
 
         // 7. formation-level systems (staggered every 2nd tick per formation)
         Battle::formation_systems(&mut core, world, dt);
@@ -935,7 +951,10 @@ impl Battle {
         let mut members = Vec::with_capacity(men as usize);
         for _ in 0..men {
             members.push(core.members.len());
-            let m = Member::new(key, x, y, core.member_seq + 1);
+            let mut m = Member::new(key, x, y, core.member_seq + 1);
+            // D45: the cadence/acquisition stagger — the JS ctor's unseeded Math.random values, now deterministic (same seed, same battle)
+            m.cd = core.rng.f64() * 0.5;
+            m.acquire_off = core.rng.below(6);
             core.member_seq += 1;
             let e = world.spawn(m).id();
             core.members.push(e);
