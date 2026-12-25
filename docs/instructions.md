@@ -1,10 +1,8 @@
 # chess-the-rts — Editing Conventions & Rules
 
-**mode: experimental**
+class: experimental game
 
-class: game
-
-gates: tests on, map on, comments on, a11y stub(#9), credits on
+gates: tests on, map on, comments on, a11y on, credits on
 
 > **The AI editing quick-reference for this repo.**  Rules to follow when
 > editing code + the standards that keep the port faithful.
