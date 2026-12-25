@@ -5,9 +5,18 @@ Every side musters a full chess army as sixteen cohorts (pawns, rooks, knights,
 bishops, king, queen — light and heavy variants), marches them over a terrain
 field, and grinds the enemy's morale until it routs.
 
+[![Documentation Status](https://readthedocs.org/projects/chess-the-rts/badge/?version=latest)](https://chess-the-rts.readthedocs.io/en/latest/)
+
+Status: experimental · the prototype — formations, morale, and the one-way sim boundary
+
 Built on **Godot 4.7** with a **Rust simulation core on `bevy_ecs`** (via
 GDExtension), ported from a JavaScript prototype whose lessons and measured
 tuning live in `docs/reference/`.
+
+Why ECS for an RTS: a full battle is thousands of independent movers —
+formations, charges, morale breaks — and a deterministic ECS keeps every
+one of them honest at a fixed 30 Hz while Godot only renders what the
+camera sees.
 
 ## Architecture
 
