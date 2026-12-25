@@ -9,11 +9,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "${1:-}" = "--debug" ]; then
+  mkdir -p godot/bin
   cargo build -p sim-gdext
   ln -sfn ../../target/debug/libchess_sim.so godot/bin/libchess_sim.so
 else
+  mkdir -p godot/bin
   cargo build --release -p sim-gdext
   ln -sfn ../../target/release/libchess_sim.so godot/bin/libchess_sim.so
 fi
-mkdir -p godot/bin
-echo "demo ready (${1:-release}) — open godot/ in Godot 4.7.2 and press F5 (or: tools/demo.sh)"
+echo "demo ready (${1:-release}) — open godot/ in the editor (tools/demo.sh) and press F5"

@@ -2,12 +2,16 @@
 
 ## Locked stack (ruling D1, 2026-12-07 — do not relitigate)
 
-- **Godot 4.7.2** via the Godots version manager (flatpak
-  `io.github.MakovWait.Godots`); upgrade path: 4.8 when released, if feasible
+- **Godot 4.8-stable** — the official binary; the D1 founding pinned 4.7.2
+  with "4.8 when released, if feasible", and the migration landed
+  2026-12-18. `tools/godot_headless.sh` resolves the binary **matching the
+  version declared in `godot/project.godot`** and hard-fails on a mismatch;
+  `GODOT_BIN` overrides (#32)
 - **Rust stable 1.100.1** (2026-11-25; refreshed from 1.93.0 at founding —
   ruling D8), edition 2024
-- **gdext 0.5.6** — the `godot` crate, feature `api-4-5` (its newest API; the
-  4.7 runtime loads API-4.5 extensions — ruling D5)
+- **gdext 0.5.6** — the `godot` crate, feature `api-4-5` (compatibility
+  within-major: `compatibility_minimum = "4.5"`, ruling D5; verified
+  end-to-end on 4.8 by the #32 fix — bridge loads, smoke green)
 - **bevy_ecs 0.20.1** — standalone ECS; no bevy app, no bevy render.  Its
   concrete role since D10 (2026-12-09): the SoA storage for member/formation
   data (PosVel/Steer/MemberCold components; Formation one per entity), the
@@ -22,17 +26,21 @@
 - `crates/sim-core` — the bevy_ecs simulation; NEVER a godot dependency
 - `crates/sim-data` — the ONE table (constants, units, terrain, scenarios)
 - `crates/sim-gdext` — the bridge (cdylib); depends on sim-core, one-way
-- `godot/` — the Godot 4.7 project; `godot/bin/*.so` is built, not committed;
+- `godot/` — the Godot 4.8 project; `godot/bin/*.so` is built, not committed;
   `godot/bin/chess_sim.gdextension` is committed
-- `tools/check.sh` — THE GATE; `tools/godot_headless.sh` resolves the binary
+- `tools/check.sh` — THE GATE; `tools/godot_headless.sh` resolves the
+  declared engine's binary (hard-fails on a version mismatch; `GODOT_BIN`
+  overrides)
 
 ## Environment (facts)
 
-- Godot binary:
-  `~/.var/app/io.github.MakovWait.Godots/data/godot/app_userdata/Godots/versions/Godot_v4_7_2-stable_linux_x86_64/Godot_v4.7.2-stable_linux.x86_64`
-  (`tools/godot_headless.sh` resolves it; `GODOT_BIN` overrides)
-- Node v24.23.0 — reference-vector generation only (the JS parity pins)
-- cargo 1.93.0
+- Godot binary: resolved by `tools/godot_headless.sh` — the Godots-managed
+  build matching the declared version, else hard-fail; `GODOT_BIN` points at
+  an explicit binary (the official 4.8-stable download is the documented
+  route — see `.github/workflows/ci.yml`)
+- Node (`.nvmrc`) — tooling only: `projectmap.mjs`; the JS parity pins
+  retired with D23
+- cargo/rustc: rustup stable (D8)
 - Remotes: `origin` = GitHub `git@github.com:leftcoastgames/chess-the-rts.git`
   (canonical) + a read-only gitea pull-mirror alias (`gitea`; topology +
   credentials in `shared/gitea.env` — the fleet standard, ruled 2026-12-19).
@@ -51,7 +59,8 @@
   everywhere except the bridge's extension entry
 - GDScript: the CD50 law — `##` comments only, 3 opening lines, one `##` per
   function
-- Commits: `scope: description`; gate green at every pushed commit
+- Commits: conventional types per AGENTS.md §7 (`fix(sim): …`, `feat(godot): …`);
+  gate green at every pushed commit
 
 ## Lesson notes (one-line laws)
 
