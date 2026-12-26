@@ -26,7 +26,7 @@ BIN="$(find "$BASE" -maxdepth 2 -type f -name 'Godot_v4*' -perm -u+x 2>/dev/null
   | while read -r f; do
       v="$(printf '%s' "$f" | sed -nE 's/.*Godot_v([0-9]+\.[0-9]+).*/\1/p')"
       [ "$(printf '%s' "$v" | cut -d. -f1-2)" = "$WANT" ] && printf '%s\n' "$f"
-    done | sort -V | tail -1)"
+    done | sort -V | tail -1 || true)"
 if [ -z "$BIN" ]; then
   echo "no Godot $WANT binary under $BASE — the project declares $WANT" >&2
   echo "download the official $WANT build (see .github/workflows/ci.yml) or set GODOT_BIN" >&2
