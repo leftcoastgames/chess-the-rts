@@ -9,7 +9,7 @@ field, and grinds the enemy's morale until it routs.
 
 Status: experimental · the prototype — formations, morale, and the one-way sim boundary
 
-Built on **Godot 4.7** with a **Rust simulation core on `bevy_ecs`** (via
+Built on **Godot 4.8** with a **Rust simulation core on `bevy_ecs`** (via
 GDExtension), ported from a JavaScript prototype whose lessons and measured
 tuning live in `docs/reference/`.
 
@@ -22,7 +22,7 @@ camera sees.
 
 ```
 ┌────────────────────────── godot/ ──────────────────────────┐
-│  Godot 4.7: rendering, input, HUD, audio, scenes (GDScript) │
+│  Godot 4.8: rendering, input, HUD, audio, scenes (GDScript) │
 │                    │  reads snapshots only                   │
 ┌────────────┴──────── sim-gdext (GDExtension bridge) ────────┐
 │         SimHost node: reset(seed) · step() · positions      │

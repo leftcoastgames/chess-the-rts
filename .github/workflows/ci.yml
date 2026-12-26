@@ -35,6 +35,7 @@ jobs:
 
     runs-on: [self-hosted, linux, x64]
     steps:
+      - uses: leftcoastgames/standards/.github/actions/sibling-tools@main
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -61,8 +62,20 @@ jobs:
 
       - name: Set up Godot 4.8
         run: sudo apt-get update -qq && sudo apt-get install -y -qq unzip >/dev/null && curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip && unzip -q /tmp/godot.zip -d /tmp/godot && sudo mv /tmp/godot/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot && godot --version
+      - name: Build the bridge (the import must actually load the extension)
+        run: |
+          cargo build -p sim-gdext --quiet
+          mkdir -p godot/bin
+          ln -sfn ../../target/debug/libchess_sim.so godot/bin/libchess_sim.so
       - name: Godot import (headless — the view must compile)
-        run: godot --headless --import --path godot
+        run: |
+          godot --headless --import --path godot > /tmp/import.log 2>&1 || true
+          if ! grep -q 'Initialize godot-rust' /tmp/import.log; then
+            echo "the chess_sim extension did not load; log tail:"; tail -15 /tmp/import.log; exit 1
+          fi
+          if grep -Eiq 'SCRIPT ERROR|GDExtension.*not (found|valid)|Error loading extension|Failed to load' /tmp/import.log; then
+            echo "extension errors on import:"; grep -Ei 'error|failed' /tmp/import.log | head -10; exit 1
+          fi
 
   secrets:
     uses: leftcoastgames/standards/.github/workflows/secrets-scan.yml@main
