@@ -22,16 +22,16 @@ var _card_key := ""
 @onready var ctrl: Node = get_parent().get_node("InputController")
 
 ## the at-a-glance army read (07_hud tick: ♙ red / ♟ blue)
-func set_strength(r: int, b: int) -> void:
-	strength.text = "♙ %d   ♟ %d" % [r, b]
+func set_strength(r: int, b: int, ai: bool = false) -> void:
+	strength.text = "♙ %d   ♟ %d%s" % [r, b, "   ·   AI" if ai else ""]
 
-## one card per live cohort, ALWAYS visible (the 02d-tweaks table); the JS
+## one card per live PLAYER cohort, always visible; the row overlaps when the roster outruns the screen (hover raises — the playtest ruling, D48)
 func refresh_cards(sim: SimHost) -> void:
 	## card-key trick keeps rebuilds to membership changes (fi:men).  Cohorts
 	## merged away in 02e stay dead: `formation_alive` skips them.
 	var fns: Array = []
 	for fi in sim.formation_count():
-		if sim.formation_alive(fi):
+		if sim.formation_alive(fi) and sim.formation_army(fi) == 0:
 			fns.append(fi)
 	var parts: PackedStringArray = []
 	for fi in fns:
@@ -46,15 +46,39 @@ func refresh_cards(sim: SimHost) -> void:
 			var card: PanelContainer = CARD_SCENE.instantiate()
 			cards_box.add_child(card)
 			_style_card(card, sim.formation_army(fi))
-			## hover a card → its cohort lights up on the field
+			## hover a card → its cohort lights up on the field, and the card pops above the pack
 			card.mouse_entered.connect(ctrl.set_hover.bind(fi))
 			card.mouse_exited.connect(ctrl.set_hover.bind(-1))
+			card.mouse_entered.connect(_raise_card.bind(card))
+			card.mouse_exited.connect(_lower_card.bind(card))
 			## D34: click a card → that cohort selects (the mirror of clicking
 			## it on the field; shift/ctrl toggles it in or out of the selection)
 			card.gui_input.connect(_on_card_input.bind(fi))
 			_cards[fi] = card
+	_layout_overlap(fns)
 	for fi in _cards:
 		_update_card(_cards[fi], sim, fi)
+
+## the row's overlap: when the roster outruns the screen the cards stack (right over left by draw order), each keeping a ~28 px visible sliver
+func _layout_overlap(fns: Array) -> void:
+	var n := fns.size()
+	if n < 2:
+		cards_box.add_theme_constant_override("separation", 10)
+		return
+	var card_w: float = 125.0
+	if _cards.has(fns[0]):
+		card_w = maxf(card_w, _cards[fns[0]].custom_minimum_size.x)
+	var avail: float = cards_box.get_viewport_rect().size.x - 24.0
+	var sep: float = (avail - n * card_w) / (n - 1.0)
+	cards_box.add_theme_constant_override("separation", int(clampf(sep, -(card_w - 28.0), 10.0)))
+
+## the hovered card pops fully visible above the pack
+func _raise_card(card: PanelContainer) -> void:
+	card.z_index = 10
+
+## back to the pack's draw order
+func _lower_card(card: PanelContainer) -> void:
+	card.z_index = 0
 
 ## Live card count (the smoke asserts it).
 func card_count() -> int:
