@@ -941,3 +941,79 @@ and the tag are all that changes: the full flow (roadmap → issue →
 branch → PR → merge) and every gate still apply. The stale
 `mode: archive` line is retired by this ruling.
 
+## D39 — 2026-12-26 — The camera grabs the world
+
+Owner ruling: the middle-drag orbit reads as grabbing the world —
+horizontal motion yaws with the drag, vertical tilts with it (the D24
+playtest sign note, finally applied). `camera_rig.gd` flips both signs.
+
+## D40 — 2026-12-26 — The cohort cards overlap and show the player's side only
+
+Owner ruling: the card row is the player's roster — enemy cohorts
+never take cards. When the roster outruns the screen the cards stack
+right-over-left with a ~28 px sliver each, and the hovered card pops
+above the pack. The strength line carries an `AI` tag when a side is
+AI-driven (the battle scenarios).
+
+## D41 — 2026-12-26 — The passage plays retire for the time being
+
+Owner ruling: `PASSAGES_ON = false` gates the passage-of-lines play
+(`EXTEND, MARCH`) and the mobile lanes; the drill read stops offering
+them and the engine gate skips the work. The battles' crossings were
+pressing through each other. `RUN_PASSAGES=1` restores the tier for
+the passage witnesses; the play returns with its combat teeth when
+the v2 combat lands (03c/d/f rewritten under it). (#42)
+
+## D42 — 2026-12-26 — The attack order and the strike marker
+
+Owner ruling: right-clicking an enemy cohort issues the attack (D52's
+shape) — every selected cohort orders onto the living target
+(`order_attack` → `attack_target`), the anchor pursues the target's
+anchor, and a red fading arrow marks the strike from each attacker.
+The view path trips the interruption law; the AI's own path does not.
+
+## D43 — 2026-12-26 — The physical cohesion law and the casualty compaction
+
+Owner ruling: cohesion is a physical per-man reading — each man's own
+spacing quality against his nearest allies' pitch (100 at perfect
+spacing, bleeding when too far or too close), averaged into the
+formation read; the slot-deviation read stays for march diagnostics
+only. Losses compact the block: the slot count re-derives from the
+survivors, the frontage re-flows unless the player ordered files, and
+the men take the nearest places — the dead's slots stop staying open.
+
+## D44 — 2026-12-26 — The wide field and the terrain density
+
+Owner ruling: scenario V opens the 110×110 wide field (~2,560
+soldiers, seed 31415926) and the D48 density law keys on field size —
+the wide field runs open (no central water, the scatter thinned to
+0.3) while the prototype scenarios keep their canon layout at 1.0.
+
+## D45 — 2026-12-26 — The battle AI: per-side brains, the own seed, the interruption law
+
+Owner ruling: each side may carry a brain (D46's shape) — V1 the
+simple march (the beauty shot), V2 the random battle with the seeded
+reserve attacks. A brain seeds as `scenario.seed ^ AI_SEED_SALT`, so
+the AI's draws are the battle's own determinism, never the global
+RNG's. A player order on a side drops that side's brain for the rest
+of the battle (the interruption law); the AI's own orders travel the
+inner paths and never trip it. The AI is pressure-blind: it decides
+on time, cadence, and strength.
+
+## D46 — 2026-12-26 — The pressure/shove resolution retires; combat system v2 owns the ground exchange
+
+Owner ruling: the first battle-system attempt is scrapped. The
+formation-level ground exchange was mechanically unsound — the march
+and the push pass both wrote the anchors, and every fix bred a new
+gate until ~15 interacting mechanisms tuned blind against each other
+(the shove pass, the aside, the square-up, the break, the envelope
+halt, the corridor gates). The `battle-scenarios` branch died with no
+archive; the lessons bank: one writer per anchor (the men's pairwise
+contact physics is the exchange in contact, or the pass is — never
+both), men-based scans beat formation-body abstractions (the
+bound-circle pair test never fired for 1-rank lines), measure before
+pinning. The pressure idea returns REWRITTEN as a morale system in
+the new plan 03 — nothing cherry-picks forward. The gauge bars and
+the lethality pins no-op until then. (#45)
+
+

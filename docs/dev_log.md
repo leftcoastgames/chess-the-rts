@@ -1193,6 +1193,48 @@ commit) with the fleet's single-source tooling (#105 — the vendored
 auditors became symlinks into `../standards/tools/`); the credits and
 a11y legs ran clean against the symlinked tools.
 
+## 0.29 — the battle-system nuke and the combat-resolution-v2 salvage (2026-12-26)
+
+Owner ruling: **the pressure/shove battle resolution retires.** The
+first battle-system attempt — the scenarios/AI work on the
+`battle-scenarios` branch riding 03a's pressure core — was scrapped
+after the playtest: the formation-level ground exchange fought the
+march for the anchors, and the fix count (~15 interacting mechanisms)
+proved the architecture wrong, not the tuning. `battle-scenarios` and
+`plan-03-rewrite` died with **no archive** (ruled twice); PR #28
+closed superseded; the whole plan-03 ladder (#20–#27) closed with
+pointers at #45; the port-era plan docs (03–06) move to
+`docs/archive/`.
+
+What survived, cherry-picked onto `combat-resolution-v2` (branched
+from the #33-merged main, issue-linked to the epic #45): the
+grab-the-world camera (#41), the cohort cards (#40), the attack order
++ the strike marker, the D50 per-man cohesion law + the D55 casualty
+compaction, the wide field + the terrain density (#39), the battle AI
+(V1 the march, V2 the random battle, the own-seed brains, the
+interruption law) (#34/#35/#36), and the passage-play retirement
+(#42, `PASSAGES_ON`). The HUD pressure bar keeps its main-side stub
+read — the pressure idea returns REWRITTEN as a morale system in the
+new plan 03; nothing cherry-picks forward.
+
+The no-op law on this branch: `battles_gate`'s gauge bars and the
+lethality pin are retired with the resolution (the meeting geometry —
+kings stand, the AI pins — still runs); `combat_gate` was not ported;
+v2 grows its own gate. `RUN_PASSAGES=1` still restores the passage
+tier for its witnesses.
+
+The post-mortem lessons for v2, banked in D46: one writer per anchor
+(in contact the men's pairwise contact physics is the exchange, or
+the pass is — never both); men-based scans beat formation-body
+abstractions (the bound-circle pair test never fired for 1-rank
+lines); the halt belongs at the envelope or nowhere; measure before
+pinning — blind tuning was the cost driver.
+
+Branch state at entry's end: `main` (the #33 merge) +
+`combat-resolution-v2` (the one in-flight branch: 8 salvage commits,
+build green, tests green) + `exp-turn1-drop` (the old safety net).
+The next session: the v2 design doc (the new plan 03).
+
 
 
 
