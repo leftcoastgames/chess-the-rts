@@ -460,21 +460,19 @@ impl SimHost {
         PackedVector3Array::from_iter(nrm.chunks(3).map(|n| Vector3::new(n[0], n[1], n[2])))
     }
 
-    /// The per-member cohort cohesion (0-100 → 0-1), parallel to
-    /// member_positions — the 05_render BRIGHT_MIN brightening reads it.
+    /// The per-member cohesion (0-100 → 0-1), parallel to member_positions —
+    /// D50 the physical law: each man's OWN spacing quality; the 05_render
+    /// BRIGHT_MIN brightening reads it.
     #[func]
     pub fn member_cohesion(&self) -> PackedFloat32Array {
         let mut arr = PackedFloat32Array::new();
         if let Some(b) = self.battle.as_ref() {
-            let coh: Vec<f32> = (0..b.core().formations.len())
-                .map(|fi| b.form(fi).cohesion as f32)
-                .collect();
             for (i, _) in b.core().members.iter().enumerate() {
                 let m = b.mem(i);
                 if m.dead {
                     continue;
                 }
-                arr.push(coh[m.formation].clamp(0.0, 100.0) / 100.0);
+                arr.push((m.coh.clamp(0.0, 100.0) / 100.0) as f32);
             }
         }
         arr

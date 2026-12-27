@@ -73,6 +73,11 @@ pub struct Member {
     pub r: f64,
     pub dev: f64,
     pub dev_fore: f64,
+    /// D50 the physical cohesion law: this man's own spacing quality — 100 at
+    /// perfect neighbor pitch, falling as allies sit too far or too close.  The
+    /// to-hit reads it (the broken flank fights worse); the formation's
+    /// cohesion is the men's mean.
+    pub coh: f64,
     pub stuck_t: f64,
     pub detouring: f64,
     pub pressure_t: f64,
@@ -147,6 +152,7 @@ impl Member {
             r: t.spacing * cfg::BODY_K,
             dev: 0.0,
             dev_fore: 0.0,
+            coh: 100.0,
             stuck_t: 0.0,
             detouring: 0.0,
             pressure_t: 0.0,
@@ -1486,7 +1492,25 @@ impl Battle {
             let st = if stats_t != 0.0 { stats_t } else { -9.0 };
             if dirty && core.time - st > 0.5 {
                 let now = core.time;
+                // D55 the casualty compaction: losses shrank the muster — the block re-derives its shape for the survivors (auto frontage unless the player ordered one) and the men take the nearest places of the compact block, so the holes close and the cohort stays together, near the middle.  Without it the dead's slots stay open forever and a contacter parks in the gap (the playtest finding).
+                let (n, sc) = {
+                    let f = form(core, world, fi);
+                    (f.members.len(), f.slot_count)
+                };
+                let flowed = n != sc && n > 0;
+                if flowed {
+                    let f = form_mut(core, world, fi);
+                    f.slot_count = n;
+                    if !f.files_ordered {
+                        f.files = 0; // recompute_stats re-derives the auto frontage from the live count
+                    }
+                }
                 Self::recompute_stats(core, world, fi);
+                if flowed {
+                    // the men take the nearest places of the compact block (the slot law walks them)
+                    Self::assign_slots_nearest(core, world, fi);
+                    Self::compute_slots(core, world, fi);
+                }
                 let f = form_mut(core, world, fi);
                 f.dirty = false;
                 f.stats_t = now;
@@ -1494,27 +1518,69 @@ impl Battle {
         }
     }
 
-    /// updateCohesion — shape-keeping.  `m.dev` is the man's miss against his
-    /// slot target (the lattice at the moving anchor), so mean deviation is a
-    /// translation-invariant read of how well the cohort keeps its shape —
-    /// a marching block in good order holds high cohesion across the whole
-    /// march, and only a real dressing error (a squeeze, a straggler, a jam)
-    /// drags it down.
+    /// updateCohesion — D50 the physical cohesion law: a man's cohesion is the
+    /// quality of his nearest allies' spacing (perfect pitch = 1.0; too far or
+    /// too close both bleed it), computed per man and averaged into the
+    /// formation's read.  Per-man, because the broken flank fights worse
+    /// (melee_blow reads the man's own cohesion).  The march keeps mean_dev
+    /// (the slot read) — the COHESION VALUE is the physical law now.
     pub fn update_cohesion(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
         let n = form(core, world, fi).members.len();
         if n == 0 {
             return;
         }
-        let sum: f64 = form(core, world, fi)
+        let spacing = form(core, world, fi).spacing.max(1.0);
+        let radius = spacing * 2.6;
+        let tol = spacing * 1.5; // a 50% spacing error saturates one neighbor's weight
+        let near_k = 4usize; // the drilled block's own nearest ring
+        let mut sum = 0.0f64;
+        let mut ids: Vec<u32> = Vec::new();
+        let mut dists: Vec<f64> = Vec::new();
+        for &mi in &form(core, world, fi).members.clone() {
+            let m = mem(core, world, mi);
+            let (mx, my) = (m.x, m.y);
+            if m.dead {
+                mem_mut(core, world, mi).coh = 100.0;
+                continue;
+            }
+            core.grid.query_circle(mx, my, radius, &mut ids);
+            dists.clear();
+            for &id in &ids {
+                let j = id as usize;
+                if j == mi {
+                    continue;
+                }
+                let o = mem(core, world, j);
+                if o.dead || o.formation != fi {
+                    continue;
+                }
+                let dx = o.x - mx;
+                let dy = o.y - my;
+                dists.push((dx * dx + dy * dy).sqrt());
+            }
+            dists.sort_by(|a, b| a.total_cmp(b));
+            let coh = if dists.is_empty() {
+                1.0 // no allies in reach — nothing violates the pitch
+            } else {
+                let k = dists.len().min(near_k);
+                let mean_dev =
+                    dists[..k].iter().map(|d| (d - spacing).abs()).sum::<f64>() / k as f64;
+                (1.0 - mean_dev / tol).clamp(0.0, 1.0)
+            };
+            mem_mut(core, world, mi).coh = coh * 100.0;
+            sum += coh;
+        }
+        let mean = sum / n as f64;
+        let mean_dev = form(core, world, fi)
             .members
             .iter()
             .map(|&mi| mem(core, world, mi).dev)
-            .sum();
-        let mean = sum / n as f64;
+            .sum::<f64>()
+            / n as f64;
         let f = form_mut(core, world, fi);
-        f.mean_dev = mean;
-        let tol = f.spacing * if f.in_contact_t > 0.0 { 4.5 } else { 2.4 };
-        let geo = (1.0 - mean / tol).clamp(0.0, 1.0);
+        // the slot read stays for the march's own diagnostics (the lattice at the moving anchor) — the COHESION VALUE is the physical law (D50)
+        f.mean_dev = mean_dev;
+        let geo = mean * 100.0;
         f.shock = (f.shock - 0.35 * dt).max(0.0);
         let val = (geo - f.shock).clamp(0.0, 1.0) * 100.0;
         f.cohesion += (val - f.cohesion) * (dt * 4.0).min(1.0);

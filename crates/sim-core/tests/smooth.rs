@@ -278,13 +278,24 @@ fn turn90_is_no_furball() {
                     rmin >= 0.90 * r0,
                     "L{level}: SMOOTH's turn collapsed the block (radius {rmin:.1} of {r0:.1})"
                 );
+                // D50: the cohesion is the physical spacing law — the block holds
+                // spacing through a morph, so the NO-FURBALL bar is the floor
+                // itself; a dipped block must still re-form within the level's
+                // bar (the old slot-deviation signature, kept as the fallback)
                 // re-forming 320 men takes longer than 40: the bar scales with the level
                 let recover_bar = if level <= 2 { 12.0 } else { 20.0 };
                 assert!(
-                    recover.is_some_and(|t| (t as f64 / 30.0) <= recover_bar),
-                    "L{level}: SMOOTH took {:.1} s to re-form (>= 90 cohesion, bar {recover_bar})",
+                    cmin >= 90.0 || recover.is_some_and(|t| (t as f64 / 30.0) <= recover_bar),
+                    "L{level}: SMOOTH furballed the turn (cohesion floor {cmin:.1}, re-form {:.1} s, bar {recover_bar})",
                     recover.map_or(999.0, |t| t as f64 / 30.0)
                 );
+                if dipped {
+                    assert!(
+                        recover.is_some_and(|t| (t as f64 / 30.0) <= recover_bar),
+                        "L{level}: SMOOTH took {:.1} s to re-form (>= 90 cohesion, bar {recover_bar})",
+                        recover.map_or(999.0, |t| t as f64 / 30.0)
+                    );
+                }
             }
         }
     }
