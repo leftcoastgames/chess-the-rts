@@ -25,7 +25,7 @@ var _card_key := ""
 func set_strength(r: int, b: int, ai: bool = false) -> void:
 	strength.text = "♙ %d   ♟ %d%s" % [r, b, "   ·   AI" if ai else ""]
 
-## one card per live PLAYER cohort, always visible; the row overlaps when the roster outruns the screen (hover raises — the playtest ruling, D48)
+## one card per live PLAYER cohort, always visible; the row overlaps when the roster outruns the screen (hover raises — the playtest ruling, D40)
 func refresh_cards(sim: SimHost) -> void:
 	## card-key trick keeps rebuilds to membership changes (fi:men).  Cohorts
 	## merged away in 02e stay dead: `formation_alive` skips them.

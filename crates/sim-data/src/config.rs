@@ -39,7 +39,7 @@ pub mod cfg {
     pub const MAX_ACC: f64 = 0.95;
     pub const MIN_ACC: f64 = 0.05;
 
-    pub const PASSAGES_ON: bool = false; // D49: the passage-of-lines play (EXTEND, MARCH) and the mobile lanes retire for the time being — the battles' crossings pressed through each other; flip true to restore the drill plays (with 03c/d/f they return with their combat teeth)
+    pub const PASSAGES_ON: bool = false; // D41: the passage-of-lines play (EXTEND, MARCH) and the mobile lanes retire for the time being — the battles' crossings pressed through each other; flip true to restore the drill plays (with 03c/d/f they return with their combat teeth)
 
     // movement — a deliberate pace; the block walks slower than its men so that holding a slot never requires running.
     pub const WALK_ANCHOR: f64 = 0.85;

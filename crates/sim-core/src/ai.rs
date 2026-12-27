@@ -1,5 +1,5 @@
 //! ai.rs
-//! Produces: the battle scenarios' rudimentary AI (D46) — the per-side brains (variant, seeded ai_rng, decision cadence), the ai_phase the frame pipeline runs, and the two shipped variants: V1 the simple march and V2 the random battle.
+//! Produces: the battle scenarios' rudimentary AI (D45) — the per-side brains (variant, seeded ai_rng, decision cadence), the ai_phase the frame pipeline runs, and the two shipped variants: V1 the simple march and V2 the random battle.
 //! Consumes: battle.rs (CoreState, ScenarioSpec, the accessors), lattice.rs (the inner order paths — the AI's own orders never trip the interruption law), rng.rs, sim-data (SCENARIOS).
 
 use crate::battle::{Battle, CoreState, ScenarioSpec, form, mem};
@@ -9,14 +9,14 @@ use sim_data::config::cfg;
 use sim_data::tables;
 
 /// the brain stream's salt — a brain seeds as `scenario.seed ^ AI_SEED_SALT`
-/// (D46): the AI's draws never touch the battle's combat rng.
+/// (D45): the AI's draws never touch the battle's combat rng.
 pub const AI_SEED_SALT: u32 = 0x1A11_5EED;
 
 /// the shipped variants' ids, registry order (the bridge's battle_ids mirrors this verbatim).
 pub const BATTLE_IDS: &[&str] = &["SIMPLE-MARCH", "RANDOM-BATTLE"];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-/// The shipped variants: V1 the scripted swap, V2 the seeded reserve attacks.  V3 defers (D47).
+/// The shipped variants: V1 the scripted swap, V2 the seeded reserve attacks.  V3 defers (D45).
 pub enum BattleVariant {
     SimpleMarch,
     RandomBattle,
@@ -30,7 +30,7 @@ pub fn variant_from_id(id: &str) -> BattleVariant {
     }
 }
 
-/// One side's brain — `CoreState.ai[army] == None` means player-driven or no AI asked: the phases no-op byte-identically (the neutrality law, D46).
+/// One side's brain — `CoreState.ai[army] == None` means player-driven or no AI asked: the phases no-op byte-identically (the neutrality law, D45).
 pub struct AiBrain {
     pub variant: BattleVariant,
     pub army: usize,
@@ -44,7 +44,7 @@ pub struct AiBrain {
 }
 
 impl AiBrain {
-    /// arms a brain: the stream seeds off the scenario seed (D46); V2's first
+    /// arms a brain: the stream seeds off the scenario seed (D45); V2's first
     /// reserve decision lands 5–15 s in, V1 never decides (the orders are
     /// scripted at load).
     fn new(variant: BattleVariant, army: usize, seed: u32) -> Self {
@@ -72,7 +72,7 @@ fn wide_field() -> &'static tables::Scenario {
         .expect("the wide field in the ONE table")
 }
 
-/// Raise the wide field (D46) and arm both sides' brains; the variant's opening script issues through the inner order path (the AI's own orders never trip the interruption law).
+/// Raise the wide field (D45) and arm both sides' brains; the variant's opening script issues through the inner order path (the AI's own orders never trip the interruption law).
 pub fn build_battle(variant: BattleVariant) -> Battle {
     let scen = wide_field();
     let mut b = Battle::new(&ScenarioSpec {
@@ -164,7 +164,7 @@ impl Battle {
 
     /// V2's draw: a random live reserve cohort attacks a random live enemy
     /// cohort; the next decision lands 5–15 s out.  The draws happen on the
-    /// brain's borrow, the order issues after it drops (D46's contract).
+    /// brain's borrow, the order issues after it drops (D45's contract).
     fn random_battle_decide(core: &mut CoreState, world: &mut World, army: usize) {
         let mine = live_reserves(core, world, army);
         let theirs = live_enemies(core, world, army);

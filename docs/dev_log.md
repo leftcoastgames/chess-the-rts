@@ -1209,8 +1209,8 @@ pointers at #45; the port-era plan docs (03–06) move to
 What survived, cherry-picked onto `combat-resolution-v2` (branched
 from the #33-merged main, issue-linked to the epic #45): the
 grab-the-world camera (#41), the cohort cards (#40), the attack order
-+ the strike marker, the D50 per-man cohesion law + the D55 casualty
-compaction, the wide field + the terrain density (#39), the battle AI
++ the strike marker, the per-man cohesion law (D43; the casualty
+compaction deferred to v2 — it flips H_SPLIT), the wide field + the terrain density (#39), the battle AI
 (V1 the march, V2 the random battle, the own-seed brains, the
 interruption law) (#34/#35/#36), and the passage-play retirement
 (#42, `PASSAGES_ON`). The HUD pressure bar keeps its main-side stub

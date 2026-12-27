@@ -9,7 +9,7 @@ const ARROW_LIFE := 0.9
 const RING_MIN := 20.0 ## a ring you can actually see at the cohort scale
 
 var _pings: Array = [] ## [{pos: Vector3, t: float}]
-var _arrows: Array = [] ## [{from: Vector3, to: Vector3, t: float}] — the attack strike (D52)
+var _arrows: Array = [] ## [{from: Vector3, to: Vector3, t: float}] — the attack strike (D42)
 
 @onready var g: Node = get_parent()
 
@@ -24,7 +24,7 @@ func ping(p: Vector3) -> void:
 	q.y = g._height_at(p.x, p.z) + 6.0
 	_pings.append({"pos": q, "t": 0.0})
 
-## the attack strike (D52): a red arrow from the attacker to the target, fading
+## the attack strike (D42): a red arrow from the attacker to the target, fading
 func attack_arrow(from: Vector3, to: Vector3) -> void:
 	_arrows.append({"from": from, "to": to, "t": 0.0})
 
@@ -60,7 +60,7 @@ func _process(delta: float) -> void:
 			var f: float = 1.0 - float(p.t) / PING_LIFE
 			_ring(p.pos, 24.0 + 26.0 * float(p.t), Color(1.0, 0.95, 0.6, 0.85 * f))
 	_pings = alive
-	## the attack strikes (D52): the red shaft + head, fading
+	## the attack strikes (D42): the red shaft + head, fading
 	var strikes: Array = []
 	for a in _arrows:
 		a.t += delta

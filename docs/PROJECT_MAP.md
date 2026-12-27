@@ -7,13 +7,13 @@
 ## crates/sim-core/src/ai.rs
 
 ai.rs
-Produces: the battle scenarios' rudimentary AI (D46) — the per-side brains (variant, seeded ai_rng, decision cadence), the ai_phase the frame pipeline runs, and the two shipped variants: V1 the simple march and V2 the random battle.
+Produces: the battle scenarios' rudimentary AI (D45) — the per-side brains (variant, seeded ai_rng, decision cadence), the ai_phase the frame pipeline runs, and the two shipped variants: V1 the simple march and V2 the random battle.
 Consumes: battle.rs (CoreState, ScenarioSpec, the accessors), lattice.rs (the inner order paths — the AI's own orders never trip the interruption law), rng.rs, sim-data (SCENARIOS).
 
-- `enum BattleVariant` — The shipped variants: V1 the scripted swap, V2 the seeded reserve attacks.  V3 defers (D47). — crates/sim-core/src/ai.rs:20
+- `enum BattleVariant` — The shipped variants: V1 the scripted swap, V2 the seeded reserve attacks.  V3 defers (D45). — crates/sim-core/src/ai.rs:20
 - `fn variant_from_id` — `id` → variant (the bridge's load_battle); unknown ids fall back to V1. — crates/sim-core/src/ai.rs:26
-- `struct AiBrain` — One side's brain — `CoreState.ai[army] == None` means player-driven or no AI asked: the phases no-op byte-identically (the neutrality law, D46). — crates/sim-core/src/ai.rs:34
-- `fn build_battle` — Raise the wide field (D46) and arm both sides' brains; the variant's opening script issues through the inner order path (the AI's own orders never trip the interruption law). — crates/sim-core/src/ai.rs:76
+- `struct AiBrain` — One side's brain — `CoreState.ai[army] == None` means player-driven or no AI asked: the phases no-op byte-identically (the neutrality law, D45). — crates/sim-core/src/ai.rs:34
+- `fn build_battle` — Raise the wide field (D45) and arm both sides' brains; the variant's opening script issues through the inner order path (the AI's own orders never trip the interruption law). — crates/sim-core/src/ai.rs:76
 - `fn ai_phase` — the frame pipeline's AI slot: the decisions run before the movement phases; None = no AI (the courses never arm one — the neutrality law). — crates/sim-core/src/ai.rs:151
 
 ## crates/sim-core/src/anchor.rs
@@ -148,7 +148,7 @@ computeSlots (static path: the lane and glide branches arrive with plans 01e/01f
 - `struct PlacePreview` — slot's place (02e-tweaks). — crates/sim-core/src/lattice.rs:1233
 - `struct LatticeShape` — without needing a live cohort. — crates/sim-core/src/lattice.rs:1249
 - `fn order_move` — spot where the block can stand as it will face on arrival. — crates/sim-core/src/lattice.rs:1266
-- `fn order_attack` — the interruption law (D46). — crates/sim-core/src/lattice.rs:1281
+- `fn order_attack` — the interruption law (D45). — crates/sim-core/src/lattice.rs:1281
 - `fn order_stop` — current lattice and facing. — crates/sim-core/src/lattice.rs:1321
 - `fn order_place` — anchor's settle-then-wheel path exercises it on arrival). — crates/sim-core/src/lattice.rs:1360
 
@@ -269,7 +269,7 @@ Consumes: battle.rs (slots, anchors, members, the per-formation creeps and ramps
 ## crates/sim-core/src/terrain.rs
 
 terrain.rs
-Produces: genTerrain and buildClearance (02_data.js ports, byte-exact — the canon scenarios; the D48 open-field branch postdates the parity window) —
+Produces: genTerrain and buildClearance (02_data.js ports, byte-exact — the canon scenarios; the D44 open-field branch postdates the parity window) —
 the ground the battle stands on.  deployLayout lives in layout.rs. Consumes: rng.rs, sim-data. PARITY: buildClearance stores into Float32Arrays — every intermediate is f64-computed then f32-rounded exactly where the JS typed array stores it. Index-style loops are the port's own idiom (JS for-loops), hence the allow.
 
 - `fn gen_terrain` — same order; `| 0` coercions become truncating casts). — crates/sim-core/src/terrain.rs:14
@@ -321,7 +321,7 @@ of that route must be walkable ground — twice, identically.
 ## crates/sim-core/tests/battles_gate.rs
 
 battles_gate.rs
-Produces: the battle-scenarios gates (D46) — determinism with the AI rolls included, the interruption law, and the wide-field meeting bars behind RUN_FIELD=1.
+Produces: the battle-scenarios gates (D45) — determinism with the AI rolls included, the interruption law, and the wide-field meeting bars behind RUN_FIELD=1.
 Consumes: sim_core::ai (build_battle, BattleVariant), sim_core::battle::Battle.
 
 
@@ -477,7 +477,7 @@ chess muster — verbatim ports of the JS prototype's 02_data.js tables. Consume
 - `struct CohBand` — Cohesion bands -> attack & defense multipliers (Total-War style bands). — crates/sim-data/src/tables.rs:285
 - `fn coh_mul` — The cohesion band's attack/defense multiplier (U.cohMul). — crates/sim-data/src/tables.rs:315
 - `struct Scenario` — One scenario: seed, map size, the muster sizes for the FIELD battles. — crates/sim-data/src/tables.rs:324
-- `fn terrain_density` — The fields' terrain density (D48): the wide field runs OPEN — no central water, the scatter thinned — while the prototype scenarios keep their canon layout at 1.0.  Keys on the field size (the wide field is 110×110). — crates/sim-data/src/tables.rs:387
+- `fn terrain_density` — The fields' terrain density (D44): the wide field runs OPEN — no central water, the scatter thinned — while the prototype scenarios keep their canon layout at 1.0.  Keys on the field size (the wide field is 110×110). — crates/sim-data/src/tables.rs:387
 - `struct SideEntry` — One muster line: a cohort of `men` soldiers of `type_key`, called `name`. — crates/sim-data/src/tables.rs:393
 - `fn chess_sides` — list runs mirrored so the armies are point-symmetric (kings face kings). — crates/sim-data/src/tables.rs:403
 
@@ -492,7 +492,7 @@ the simulation (reset / step / reads / the order entries: move, halt, the route 
 - `fn load_course` — Load a scripted course posed and ordered — the `?course=` equivalent. — crates/sim-gdext/src/lib.rs:53
 - `fn load_trial` — pass (the balls settle first) is included. — crates/sim-gdext/src/lib.rs:73
 - `fn load_battle` — the simple march or the random battle.  Same seed, same battle. — crates/sim-gdext/src/lib.rs:86
-- `fn battle_ids` — The battle scenarios' ids, registry order (D46). — crates/sim-gdext/src/lib.rs:97
+- `fn battle_ids` — The battle scenarios' ids, registry order (D45). — crates/sim-gdext/src/lib.rs:97
 - `fn ai_active` — it (a player order on the side) or the battle isn't a scenario. — crates/sim-gdext/src/lib.rs:108
 - `fn trial_ids` — The trial ladder's ids, in ladder order (family order is stable). — crates/sim-gdext/src/lib.rs:117
 - `fn trial_family` — One line's family (for the report's grouping). — crates/sim-gdext/src/lib.rs:127
@@ -628,7 +628,7 @@ Produces: the HUD view — the strength line, the always-visible cohort card
 table (playing-card cards: DF name, the dominant type's sprite, men, the colored state line, labeled PRESSURE/COHESION bars — one card per cohort, hover highlights that cohort on the field), the help overlay. Display-only: reads the sim through the bridge, never writes it. Consumes: battle_3d.gd pushes (sim + selection, throttled 0.25 s — the 07_hud tick), card.tscn, InputController (the hover link).
 
 - `set_strength(r: int, b: int, ai: bool = false)` — the at-a-glance army read (07_hud tick: ♙ red / ♟ blue) — godot/scripts/hud.gd:25
-- `refresh_cards(sim: SimHost)` — one card per live PLAYER cohort, always visible; the row overlaps when the roster outruns the screen (hover raises — the playtest ruling, D48) — godot/scripts/hud.gd:29
+- `refresh_cards(sim: SimHost)` — one card per live PLAYER cohort, always visible; the row overlaps when the roster outruns the screen (hover raises — the playtest ruling, D40) — godot/scripts/hud.gd:29
 - `_layout_overlap(fns: Array)` — the row's overlap: when the roster outruns the screen the cards stack (right over left by draw order), each keeping a ~28 px visible sliver — godot/scripts/hud.gd:63
 - `_raise_card(card: PanelContainer)` — the hovered card pops fully visible above the pack — godot/scripts/hud.gd:76
 - `_lower_card(card: PanelContainer)` — back to the pack's draw order — godot/scripts/hud.gd:80
@@ -729,7 +729,7 @@ Consumes: battle_3d.gd (the g handle: sim reads, _height_at), input_controller.g
 
 - `_ready` — the ImmediateMesh lands on this node at runtime; the editor shows the — godot/scripts/selection_visuals.gd:17
 - `ping(p: Vector3)` — an order destination ping (06_input's order marker, at watch scope) — godot/scripts/selection_visuals.gd:22
-- `attack_arrow(from: Vector3, to: Vector3)` — the attack strike (D52): a red arrow from the attacker to the target, fading — godot/scripts/selection_visuals.gd:28
+- `attack_arrow(from: Vector3, to: Vector3)` — the attack strike (D42): a red arrow from the attacker to the target, fading — godot/scripts/selection_visuals.gd:28
 - `_process(delta: float)` — Rebuilds the ring overlay: selected cohorts' rings, the hovered ring, order pings. — godot/scripts/selection_visuals.gd:32
 - `_draw_place_drag(ctrl: Node)` — (05_render:732) — the predicted slots ride the preview overlay instead — godot/scripts/selection_visuals.gd:100
 - `_draw_alt_selection(ctrl: Node)` — per chosen man (05_render:695-704, capped at 400 like the JS) — godot/scripts/selection_visuals.gd:115

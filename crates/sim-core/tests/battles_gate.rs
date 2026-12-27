@@ -1,5 +1,5 @@
 //! battles_gate.rs
-//! Produces: the battle-scenarios gates (D46) — determinism with the AI rolls included, the interruption law, and the wide-field meeting bars behind RUN_FIELD=1.
+//! Produces: the battle-scenarios gates (D45) — determinism with the AI rolls included, the interruption law, and the wide-field meeting bars behind RUN_FIELD=1.
 //! Consumes: sim_core::ai (build_battle, BattleVariant), sim_core::battle::Battle.
 use sim_core::ai::{self, BattleVariant};
 
@@ -56,7 +56,7 @@ fn a_player_order_drops_reds_brain_and_blue_keeps_driving() {
     }
     assert!(b.core().ai[0].is_some(), "red armed at load");
     assert!(b.core().ai[1].is_some(), "blue armed at load");
-    // the player speaks — the interruption law (D46)
+    // the player speaks — the interruption law (D45)
     b.order_move(0, 200.0, 900.0);
     assert!(b.core().ai[0].is_none(), "red's brain is dropped");
     assert!(b.core().ai[1].is_some(), "blue keeps driving");

@@ -85,7 +85,7 @@ fn the_route_holds_for_the_march() {
 #[test]
 fn the_tempo_is_the_transition() {
     if std::env::var("RUN_PASSAGES").as_deref() != Ok("1") {
-        return; // D49: the passage play retires for the time being — RUN_PASSAGES=1 restores the tier (the tempo transition IS the passage)
+        return; // D41: the passage play retires for the time being — RUN_PASSAGES=1 restores the tier (the tempo transition IS the passage)
     }
     let level = 1usize;
     // the defile march: the drill half-speed is RETIRED (D38) — the column cruises at the governor's pace through the whole maneuver, the waiting men standing ON target while the middle threads

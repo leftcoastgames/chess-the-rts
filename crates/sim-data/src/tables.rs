@@ -375,7 +375,7 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario {
         key: "5",
         name: "V · THE WIDE FIELD",
-        sub: "~2,560 soldiers — chess armies, room to maneuver (the battle scenarios, D46)",
+        sub: "~2,560 soldiers — chess armies, room to maneuver (the battle scenarios, D45)",
         seed: 31415926,
         map_cols: 110,
         map_rows: 110,
@@ -383,7 +383,7 @@ pub const SCENARIOS: &[Scenario] = &[
     },
 ];
 
-/// The fields' terrain density (D48): the wide field runs OPEN — no central water, the scatter thinned — while the prototype scenarios keep their canon layout at 1.0.  Keys on the field size (the wide field is 110×110).
+/// The fields' terrain density (D44): the wide field runs OPEN — no central water, the scatter thinned — while the prototype scenarios keep their canon layout at 1.0.  Keys on the field size (the wide field is 110×110).
 pub fn terrain_density(cols: u32, rows: u32) -> f64 {
     if cols == 110 && rows == 110 { 0.3 } else { 1.0 }
 }

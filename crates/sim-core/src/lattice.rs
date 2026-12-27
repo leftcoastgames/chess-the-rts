@@ -1273,11 +1273,11 @@ impl Battle {
         self.world.insert_resource(core);
     }
 
-    /// D52 the attack order: the cohort's order target becomes the living enemy
+    /// D42 the attack order: the cohort's order target becomes the living enemy
     /// formation — the anchor pursues its anchor (re-issued per tick in the
     /// anchor phase), the acquisition prefers its men (combat.rs's want), and
     /// the contact law's grind applies at the line.  The player path — trips
-    /// the interruption law (D46).
+    /// the interruption law (D45).
     pub fn order_attack(&mut self, fi: usize, tfi: usize) {
         self.ai_off(fi);
         let mut core = self

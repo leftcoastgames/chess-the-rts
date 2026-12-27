@@ -73,7 +73,7 @@ pub struct Member {
     pub r: f64,
     pub dev: f64,
     pub dev_fore: f64,
-    /// D50 the physical cohesion law: this man's own spacing quality — 100 at
+    /// D43 the physical cohesion law: this man's own spacing quality — 100 at
     /// perfect neighbor pitch, falling as allies sit too far or too close.  The
     /// to-hit reads it (the broken flank fights worse); the formation's
     /// cohesion is the men's mean.
@@ -502,7 +502,7 @@ pub struct CoreState {
     /// JS `_astar` — the reused search scratch (f32 gs/fs, gen counters)
     pub astar_scratch: crate::routes::AstarScratch,
     pub rng: Mulberry32,
-    /// D46: the per-side AI — None when the battle never asked for it (the courses) and after the interruption law drops it (a player order on the side).  None = every phase runs exactly as pre-D46 (the neutrality law).
+    /// D45: the per-side AI — None when the battle never asked for it (the courses) and after the interruption law drops it (a player order on the side).  None = every phase runs exactly as pre-D45 (the neutrality law).
     pub ai: [Option<crate::ai::AiBrain>; 2],
     pub time: f64,
     pub tick: u64,
@@ -558,7 +558,7 @@ impl Battle {
         self.world.resource_mut::<CoreState>()
     }
 
-    /// D46's interruption law: a player order on a side drops that side's
+    /// D45's interruption law: a player order on a side drops that side's
     /// brain for the rest of the battle.  The AI's own orders travel the
     /// inner paths and never reach this.
     pub(crate) fn ai_off(&mut self, fi: usize) {
@@ -706,7 +706,7 @@ impl Battle {
         core.time += dt;
         core.tick += 1;
 
-        // AI — the battle scenarios' brains (D46): the decisions run before the movement phases; None = no AI (the courses never arm one)
+        // AI — the battle scenarios' brains (D45): the decisions run before the movement phases; None = no AI (the courses never arm one)
         Battle::ai_phase(&mut core, world);
 
         // 1. formation anchors, slots — LIVE (plan 01c)
@@ -1017,7 +1017,7 @@ impl Battle {
             .expect("core resource");
         let nf = Self::merge_inner(&mut core, &mut self.world, list);
         self.world.insert_resource(core);
-        // the interruption law fires on the SUCCESSFUL order only — a refusal touches nothing, the brain included (D46)
+        // the interruption law fires on the SUCCESSFUL order only — a refusal touches nothing, the brain included (D45)
         if nf.is_some() {
             self.ai_off(list[0]);
         }
@@ -1500,7 +1500,7 @@ impl Battle {
         }
     }
 
-    /// updateCohesion — D50 the physical cohesion law: a man's cohesion is the
+    /// updateCohesion — D43 the physical cohesion law: a man's cohesion is the
     /// quality of his nearest allies' spacing (perfect pitch = 1.0; too far or
     /// too close both bleed it), computed per man and averaged into the
     /// formation's read.  Per-man, because the broken flank fights worse
@@ -1560,7 +1560,7 @@ impl Battle {
             .sum::<f64>()
             / n as f64;
         let f = form_mut(core, world, fi);
-        // the slot read stays for the march's own diagnostics (the lattice at the moving anchor) — the COHESION VALUE is the physical law (D50)
+        // the slot read stays for the march's own diagnostics (the lattice at the moving anchor) — the COHESION VALUE is the physical law (D43)
         f.mean_dev = mean_dev;
         let geo = mean * 100.0;
         f.shock = (f.shock - 0.35 * dt).max(0.0);

@@ -972,15 +972,17 @@ shape) — every selected cohort orders onto the living target
 anchor, and a red fading arrow marks the strike from each attacker.
 The view path trips the interruption law; the AI's own path does not.
 
-## D43 — 2026-12-26 — The physical cohesion law and the casualty compaction
+## D43 — 2026-12-26 — The physical cohesion law (the casualty compaction deferred to v2)
 
 Owner ruling: cohesion is a physical per-man reading — each man's own
 spacing quality against his nearest allies' pitch (100 at perfect
 spacing, bleeding when too far or too close), averaged into the
 formation read; the slot-deviation read stays for march diagnostics
-only. Losses compact the block: the slot count re-derives from the
-survivors, the frontage re-flows unless the player ordered files, and
-the men take the nearest places — the dead's slots stop staying open.
+only. The casualty compaction (the slot count re-deriving from the
+survivors and the men taking the nearest places) is DEFERRED to
+combat resolution v2 — its slot re-flow flips the committed H_SPLIT
+witness, so it returns with the v2 resolution under the owner's bar
+pass.
 
 ## D44 — 2026-12-26 — The wide field and the terrain density
 

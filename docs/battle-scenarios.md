@@ -1,9 +1,9 @@
 # Battle scenarios — the wide field, the AI variants, the watchable loop
 
-The battle-scenarios epic (#34) design note. Rulings D46/D47 carry the
+The battle-scenarios epic (#34) design note. Ruling D45 carries the
 laws; this note carries the specs. Branch: rides the combat branch
 (plan-03-rewrite, #28) after #33 merges. The field is 110×110 tiles at
-the canonical cohort (80 men/cohort, 16 a side, 2,560 soldiers) — D46.
+the canonical cohort (80 men/cohort, 16 a side, 2,560 soldiers) — D45.
 
 ## The determinism contract (all variants)
 
@@ -41,7 +41,7 @@ intervals (~5–15 s uniform, drawn from ai_rng): a random reserve unit
 attacks a random opponent unit. The orders are random; replaying the
 same battle with the same orders gives the same results.
 
-### V3 — the attempt at tactics (DEFERRED, D47 — until 03c/03d/03f)
+### V3 — the attempt at tactics (DEFERRED, D45 — until the v2 combat scopes land)
 
 Pawns walk forward while maintaining their battle line; any pawns that
 get broken up by the terrain route around the terrain and try to get

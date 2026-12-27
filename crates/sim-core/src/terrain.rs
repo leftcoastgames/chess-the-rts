@@ -1,5 +1,5 @@
 //! terrain.rs
-//! Produces: genTerrain and buildClearance (02_data.js ports, byte-exact — the canon scenarios; the D48 open-field branch postdates the parity window) —
+//! Produces: genTerrain and buildClearance (02_data.js ports, byte-exact — the canon scenarios; the D44 open-field branch postdates the parity window) —
 //! the ground the battle stands on.  deployLayout lives in layout.rs. Consumes: rng.rs, sim-data. PARITY: buildClearance stores into Float32Arrays — every intermediate is f64-computed then f32-rounded exactly where the JS typed array stores it. Index-style loops are the port's own idiom (JS for-loops), hence the allow.
 
 #![allow(clippy::needless_range_loop)]
@@ -73,7 +73,7 @@ pub fn gen_terrain(rng: &mut Mulberry32, cols: u32, rows: u32, tile: f64, band: 
     };
     let any_c = |px: f64| col(px, 2, cols as i64 - 3);
 
-    // one lake + rocky spine in the middle (the canon fields), forests and hills scattered — the open fields (D48) skip the spine and thin the scatter
+    // one lake + rocky spine in the middle (the canon fields), forests and hills scattered — the open fields (D44) skip the spine and thin the scatter
     let density = sim_data::tables::terrain_density(cols as u32, rows as u32);
     if density >= 1.0 {
         blob(

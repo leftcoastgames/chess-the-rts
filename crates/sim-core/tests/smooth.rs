@@ -278,7 +278,7 @@ fn turn90_is_no_furball() {
                     rmin >= 0.90 * r0,
                     "L{level}: SMOOTH's turn collapsed the block (radius {rmin:.1} of {r0:.1})"
                 );
-                // D50: the NO-FURBALL bar is the cohesion floor itself; a dipped block re-forms within the bar (re-forming 320 men takes longer than 40: the bar scales with the level)
+                // D43: the NO-FURBALL bar is the cohesion floor itself; a dipped block re-forms within the bar (re-forming 320 men takes longer than 40: the bar scales with the level)
                 let recover_bar = if level <= 2 { 12.0 } else { 20.0 };
                 assert!(
                     cmin >= 90.0 || recover.is_some_and(|t| (t as f64 / 30.0) <= recover_bar),
@@ -303,7 +303,7 @@ fn turn90_is_no_furball() {
 #[test]
 fn passage_sidle_opens_lanes_on_the_line_of_march() {
     if std::env::var("RUN_PASSAGES").as_deref() != Ok("1") {
-        return; // D49: the passage play retires for the time being — RUN_PASSAGES=1 restores the tier
+        return; // D41: the passage play retires for the time being — RUN_PASSAGES=1 restores the tier
     }
     for style in [Style::Smooth, Style::Yield] {
         let (mut b, watches) = trials::build_trial("PASSAGE-SIDLE", 1);
@@ -765,7 +765,7 @@ fn defile_file_folds_before_the_wall_and_restores() {
 #[test]
 fn overtake_opens_lanes_between_movers() {
     if std::env::var("RUN_PASSAGES").as_deref() != Ok("1") {
-        return; // D49: the passage play retires for the time being — RUN_PASSAGES=1 restores the tier
+        return; // D41: the passage play retires for the time being — RUN_PASSAGES=1 restores the tier
     }
     for style in [Style::Smooth, Style::Base] {
         let (mut b, watches) = trials::setup_trial_with("OVERTAKE-OPEN", 1, style);

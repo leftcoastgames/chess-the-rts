@@ -80,7 +80,7 @@ impl SimHost {
         self.battle = Some(b);
     }
 
-    /// Load a battle scenario (D46): the wide field with both sides' AI armed —
+    /// Load a battle scenario (D45): the wide field with both sides' AI armed —
     /// the simple march or the random battle.  Same seed, same battle.
     #[func]
     pub fn load_battle(&mut self, id: String) {
@@ -92,7 +92,7 @@ impl SimHost {
         self.battle = Some(b);
     }
 
-    /// The battle scenarios' ids, registry order (D46).
+    /// The battle scenarios' ids, registry order (D45).
     #[func]
     pub fn battle_ids(&self) -> PackedStringArray {
         let mut out = PackedStringArray::new();
@@ -461,7 +461,7 @@ impl SimHost {
     }
 
     /// The per-member cohesion (0-100 → 0-1), parallel to member_positions —
-    /// D50 the physical law: each man's OWN spacing quality; the 05_render
+    /// D43 the physical law: each man's OWN spacing quality; the 05_render
     /// BRIGHT_MIN brightening reads it.
     #[func]
     pub fn member_cohesion(&self) -> PackedFloat32Array {
@@ -510,7 +510,7 @@ impl SimHost {
             .map_or("0000000000000000".to_string(), |b| b.trace_hash())
     }
 
-    /// Issue an attack order (D52) — the cohort's target becomes the living
+    /// Issue an attack order (D42) — the cohort's target becomes the living
     /// enemy formation; the player path trips the interruption law.
     #[func]
     pub fn order_attack(&mut self, formation: i32, target: i32) {

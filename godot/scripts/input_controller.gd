@@ -345,7 +345,7 @@ func _split_alt() -> Array:
 ## JS orderMoveAttack, move-only at D12 (attack orders land in plan 03):
 ## skip removed/routing cohorts, order the rest to the ground point
 func _right_order(at: Vector2) -> void:
-	## an enemy cohort under the point takes the attack (D52) — every selected
+	## an enemy cohort under the point takes the attack (D42) — every selected
 	## cohort orders onto it and the red arrow marks the strike
 	var gpe = g.pick_ground(at)
 	if gpe != null:
@@ -358,7 +358,7 @@ func _right_order(at: Vector2) -> void:
 		return
 	issue_move(gp.x, gp.y)
 
-## the attack order (D52): every selected cohort attacks the target — the red
+## the attack order (D42): every selected cohort attacks the target — the red
 ## arrow marks the strike from each attacker's anchor
 func issue_attack(efi: int) -> void:
 	if selected.is_empty():

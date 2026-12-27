@@ -374,7 +374,7 @@ func _wire_hud() -> void:
 	for t_id in sim.trial_ids():
 		pick.add_item(String(t_id))
 	pick.add_separator()
-	## the battle scenarios (D46): battle_ids() is the engine's list — the
+	## the battle scenarios (D45): battle_ids() is the engine's list — the
 	## wide field with both sides' AI armed (the simple march, the random battle)
 	for b_id in sim.battle_ids():
 		pick.add_item(String(b_id))
@@ -470,7 +470,7 @@ func _load(_idx: int) -> void:
 	var level: int = $HUD/TopBar/LevelPick.selected + 1
 	var sty: String = $HUD/TopBar/StylePick.get_item_text($HUD/TopBar/StylePick.selected)
 	## a pick routes by its SECTION: 0 courses, 1 the trial ladder (behind the
-	## first separator, D34r), 2 the battle scenarios (behind the second, D46)
+	## first separator, D34r), 2 the battle scenarios (behind the second, D45)
 	var pick: OptionButton = $HUD/TopBar/CoursePick
 	var section := 0
 	for k in pick.selected:
