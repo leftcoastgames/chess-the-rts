@@ -49,9 +49,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_MIDDLE:
 			_mid_drag = event.pressed
 	elif event is InputEventMouseMotion and _mid_drag:
-		## the drag IS the orbit: horizontal yaws, vertical tilts
-		_t_yaw += event.relative.x * ORBIT_MOUSE
-		_t_pitch = clampf(_t_pitch - event.relative.y * PITCH_MOUSE, PITCH_MIN, PITCH_MAX)
+		## the drag grabs the world: horizontal yaws, vertical tilts (the D24 playtest sign note)
+		_t_yaw -= event.relative.x * ORBIT_MOUSE
+		_t_pitch = clampf(_t_pitch + event.relative.y * PITCH_MOUSE, PITCH_MIN, PITCH_MAX)
 
 ## gather the held set — advance() owns all motion semantics, so the
 func _process(delta: float) -> void:
