@@ -1264,6 +1264,7 @@ impl Battle {
     /// block stays on the field; ground for the ranks is taken at the nearest
     /// spot where the block can stand as it will face on arrival.
     pub fn order_move(&mut self, fi: usize, x: f64, y: f64) {
+        self.ai_off(fi);
         let mut core = self
             .world
             .remove_resource::<CoreState>()
@@ -1272,11 +1273,53 @@ impl Battle {
         self.world.insert_resource(core);
     }
 
+    /// D52 the attack order: the cohort's order target becomes the living enemy
+    /// formation — the anchor pursues its anchor (re-issued per tick in the
+    /// anchor phase), the acquisition prefers its men (combat.rs's want), and
+    /// the contact law's grind applies at the line.  The player path — trips
+    /// the interruption law (D46).
+    pub fn order_attack(&mut self, fi: usize, tfi: usize) {
+        self.ai_off(fi);
+        let mut core = self
+            .world
+            .remove_resource::<CoreState>()
+            .expect("core resource");
+        Self::order_attack_inner(&mut core, &mut self.world, fi, tfi);
+        self.world.insert_resource(core);
+    }
+
+    /// the AI's internal attack path — never trips the interruption law.
+    pub(crate) fn order_attack_inner(
+        core: &mut CoreState,
+        world: &mut World,
+        fi: usize,
+        tfi: usize,
+    ) {
+        let (f_ok, t_ok) = {
+            let f = form(core, world, fi);
+            let t = form(core, world, tfi);
+            (
+                !f.removed && !f.members.is_empty(),
+                !t.removed && !t.members.is_empty() && t.army != f.army,
+            )
+        };
+        if !f_ok || !t_ok {
+            return;
+        }
+        let (tx, ty) = {
+            let t = form(core, world, tfi);
+            (t.anchor_x, t.anchor_y)
+        };
+        Self::order_move_inner(core, world, fi, tx, ty);
+        form_mut(core, world, fi).attack_target = Some(tfi);
+    }
+
     /// 02d-tweaks-3: the halt order — Rust-native (no JS oracle): reset the
     /// order state to the fresh-muster values; the goal-less anchor lets the
     /// arrive law bring the body to rest where it stands, keeping its
     /// current lattice and facing.
     pub fn order_stop(&mut self, fi: usize) {
+        self.ai_off(fi);
         let mut core = self
             .world
             .remove_resource::<CoreState>()
@@ -1285,7 +1328,7 @@ impl Battle {
         self.world.insert_resource(core);
     }
 
-    fn order_stop_inner(core: &mut CoreState, world: &mut World, fi: usize) {
+    pub(crate) fn order_stop_inner(core: &mut CoreState, world: &mut World, fi: usize) {
         let f = form_mut(core, world, fi);
         f.dest = None;
         f.dest_slots = None;
@@ -1315,6 +1358,7 @@ impl Battle {
     /// on the drawn front line (02e; the first live destFacing order — the
     /// anchor's settle-then-wheel path exercises it on arrival).
     pub fn order_place(&mut self, fi: usize, x: f64, y: f64, facing: f64, files: u32) {
+        self.ai_off(fi);
         let mut core = self
             .world
             .remove_resource::<CoreState>()
@@ -1323,7 +1367,7 @@ impl Battle {
         self.world.insert_resource(core);
     }
 
-    fn order_place_inner(
+    pub(crate) fn order_place_inner(
         core: &mut CoreState,
         world: &mut World,
         fi: usize,
@@ -1412,7 +1456,13 @@ impl Battle {
         }
     }
 
-    fn order_move_inner(core: &mut CoreState, world: &mut World, fi: usize, x: f64, y: f64) {
+    pub(crate) fn order_move_inner(
+        core: &mut CoreState,
+        world: &mut World,
+        fi: usize,
+        x: f64,
+        y: f64,
+    ) {
         let (ax, ay, bound_radius, files, spacing, lattice_ranks, depth, facing) = {
             let f = form(core, world, fi);
             (

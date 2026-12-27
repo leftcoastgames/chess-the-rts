@@ -496,6 +496,8 @@ pub struct CoreState {
     /// JS `_astar` — the reused search scratch (f32 gs/fs, gen counters)
     pub astar_scratch: crate::routes::AstarScratch,
     pub rng: Mulberry32,
+    /// D46: the per-side AI — None when the battle never asked for it (the courses) and after the interruption law drops it (a player order on the side).  None = every phase runs exactly as pre-D46 (the neutrality law).
+    pub ai: [Option<crate::ai::AiBrain>; 2],
     pub time: f64,
     pub tick: u64,
     /// D27: the movement-style dial (see styles.rs).  DEFAULT SMOOTH (D33 — the product's march; the tests pick explicitly).
@@ -548,6 +550,19 @@ impl Battle {
     #[inline]
     pub fn core_mut(&mut self) -> Mut<'_, CoreState> {
         self.world.resource_mut::<CoreState>()
+    }
+
+    /// D46's interruption law: a player order on a side drops that side's
+    /// brain for the rest of the battle.  The AI's own orders travel the
+    /// inner paths and never reach this.
+    pub(crate) fn ai_off(&mut self, fi: usize) {
+        let army = {
+            let core = self.core();
+            form(core, &self.world, fi).army
+        };
+        if army < 2 {
+            self.core_mut().ai[army] = None;
+        }
     }
 }
 
@@ -626,6 +641,7 @@ impl Battle {
             last_plan: None,
             astar_scratch: crate::routes::AstarScratch::default(),
             rng,
+            ai: [None, None],
             time: 0.0,
             tick: 0,
             movement_style: Style::Smooth,
@@ -684,7 +700,8 @@ impl Battle {
         core.time += dt;
         core.tick += 1;
 
-        // AI (blue) every 2 s — none in the courses (plan 03/04)
+        // AI — the battle scenarios' brains (D46): the decisions run before the movement phases; None = no AI (the courses never arm one)
+        Battle::ai_phase(&mut core, world);
 
         // 1. formation anchors, slots — LIVE (plan 01c)
         for fi in 0..core.formations.len() {
@@ -994,6 +1011,10 @@ impl Battle {
             .expect("core resource");
         let nf = Self::merge_inner(&mut core, &mut self.world, list);
         self.world.insert_resource(core);
+        // the interruption law fires on the SUCCESSFUL order only — a refusal touches nothing, the brain included (D46)
+        if nf.is_some() {
+            self.ai_off(list[0]);
+        }
         nf
     }
 
@@ -1084,6 +1105,9 @@ impl Battle {
             .expect("core resource");
         let nf = Self::split_inner(&mut core, &mut self.world, fi, chosen);
         self.world.insert_resource(core);
+        if nf.is_some() {
+            self.ai_off(fi);
+        }
         nf
     }
 

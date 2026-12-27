@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
 	if _hud_t >= 0.25:
 		_hud_t = 0.0
 		## the 07_hud tick: army strength + the always-on cohort card table
-		hud.set_strength(sim.army_member_count(0), sim.army_member_count(1))
+		hud.set_strength(sim.army_member_count(0), sim.army_member_count(1), sim.ai_active(0))
 		hud.refresh_cards(sim)
 
 ## the checker cell follows the camera zoom (05_render.js): pixels-per-world-
@@ -373,6 +373,11 @@ func _wire_hud() -> void:
 	## selectable
 	for t_id in sim.trial_ids():
 		pick.add_item(String(t_id))
+	pick.add_separator()
+	## the battle scenarios (D46): battle_ids() is the engine's list — the
+	## wide field with both sides' AI armed (the simple march, the random battle)
+	for b_id in sim.battle_ids():
+		pick.add_item(String(b_id))
 	pick.select(0)
 	var lvl: OptionButton = $HUD/TopBar/LevelPick
 	for l in [1, 2, 3, 4]:
@@ -464,14 +469,16 @@ func _load(_idx: int) -> void:
 	var course: String = $HUD/TopBar/CoursePick.get_item_text($HUD/TopBar/CoursePick.selected)
 	var level: int = $HUD/TopBar/LevelPick.selected + 1
 	var sty: String = $HUD/TopBar/StylePick.get_item_text($HUD/TopBar/StylePick.selected)
-	## a trial id sits behind the separator (D34r: the ladder comes straight
-	## from trial_ids() — membership is positional, not a hand-copied const)
+	## a pick routes by its SECTION: 0 courses, 1 the trial ladder (behind the
+	## first separator, D34r), 2 the battle scenarios (behind the second, D46)
 	var pick: OptionButton = $HUD/TopBar/CoursePick
-	var is_trial := false
+	var section := 0
 	for k in pick.selected:
 		if pick.is_item_separator(k):
-			is_trial = true
-	if is_trial:
+			section += 1
+	if section == 2:
+		sim.load_battle(course)
+	elif section == 1:
 		sim.load_trial(course, level)
 	else:
 		sim.load_course(course, level)

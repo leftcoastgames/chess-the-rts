@@ -80,6 +80,38 @@ impl SimHost {
         self.battle = Some(b);
     }
 
+    /// Load a battle scenario (D46): the wide field with both sides' AI armed —
+    /// the simple march or the random battle.  Same seed, same battle.
+    #[func]
+    pub fn load_battle(&mut self, id: String) {
+        let variant = sim_core::ai::variant_from_id(&id);
+        let mut b = sim_core::ai::build_battle(variant);
+        if let Some(s) = self.pending_style {
+            b.set_style(s);
+        }
+        self.battle = Some(b);
+    }
+
+    /// The battle scenarios' ids, registry order (D46).
+    #[func]
+    pub fn battle_ids(&self) -> PackedStringArray {
+        let mut out = PackedStringArray::new();
+        for id in sim_core::ai::BATTLE_IDS {
+            out.push(*id);
+        }
+        out
+    }
+
+    /// Is `army` still AI-driven?  False once the interruption law has dropped
+    /// it (a player order on the side) or the battle isn't a scenario.
+    #[func]
+    pub fn ai_active(&self, army: i32) -> bool {
+        self.battle
+            .as_ref()
+            .map(|b| (0..2).contains(&army) && b.core().ai[army as usize].is_some())
+            .unwrap_or(false)
+    }
+
     /// The trial ladder's ids, in ladder order (family order is stable).
     #[func]
     pub fn trial_ids(&self) -> PackedStringArray {

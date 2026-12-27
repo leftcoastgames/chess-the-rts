@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ai;
 pub mod anchor;
 pub mod battle;
 pub mod contacts;
