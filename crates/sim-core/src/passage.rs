@@ -81,6 +81,10 @@ impl Battle {
     /// lanes open between two moving formations (the slower opens for the
     /// faster; ties: the higher index yields).
     pub(crate) fn passage_of_lines(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
+        // D49: the play retires for the time being (cfg::PASSAGES_ON) — the flip restores it
+        if !cfg::PASSAGES_ON {
+            return;
+        }
         let standing = form(core, world, fi).dest.is_none();
         if standing {
             Self::stand_opens(core, world, fi, dt, false);

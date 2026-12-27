@@ -24,13 +24,8 @@ impl Battle {
         let d_goal = ((ax - goal.0).powi(2) + (ay - goal.1).powi(2)).sqrt();
         let speed2 = f.avx * f.avx + f.avy * f.avy;
         let in_window = Self::in_turn_in_window(core, world, fi);
-        // PRIMARY: the drill-book precedence — the deploy, the passage, the reactive maneuver, the dress, the wait, the march
+        // PRIMARY: the drill-book precedence — the deploy, the reactive maneuver, the dress, the wait, the march
         let mut lines: Vec<&'static str> = Vec::new();
-        if f.pass_k > 0.05 || f.lane_k > 0.05 {
-            // the passer's files open for a passage of lines (P16)
-            lines.push("EXTEND, MARCH");
-            return lines;
-        }
         if in_window {
             // D36 the march-through: the final leg runs the column through the destination footprint (the approach edge) — the deploy (P11)
             lines.push("FORWARD INTO LINE, MARCH");

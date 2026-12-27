@@ -295,6 +295,9 @@ fn turn90_is_no_furball() {
 /// (the facing-frame road) prints as the contrast: no lanes, full stretch.
 #[test]
 fn passage_sidle_opens_lanes_on_the_line_of_march() {
+    if std::env::var("RUN_PASSAGES").as_deref() != Ok("1") {
+        return; // D49: the passage play retires for the time being — RUN_PASSAGES=1 restores the tier
+    }
     for style in [Style::Smooth, Style::Yield] {
         let (mut b, watches) = trials::build_trial("PASSAGE-SIDLE", 1);
         b.set_style(style);
@@ -754,6 +757,9 @@ fn defile_file_folds_before_the_wall_and_restores() {
 /// overtaker never arrives at all).
 #[test]
 fn overtake_opens_lanes_between_movers() {
+    if std::env::var("RUN_PASSAGES").as_deref() != Ok("1") {
+        return; // D49: the passage play retires for the time being — RUN_PASSAGES=1 restores the tier
+    }
     for style in [Style::Smooth, Style::Base] {
         let (mut b, watches) = trials::setup_trial_with("OVERTAKE-OPEN", 1, style);
         let (pfi, kfi) = (
