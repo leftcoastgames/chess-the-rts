@@ -1492,25 +1492,7 @@ impl Battle {
             let st = if stats_t != 0.0 { stats_t } else { -9.0 };
             if dirty && core.time - st > 0.5 {
                 let now = core.time;
-                // D55 the casualty compaction: losses shrank the muster — the block re-derives its shape for the survivors (auto frontage unless the player ordered one) and the men take the nearest places of the compact block, so the holes close and the cohort stays together, near the middle.  Without it the dead's slots stay open forever and a contacter parks in the gap (the playtest finding).
-                let (n, sc) = {
-                    let f = form(core, world, fi);
-                    (f.members.len(), f.slot_count)
-                };
-                let flowed = n != sc && n > 0;
-                if flowed {
-                    let f = form_mut(core, world, fi);
-                    f.slot_count = n;
-                    if !f.files_ordered {
-                        f.files = 0; // recompute_stats re-derives the auto frontage from the live count
-                    }
-                }
                 Self::recompute_stats(core, world, fi);
-                if flowed {
-                    // the men take the nearest places of the compact block (the slot law walks them)
-                    Self::assign_slots_nearest(core, world, fi);
-                    Self::compute_slots(core, world, fi);
-                }
                 let f = form_mut(core, world, fi);
                 f.dirty = false;
                 f.stats_t = now;
