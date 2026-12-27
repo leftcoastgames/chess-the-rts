@@ -5,9 +5,11 @@ extends MeshInstance3D
 
 const SEGMENTS := 32
 const PING_LIFE := 1.2
+const ARROW_LIFE := 0.9
 const RING_MIN := 20.0 ## a ring you can actually see at the cohort scale
 
 var _pings: Array = [] ## [{pos: Vector3, t: float}]
+var _arrows: Array = [] ## [{from: Vector3, to: Vector3, t: float}] — the attack strike (D52)
 
 @onready var g: Node = get_parent()
 
@@ -21,6 +23,10 @@ func ping(p: Vector3) -> void:
 	var q := p
 	q.y = g._height_at(p.x, p.z) + 6.0
 	_pings.append({"pos": q, "t": 0.0})
+
+## the attack strike (D52): a red arrow from the attacker to the target, fading
+func attack_arrow(from: Vector3, to: Vector3) -> void:
+	_arrows.append({"from": from, "to": to, "t": 0.0})
 
 ## Rebuilds the ring overlay: selected cohorts' rings, the hovered ring, order pings.
 func _process(delta: float) -> void:
@@ -54,6 +60,34 @@ func _process(delta: float) -> void:
 			var f: float = 1.0 - float(p.t) / PING_LIFE
 			_ring(p.pos, 24.0 + 26.0 * float(p.t), Color(1.0, 0.95, 0.6, 0.85 * f))
 	_pings = alive
+	## the attack strikes (D52): the red shaft + head, fading
+	var strikes: Array = []
+	for a in _arrows:
+		a.t += delta
+		if a.t < ARROW_LIFE:
+			strikes.append(a)
+			any = true
+			var f: float = 1.0 - float(a.t) / ARROW_LIFE
+			var col := Color(0.9, 0.15, 0.1, 0.95 * f)
+			var dir: Vector3 = a.to - a.from
+			var len: float = dir.length()
+			if len > 1.0:
+				dir = dir / len
+				var perp := Vector3(-dir.z, 0.0, dir.x) * 9.0
+				var head: Vector3 = a.to - dir * 16.0
+				mm.surface_set_color(col)
+				mm.surface_add_vertex(a.from)
+				mm.surface_set_color(col)
+				mm.surface_add_vertex(a.to)
+				mm.surface_set_color(col)
+				mm.surface_add_vertex(a.to - dir * 16.0)
+				mm.surface_set_color(col)
+				mm.surface_add_vertex(a.to - perp * 0.5)
+				mm.surface_set_color(col)
+				mm.surface_add_vertex(a.to - dir * 16.0)
+				mm.surface_set_color(col)
+				mm.surface_add_vertex(a.to + perp * 0.5)
+	_arrows = strikes
 	_draw_place_drag(ctrl)
 	_draw_alt_selection(ctrl)
 	if any:

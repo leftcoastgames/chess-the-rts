@@ -480,6 +480,15 @@ impl SimHost {
             .map_or("0000000000000000".to_string(), |b| b.trace_hash())
     }
 
+    /// Issue an attack order (D52) — the cohort's target becomes the living
+    /// enemy formation; the player path trips the interruption law.
+    #[func]
+    pub fn order_attack(&mut self, formation: i32, target: i32) {
+        if let Some(b) = self.battle.as_mut() {
+            b.order_attack(formation.max(0) as usize, target.max(0) as usize);
+        }
+    }
+
     /// Issue a move order — the view's only write besides step().
     #[func]
     pub fn order_move(&mut self, formation: i32, x: f64, y: f64) {

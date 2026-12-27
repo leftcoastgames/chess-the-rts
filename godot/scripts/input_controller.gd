@@ -345,10 +345,34 @@ func _split_alt() -> Array:
 ## JS orderMoveAttack, move-only at D12 (attack orders land in plan 03):
 ## skip removed/routing cohorts, order the rest to the ground point
 func _right_order(at: Vector2) -> void:
+	## an enemy cohort under the point takes the attack (D52) — every selected
+	## cohort orders onto it and the red arrow marks the strike
+	var gpe = g.pick_ground(at)
+	if gpe != null:
+		var efi: int = g.sim.pick_formation(gpe.x, gpe.y, _pick_radius())
+		if efi >= 0 and g.sim.formation_army(efi) == 1:
+			issue_attack(efi)
+			return
 	var gp = g.pick_ground(at)
 	if gp == null:
 		return
 	issue_move(gp.x, gp.y)
+
+## the attack order (D52): every selected cohort attacks the target — the red
+## arrow marks the strike from each attacker's anchor
+func issue_attack(efi: int) -> void:
+	if selected.is_empty():
+		return
+	var sel: Array = selected.keys()
+	var ta: Vector2 = g.sim.formation_anchor(efi)
+	for fi in sel:
+		if g.sim.formation_alive(fi) and fi != efi:
+			var a: Vector2 = g.sim.formation_anchor(fi)
+			g.sim.order_attack(fi, efi)
+			g.get_node("SelectionVisuals").attack_arrow(
+				Vector3(a.x, g._height_at(a.x, a.y) + 6.0, a.y),
+				Vector3(ta.x, g._height_at(ta.x, ta.y) + 6.0, ta.y))
+	g.flash("attack — %s" % g.sim.formation_name(efi))
 
 ## the order path — the same one the smoke drives, minus screen projection.
 ## An alt-selection detaches first (the JS orderMoveAttack leg order); a
