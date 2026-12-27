@@ -71,7 +71,7 @@ ordered structs mirroring 03_sim.js / 03b_battle.js 1:1, so the trace-parity dis
 - `fn grid_rebuild` — phase 2/3b — the spatial hash over the members' current poses — crates/sim-core/src/battle.rs:1431
 - `fn movement_phase` — affect results; the trace fixtures prove bit-identity anyway. — crates/sim-core/src/battle.rs:1446
 - `fn formation_systems` — formation: cohesion now, morale flow in plan 03) — crates/sim-core/src/battle.rs:1472
-- `fn update_cohesion` — (the slot read) — the COHESION VALUE is the physical law now. — crates/sim-core/src/battle.rs:1527
+- `fn update_cohesion` — (the slot read) — the COHESION VALUE is the physical law now. — crates/sim-core/src/battle.rs:1509
 
 ## crates/sim-core/src/contacts.rs
 
