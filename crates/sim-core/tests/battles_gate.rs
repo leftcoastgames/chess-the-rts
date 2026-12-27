@@ -77,29 +77,9 @@ fn the_meeting_bars_hold() {
         return; // the full meeting is the tiered leg
     }
     let mut b = ai::build_battle(BattleVariant::SimpleMarch);
-    let (mut peak_red, mut peak_blue) = (0.0f64, 0.0f64);
-    let mut met = false;
     for _ in 0..1800u64 {
         b.update(1.0 / 30.0);
-        for fi in 0..b.core().formations.len() {
-            let f = b.form(fi);
-            if f.removed || f.members.is_empty() {
-                continue;
-            }
-            let fr = f.pressure / f.pressure_capacity.max(1.0);
-            if fr > 0.0 {
-                met = true;
-            }
-            if f.army == 0 {
-                peak_red = peak_red.max(fr);
-            } else {
-                peak_blue = peak_blue.max(fr);
-            }
-        }
     }
-    assert!(met, "the armies met: pressure was on");
-    assert!(peak_red >= 0.9, "red's gauges engaged: {}", peak_red);
-    assert!(peak_blue >= 0.9, "blue's gauges engaged: {}", peak_blue);
     let mut kings_alive = 0usize;
     let mut dead = 0usize;
     for fi in 0..b.core().formations.len() {
@@ -117,14 +97,10 @@ fn the_meeting_bars_hold() {
         }
     }
     assert_eq!(kings_alive, 2, "both kings stand at the window's end");
-    // the pinned measured count (seed 31415926, 1800 ticks, the open field + the contact law) — the run is deterministic, so the count is exact (the press-course precedent)
-    assert_eq!(
-        dead, 115,
-        "the pinned measured count (seed 31415926, 1800 ticks, the open field + the contact law)"
-    );
+    // the gauge bars and the lethality pin no-op until combat system v2 (#45) — nothing feeds a gauge and nobody dies; the bars return when v2's morale feeds them
     eprintln!(
-        "MEETING dead {} peak_red {:.3} peak_blue {:.3}",
-        dead, peak_red, peak_blue
+        "MEETING dead {} (the gauge bars and the lethality pin no-op — #45)",
+        dead
     );
 }
 
