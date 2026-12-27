@@ -1235,6 +1235,55 @@ Branch state at entry's end: `main` (the #33 merge) +
 build green, tests green) + `exp-turn1-drop` (the old safety net).
 The next session: the v2 design doc (the new plan 03).
 
+## 0.30 — the combat-sim suite, four sweep iterations, and the assembled v2 spec (2026-12-27)
+
+**Built `tools/combat_sim/`** — 15 headless, seeded, rerunnable modules
+(`model` core + `duel` `gang` `fatigue` `line` `charge` `shoot` `brakes`
+`cone` `equation2` `equation3` `endurance` `lethality` `shock_check`
+`report`), one comment-law skin, markdown tables to `/tmp/sim_*.md`.
+Everything below ran at 6–30 seeds with fixed seed streams.
+
+**Iteration 1 — the brakes matrix:** pressure at ±1/hit broke mirrors in
+30–75 s and ganged defenders in 3–6 s. The winner: **the 3/s gain cap**
+(D47) — mirrors 142–151 s, 3v1 26.5 s, quality holds. Structural
+finding: once capped, ganging's clock is the kill clock, and cross-tier
+was annihilation-fast (rook/pawn 5 s) — unfixable by any pressure brake.
+
+**Iteration 2 — the kill curve:** the flat 3% kill won the equation
+sweep (D48) — cross-tier 52 s, mirrors untouched, mid-tier gaps real.
+Also landed: the bishop density cone (D50; screen eats 42% of the
+volley, high ground clears it, range-miss flat), the cav wheel at 260 px
+full momentum with terrain shortening (D53), fatigue 2/3 (68.8 s melee,
+vs 69 s theory), and envelopment keeping cohesion — width neutral, depth
+= pacing (D52).
+
+**Iteration 3 — costs and endurance:** shot/charge costs to 10 (ten
+shots/barrel, ten passes/battery), fatigue restored only out of contact
+— the bench freezes, rotation is a pure swap (D51). The 80-man endurance
+clocks: melee fresh ~40 s / grind ~200 s; cav 35/69 s; the battery never
+spends its 40-volley budget vs 40-man blocks (they break at ~11).
+
+**Iteration 4 — the ruling gate at nominal-80:** flat 3% kept (5%
+ruled out), **linear cap collapse** won (D49 — it alone hits every tempo
+target AND restores the rout: 8b/0a), the merge re-muster ruled (nominal
+80; cap 52 for 32 alive) and measured (8/12, survivors 16 vs 9), the
+bishop placed roster-bottom per-man at every K with K = 25% ruled, and
+today's ruling: **momentum hits bypass the gain cap** — heavy knights
+now break light cohorts solo (~55 s, 18/30) while heavy pawns hold and
+the pike wall still annihilates (D53). Cav-vs-cav stays mutual
+exhaustion: the vent cancels the gain in symmetric fights.
+
+**Assembled the spec:** plan 03 rewritten as the full v2 combat spec —
+14 sections, every ruled constant, the validation baseline (§12), the
+honest open list (§13: the rout-return loop, confined cav under the
+exemption, the carousel spike, the maniple trigger, the 120-ceiling),
+and the gate. Rulings banked as D47–D53. Suite + plan committed on
+`combat-resolution-v2` (untracked until now).
+
+**Open for the next sessions:** §13's list, in that order — the
+rout-return loop first (it's load-bearing for every fight's ending).
+
+
 
 
 

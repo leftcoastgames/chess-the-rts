@@ -1018,4 +1018,94 @@ pinning. The pressure idea returns REWRITTEN as a morale system in
 the new plan 03 — nothing cherry-picks forward. The gauge bars and
 the lethality pins no-op until then. (#45)
 
+## D47 — 2026-12-27 — The pressure gain cap: 3 per second
+
+Owner ruling from the brake sweep (`brakes.py`). The ±1-per-hit meter
+broke mirrors in 30–75 s and ganged a defender in 3–6 s — far past the
+gut targets. The 3/s token-bucket cap is the brake that lands every
+target: mirrors 142–151 s, 3v1 26.5 s, 2v1 46 s, and quality holds (a
+heavy pawn still holds vs two lights). Without it every tempo dial is
+shadow-boxing: at the cap, further pressure braking cannot slow ganging
+— the kill clock takes over.
+
+## D48 — 2026-12-27 — The flat 3% kill rate
+
+Owner ruling from the kill-curve sweep (`equation2.py`, `equation3.py`).
+The margin-scaled kill curve made cross-tier fights annihilation-fast
+(rook vs pawn in 5 s). The flat kill — every landed blow kills at 3%,
+no margin term — fixed cross-tier tempo (rook/lp 52 s, queen/lp 56 s at
+30-man cohorts; 45.7/52.1/98.4 s at the nominal-80 validation) while
+leaving mirrors and gangs untouched and mid-tier gaps real. The 5%
+variant was tested and ruled out (28 s cross-tier, under the 45 s
+floor). Kills never hard-zero; tier dominance lives in the hit rate and
+the pressure game.
+
+## D49 — 2026-12-27 — Linear cap collapse and the nominal/merge semantics
+
+Owner ruling from the collapse sweep (`equation3.py`). The break ceiling
+shrinks **1 per casualty** (floor 10), casualties measured against the
+cohort's **nominal strength** — the muster size, standard 80. Linear
+beat the field: it alone hits every tempo target *and* restores the
+rout (8 breaks / 0 annihilations on cross-tier vs 0/8 annihilation under
+a fixed cap — dying units hit shrinking ceilings and flee with
+survivors). The cliff-at-60% variant fires too late; proportional breaks
+~5 s sooner; √ is linear's twin. Merge semantics: a merged unit
+**re-musters at nominal 80** — 32 alive of 80 = 48 dead = cap 52;
+over-strength merges cap at 100. The merge is measurable: 8/12 wins, 16
+vs 9 survivors over fragments. The 120-man ceiling with auto-split is
+game-side.
+
+## D50 — 2026-12-27 — The bishop density cone, K = 25%
+
+Owner ruling (`cone.py`, `lethality.py`). Bishop fire replaces the
+target-locked shot with **ray-cast shot selection**: the front rank
+fires and rotates back, the volley spreads as wide as the battery, and
+P(enemy)/P(ally)/P(miss) fall out of the geometry — dense blocks eat
+more rays, friendly screens intercept, high ground clears the screen.
+Whatever a ray touches dies at a **flat K = 25%** (swept 15–35%; K
+saturates ~30%, flat around 25%). Ally risk is always **other units** —
+own ranks never block their own volley. Miss-vs-range is flat
+(frontage overlap rules — accepted). Per-man placement: ~0.39 kills/min
+per barrel, roster-bottom — the bishop's trade is reach, safety, and
+battery simultaneity, not raw lethality.
+
+## D51 — 2026-12-27 — Fatigue costs 2/10/10; no restoration in contact
+
+Owner ruling (`fatigue.py`, `endurance.py`, `model.py`). Attack costs:
+melee swing 2, bishop shot 10, momentum blow 10; rest 3/s. And the
+contact law: **fatigue restores only while the whole cohort is out of
+contact** — the bench freezes, rotation is a pure swap, and the
+"sustainable frontage" idea is retired. Depth paces the pool's burn
+(a 4-rank 80 holds a ~50–65% front through ~200 s where an unbenched
+cohort collapses); it never refills. Budgets per full bar: 69 s of
+continuous melee (68.8 measured vs C·ln2), 10 shots per barrel, 10
+passes per battery. Fresh window ~40 s in melee either way; cav 34.7 s
+fresh / 69 s spent.
+
+## D52 — 2026-12-27 — Envelopment keeps cohesion; width neutral, depth = pacing
+
+Owner ruling (`line.py`). Envelopment is an intentional movement — a
+formation keeps cohesion while the physical law holds (optimal neighbor
+distances, nothing in between). With the envelopment penalty η_e = 1.0,
+width is neutral at equal manpower and depth is pure endurance — the
+old decisive-width result was the capped-defender abstraction plus meter
+amplification. Flank teeth, if any, come later from the resolver's wrap
+geometry, not a scripted bonus.
+
+## D53 — 2026-12-27 — Cavalry doctrine: 260 px run-up, cost 10, shock pressure
+
+Owner ruling (`charge.py`, `endurance.py`, `shock_check.py`). Full
+momentum at a 260 px run-up; terrain shortens it (plains 1.0 / hill
+0.85 / forest 0.6 — no room to cycle, no charge). Momentum blows cost 10
+fatigue: ten passes per battery. And the shock exemption: **attacks
+carrying a momentum bonus bypass the 3/s gain cap** — the cap was tuned
+for melee trickle; the charge is a burst. Measured under the exemption:
+heavy knights deliver 31 kills in 9 passes and break light cohorts at
+~55 s (18/30 seeds) — solo breaking returns against lights; heavy pawns
+hold (18 kills, no break); the coherent pike wall still annihilates
+riders; standing cav dies to a man. Symmetric cav-vs-cav stays
+pressure-neutral (the vent cancels the gain) — carousels end by mutual
+exhaustion, not rout.
+
+
 
