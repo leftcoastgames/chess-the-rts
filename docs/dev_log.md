@@ -1337,6 +1337,53 @@ D50); the rout-feel options (the casualty cliff, the lower vent,
 the kill-coupled pressure) stay judged on the demo when the loop is
 playable.
 
+## 0.33 — slice 5: bishop volley fire — the ray-cast batteries (2026-12-27)
+
+**Slice 5 landed on `combat-resolution-v2`** (plan 04 slice 5, the
+spec in plan 03 §8): `ranged.rs` — the battery's rank-rotation
+volleys. The front rank's loaded men (the deepest projection cluster
+on the aiming axis) each cast one ray at the target cohort's living
+centroid plus CONE_NOISE; the ray walks to first body — the battery's
+own ranks never block, a friendly screen eats the ray unless the
+barrel stands on a hill (`on_hill`, the 8f ruling) — and the touched
+man takes the flat K 25% (bullets don't care who they hit). Every
+touch presses the struck cohort as ONE event capped VOLLEY_PRESS 15
+(the D53-shock shape: routing 15 through the 3/s bucket would
+strangle the volley dead). The shot costs SHOT_FATIGUE and sets the
+reload clock on the speed curve; the fired front rank trades slots
+with the deepest loaded rank (the rotation — the opening all-ranks
+volley is emergent: the battery empties within ~a second of the
+first shot). Caught batteries swing at their own stats (the melee
+un-skip, pawn-grade 1/s per the spec).
+
+**Two engine pieces slice 5 forced:**
+- **MELEE_REACH**: ranged units' `range` doubled as their melee-reach
+  in the engagement query — a bishop "engaged" enemies at 250 px and,
+  contact silencing the battery, never volleyed. Ranged units engage
+  at body contact now.
+- **The stand-off pursuit**: a ranged attacker's order stops at
+  0.8×range of the target and holds (the melee law — march onto the
+  target — is unchanged for every other unit). Without it the battery
+  charges into melee and the volley never fires.
+
+**Gate:** combat_gate's legs green with the volley's five added: the
+ray hits what it touches (seeded kills + the pressure peak 1–15
+against the VOLLEY_PRESS cap), the level screen eats the rays (the
+screen's pressure rises — friendly fire is real), the high ground
+clears the screen (the battery on a located hill tile — the screen
+untouched, the block struck), the reload clock + the rotation (the
+fired front rank's slots moved; the kill events sit a reload-gap
+apart), and the volley arc's two-run hash. The projection bands
+(P(enemy) 50–58%, the 42% screen, the volley-11 break) retired to
+slice 10's comparison suite per the testing ruling.
+
+SLOT_VERDICT
+
+**Next:** slice 6 — cavalry (the charge trigger, the momentum pass,
+the auto-cycle per D53), then 7-9 to the demo; the rout-feel call
+stays on the demo with slice 4's loop playable.
+
+
 
 ## 0.31 — combat slices 1–3: the resolution core, the melee resolver, the maniple swap (2026-12-27)
 

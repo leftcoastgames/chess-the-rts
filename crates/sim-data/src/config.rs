@@ -64,6 +64,10 @@ pub mod cfg {
     pub const RETURN_AFTER: f64 = 60.0;
     /// the general collapse's strength ratio (D54: king dead + at or under this share of the enemy → the army breaks)
     pub const COLLAPSE_RATIO: f64 = 0.75;
+    /// ranged units' melee reach (their `range` is the volley distance — body contact is this)
+    pub const MELEE_REACH: f64 = 26.0;
+    /// the volley ray's walk step (px)
+    pub const RAY_STEP: f64 = 4.0;
     pub const SPEED_MIN: f64 = 0.5;
     pub const SWAP_LOW: f64 = 0.3;
     pub const SWAP_HIGH: f64 = 0.9;
@@ -209,6 +213,8 @@ mod tests {
         assert_eq!(cfg::FLEE_MIN_CLEAR, 60.0);
         assert_eq!(cfg::RETURN_AFTER, 60.0);
         assert_eq!(cfg::COLLAPSE_RATIO, 0.75);
+        assert_eq!(cfg::MELEE_REACH, 26.0);
+        assert_eq!(cfg::RAY_STEP, 4.0);
         assert_eq!(cfg::BULLET_K, 0.25);
         assert_eq!(cfg::VOLLEY_PRESS, 15.0);
         assert_eq!(cfg::CHARGE_RUNUP, 260.0);

@@ -74,6 +74,8 @@ pub struct Member {
     pub slot: i32,
     pub target: Option<usize>, // plan 03
     pub cd: f64,
+    /// the volley clock (plan 04 slice 5): the barrel loads at this time
+    pub reload_t: f64,
     pub acquire_off: u32,
     pub charging: bool,
     pub flash_t: f64,
@@ -156,6 +158,7 @@ impl Member {
             target: None,
             // JS: Math.random()*0.5 / ((Math.random()*6)|0) — unseeded there; the seeded ruling lands with plan 03 (movement never reads these)
             cd: 0.0,
+            reload_t: 0.0,
             acquire_off: 0,
             charging: false,
             flash_t: 0.0,

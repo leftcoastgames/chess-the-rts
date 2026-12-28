@@ -83,8 +83,9 @@ pub fn press_cap(nominal: u32, alive: usize, vet: u32) -> f64 {
 }
 
 /// Lazy pressure clocks: the token bucket refills always, the meter boils
-/// only while the cohort was out of contact (plan 03 §4).
-fn refresh_press(f: &mut crate::battle::Formation, now: f64) {
+/// only while the cohort was out of contact (plan 03 §4).  pub(crate): the
+/// ranged crate's ledger refreshes by the same door.
+pub(crate) fn refresh_press(f: &mut crate::battle::Formation, now: f64) {
     let dtc = now - f.press_clock;
     if dtc > 0.0 {
         f.press_budget = (f.press_budget + cfg::PRESS_GAIN_MAX * dtc).min(cfg::PRESS_GAIN_MAX);
@@ -128,7 +129,7 @@ fn flee_direction_at(field: &Field, ax: f64, ay: f64, enemy: (f64, f64)) -> Opti
 }
 
 /// The living men's centroid of a cohort — None when nobody lives.
-fn living_centroid(core: &CoreState, world: &World, fi: usize) -> Option<(f64, f64)> {
+pub(crate) fn living_centroid(core: &CoreState, world: &World, fi: usize) -> Option<(f64, f64)> {
     let f = form(core, world, fi);
     let (mut sx, mut sy, mut n) = (0.0f64, 0.0f64, 0usize);
     for &mi in &f.members {
@@ -250,16 +251,14 @@ impl Battle {
                     }
                 }
                 let t = tables::unit(mem(core, world, mi).type_key);
-                if !t.melee {
-                    continue; // bishops swing at 1/s in melee from slice 5; here they hold
-                }
-                // engagement: the nearest living enemy within melee reach
+                // engagement by reach: ranged units' `range` is the VOLLEY distance — their body-contact distance is MELEE_REACH (slice 5: a bishop never "engages" at artillery range)
+                let reach = if t.ranged { cfg::MELEE_REACH } else { t.range };
                 let (mx, my) = {
                     let m = mem(core, world, mi);
                     (m.x, m.y)
                 };
                 let mut ids: Vec<u32> = Vec::new();
-                core.grid.query_circle(mx, my, t.range, &mut ids);
+                core.grid.query_circle(mx, my, reach, &mut ids);
                 let mut best: Option<(usize, f64)> = None;
                 for &id in &ids {
                     let j = id as usize;
@@ -303,6 +302,9 @@ impl Battle {
                 Self::melee_blow(core, world, fi, mi, tfi, tmi);
             }
         }
+        // 4b. the ranged slot (plan 04 slice 5): the batteries volley — engaged batteries swing at melee grade in the loop above instead
+        Battle::volley_phase(core, world);
+
         // rest + pressure flow + the maniple swap, per formation
         for (fi, &contacted) in any_contact.iter().enumerate() {
             let (removed, state, members, swap_ready, rout_hold, in_contact_t) = {

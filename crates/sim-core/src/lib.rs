@@ -19,6 +19,7 @@ pub mod movement;
 pub mod names;
 pub mod orders;
 pub mod passage;
+pub mod ranged;
 pub mod resolver;
 pub mod rng;
 pub mod routes;

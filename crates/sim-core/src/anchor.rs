@@ -6,6 +6,7 @@ use crate::battle::{Battle, CoreState, form, form_mut, mem};
 use crate::routes::PlanOutcome;
 use bevy_ecs::world::World;
 use sim_data::config::cfg;
+use sim_data::tables;
 
 /// 03b_battle.js nearestEnemyFormation — nearest opposing formation by anchor
 /// distance (None in the courses: one army, no enemies).
@@ -227,12 +228,32 @@ impl Battle {
                         None => (false, false, 0.0, 0.0),
                     }
                 };
+                // a ranged attacker stops at 0.8× its volley range and FIRES — charging in would silence the battery (slice 5)
+                let ranged_stop = {
+                    let f = form(core, world, fi);
+                    let first = f.members.first().map(|&mi| mem(core, world, mi).type_key);
+                    first
+                        .and_then(|k| {
+                            let t = tables::unit(k);
+                            t.ranged.then_some(t.range * 0.8)
+                        })
+                        .unwrap_or(40.0)
+                };
                 let f = form_mut(core, world, fi);
                 if !engaged && chasing && core.tick.is_multiple_of(15) {
-                    let far =
-                        ((f.anchor_x - tax).powi(2) + (f.anchor_y - tay).powi(2)).sqrt() > 40.0;
-                    if far {
-                        f.dest = Some((tax, tay));
+                    let dist = ((f.anchor_x - tax).powi(2) + (f.anchor_y - tay).powi(2)).sqrt();
+                    if ranged_stop > 40.0 {
+                        // the ranged stand-off (slice 5): hold at 0.8× the volley range — charging in would silence the battery
+                        if dist > ranged_stop {
+                            let k = if dist > 0.0 { ranged_stop / dist } else { 0.0 };
+                            let stop_x = f.anchor_x + (tax - f.anchor_x) * k;
+                            let stop_y = f.anchor_y + (tay - f.anchor_y) * k;
+                            f.dest = Some((stop_x, stop_y));
+                        } else {
+                            f.dest = None; // in range: hold and volley
+                        }
+                    } else if dist > 40.0 {
+                        f.dest = Some((tax, tay)); // the melee law unchanged
                     }
                 }
                 // engaged: dest belongs to the melee resolver (plan 04 slice 2) — it aims the body's route at the battle line when walks are blocked

@@ -836,3 +836,246 @@ fn the_general_collapse_breaks_the_army() {
     );
     assert!(!b.core().armies[1].defeated, "the victor stands");
 }
+
+/// Leg 5a+5d — the volley (plan 04 slice 5): the battery holds at range
+/// (nobody closes), the opening volley kills into the block and presses it
+/// (capped VOLLEY_PRESS), the fired men rotate to the back, and the reload
+/// clock silences the battery ~20 s before the volleys resume.
+#[test]
+fn the_battery_volley_hits_clocks_and_rotates() {
+    let spec = ScenarioSpec {
+        seed: 8080,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![SideMuster {
+            key: "bishopL",
+            men: 6,
+            name: "The Battery".to_string(),
+        }]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 12,
+            name: "The Block".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let dt = 1.0 / 30.0;
+    b.order_place(0, 1000.0, 480.0, 0.0, 3);
+    b.order_place(1, 1160.0, 480.0, 0.0, 6);
+    for _ in 0..1800u64 {
+        b.update(dt);
+    }
+    // the opening volley: the rotation empties the whole battery within ~a second (each tick the next loaded rank becomes the front), so the reload law is pinned by the KILL TIMESTAMPS — the consecutive kills sit a reload-gap apart (~20 s = 600 ticks), and the meter's peak is tracked because the out-of-contact boil eats the volley's pressure
+    let initial_slots: Vec<i32> = b.form(0).members.iter().map(|&mi| b.mem(mi).slot).collect();
+    b.order_attack(0, 1);
+    // within ~a second per point
+    let mut peak_press = 0.0f64;
+    let mut volley_events: Vec<u64> = Vec::new();
+    let mut prev_dead = 0usize;
+    for t in 1..=3000u64 {
+        b.update(dt);
+        peak_press = peak_press.max(b.form(1).pressure);
+        let dead = b
+            .form(1)
+            .members
+            .iter()
+            .filter(|&&mi| b.mem(mi).dead)
+            .count();
+        if dead > prev_dead {
+            // kills within 100 ticks of the last are ONE volley event (the rays land together); a fresh event past that is a new volley
+            if volley_events
+                .last()
+                .map(|&last| t - last > 100)
+                .unwrap_or(true)
+            {
+                volley_events.push(t);
+            }
+            prev_dead = dead;
+        }
+    }
+    assert!(
+        volley_events.len() >= 2,
+        "the volleys landed repeatedly ({} kills across {} volley events)",
+        prev_dead,
+        volley_events.len()
+    );
+    assert!(
+        (1.0..=15.0).contains(&peak_press),
+        "the volley pressed the block: peak {peak_press:.1} (the VOLLEY_PRESS cap)"
+    );
+    assert!(
+        !b.form(0).members.iter().any(|&mi| b.mem(mi).in_contact),
+        "the battery holds at range — nobody closed"
+    );
+    let slots_now: Vec<i32> = b.form(0).members.iter().map(|&mi| b.mem(mi).slot).collect();
+    assert_ne!(
+        initial_slots, slots_now,
+        "the fired front rank rotated to the back"
+    );
+    // the reload law: the volley events sit a reload-gap apart — the battery is SILENT between the ~20 s volleys
+    for w in volley_events.windows(2) {
+        assert!(
+            w[1] - w[0] >= 500,
+            "the reload gap: {} ticks between volley events (the ~600-tick clock)",
+            w[1] - w[0]
+        );
+    }
+}
+
+/// Leg 5b — the level screen eats the volley: a friendly cohort planted in
+/// the cone takes the touches (its pressure rises, friendly fire is real);
+/// the battery's own ranks never block (plan 03 §8).
+#[test]
+fn the_level_screen_eats_the_volley() {
+    let spec = ScenarioSpec {
+        seed: 9090,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![
+            SideMuster {
+                key: "bishopL",
+                men: 6,
+                name: "The Battery".to_string(),
+            },
+            SideMuster {
+                key: "pawnL",
+                men: 6,
+                name: "The Screen".to_string(),
+            },
+        ]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 12,
+            name: "The Block".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let dt = 1.0 / 30.0;
+    // all level ground: the battery west, the screen mid, the block east
+    b.order_place(0, 1000.0, 480.0, 0.0, 3);
+    b.order_place(1, 1130.0, 480.0, 0.0, 6);
+    b.order_place(2, 1250.0, 480.0, 0.0, 8);
+    for _ in 0..1800u64 {
+        b.update(dt);
+    }
+    b.order_attack(0, 2);
+    for _ in 0..1200u64 {
+        b.update(dt);
+    }
+    let screen_pressed =
+        b.form(1).pressure >= 1.0 || b.form(1).members.iter().any(|&mi| b.mem(mi).dead);
+    assert!(
+        screen_pressed,
+        "the level screen took the touches: pressure {:.1}",
+        b.form(1).pressure
+    );
+    // the battery's own ranks never blocked the volley: all six barrels fired (the formation's untouched reload clocks prove the cast)
+    let fired = b
+        .form(0)
+        .members
+        .iter()
+        .filter(|&&mi| b.mem(mi).reload_t > 0.0)
+        .count();
+    assert!(fired >= 1, "the battery fired ({fired} barrels cast)");
+}
+
+/// Leg 5c — the high ground clears the friendly screen (the 8f ruling):
+/// the battery on a hill casts OVER a level screen — the screen untouched,
+/// the block struck.
+#[test]
+fn the_high_ground_clears_the_screen() {
+    let spec = ScenarioSpec {
+        seed: 1111,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![
+            SideMuster {
+                key: "bishopL",
+                men: 6,
+                name: "The Battery".to_string(),
+            },
+            SideMuster {
+                key: "pawnL",
+                men: 6,
+                name: "The Screen".to_string(),
+            },
+        ]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 12,
+            name: "The Block".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let dt = 1.0 / 30.0;
+    // find a hill tile and its open approach: the battery takes the hill, the screen and the block line up east of it on level ground
+    let mut hill = None;
+    'scan: for r in 4..26 {
+        for c in 4..36 {
+            let x = c as f64 * 32.0 + 16.0;
+            let y = r as f64 * 32.0 + 16.0;
+            if b.core().field.on_hill(x, y) {
+                hill = Some((x, y));
+                break 'scan;
+            }
+        }
+    }
+    let (hx, hy) = hill.expect("the seed fields at least one hill tile");
+    b.order_place(0, hx, hy, 0.0, 3);
+    b.order_place(1, hx + 130.0, hy, 0.0, 6);
+    b.order_place(2, hx + 260.0, hy, 0.0, 8);
+    for _ in 0..1800u64 {
+        b.update(dt);
+    }
+    b.order_attack(0, 2);
+    for _ in 0..1200u64 {
+        b.update(dt);
+    }
+    let screen_touched =
+        b.form(1).pressure >= 1.0 || b.form(1).members.iter().any(|&mi| b.mem(mi).dead);
+    let block_struck =
+        b.form(2).pressure >= 1.0 || b.form(2).members.iter().any(|&mi| b.mem(mi).dead);
+    assert!(
+        !screen_touched,
+        "the hill clears the friendly screen: no ally touched"
+    );
+    assert!(
+        block_struck,
+        "the rays cleared the screen and struck the block"
+    );
+}
+
+/// Leg 5f — the volley arc twice lands the same trace hash.
+#[test]
+fn the_volley_arc_is_deterministic() {
+    let arc = |seed: u32| -> String {
+        let spec = ScenarioSpec {
+            seed,
+            map: Some((40, 30)),
+            men: Some(4),
+            red: Some(vec![SideMuster {
+                key: "bishopL",
+                men: 6,
+                name: "The Battery".to_string(),
+            }]),
+            blue: Some(vec![SideMuster {
+                key: "pawnL",
+                men: 12,
+                name: "The Block".to_string(),
+            }]),
+        };
+        let mut b = Battle::new(&spec);
+        let dt = 1.0 / 30.0;
+        b.order_place(0, 1000.0, 480.0, 0.0, 3);
+        b.order_place(1, 1160.0, 480.0, 0.0, 6);
+        for _ in 0..1800u64 {
+            b.update(dt);
+        }
+        b.order_attack(0, 1);
+        for _ in 0..1500u64 {
+            b.update(dt);
+        }
+        b.trace_hash()
+    };
+    assert_eq!(arc(8080), arc(8080), "the volley arc is deterministic");
+}

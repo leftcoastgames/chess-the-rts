@@ -463,7 +463,7 @@ judgment at the slice's end — not a gate leg.
 - **The collapse legs force the death through the hook**: the honest
   path — dead with fled None is exactly what a landed kill sets.
 
-### Slice 5 — bishop fire (`ranged.rs`, new)
+### Slice 5 — bishop fire (`ranged.rs`, new) — LANDED (the amendments below)
 
 
 
@@ -485,6 +485,35 @@ judgment at the slice's end — not a gate leg.
   (P(enemy) ~50–58% at the demo geometry), a level screen eats ~42%,
   high ground clears it, a battery breaks a 40-man block near volley 11,
   ally kills occur when screened; determinism.
+
+**Landed realities (slice 5, the amendments to the sketch above):**
+- **MELEE_REACH was the hidden trap**: ranged units' `range` doubled as
+  their melee-reach in the engagement query — a bishop "engaged"
+  enemies at 250 px and never volleyed (contact silences the battery).
+  Ranged units now engage at `MELEE_REACH` 26 (body contact).
+- **The stand-off pursuit**: a ranged attacker's order stops at
+  0.8×range of the target and holds — the pursuit's melee law (march
+  onto the target) is unchanged for every other unit.
+- **The opening volley is TICK-staggered, not seconds**: the rotation
+  makes the next loaded rank the front each tick, so the whole battery
+  empties within ~a second of the first shot — and every ~20 s after
+  (the rank's reload). The reload law is pinned by the KILL
+  TIMESTAMPS: the volley events (kills grouped within 100 ticks) sit
+  ≥ ~17 s apart.
+- **The volley pressure reads as the D53 shape**: the touches press the
+  struck cohort as ONE event capped VOLLEY_PRESS 15, bypassing the
+  per-second bucket — routing 15 through the 3/s bucket would strangle
+  the volley dead (the sim's measured volley-11 break needs the 15
+  landing). The ledger counts living men for the cap, like the melee
+  path.
+- **The projection bands retired per the testing ruling**: P(enemy)
+  50–58%, the 42% screen band, and the volley-11 break moved to slice
+  10's comparison suite. Leg 5 gates the mechanisms: the ray hits what
+  it touches (seeded kills + the pressure peak 1–15), the level screen
+  eats rays (the screen's pressure rises), the high ground clears the
+  screen (the battery on a located hill tile — the screen untouched,
+  the block struck), the stand-off (nobody closes), the rotation, the
+  reload silence, and the arc's two-run hash.
 
 ### Slice 6 — cavalry (`charge.rs`, new)
 
