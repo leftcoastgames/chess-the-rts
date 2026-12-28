@@ -9,7 +9,8 @@ const FONT_SIZE := 192
 ## so the outline glyphs read at distance
 const EMBOLDEN := 0.5
 ## sim-data TYPES order — the bridge's formation_cell() indexes the same array
-const GLYPHS := "♙♟♗♝♘♞♖♜♔♛"
+## (plan 04 §2: the generals split — ♚ heavy king, ♕ light queen join)
+const GLYPHS := "♙♟♗♝♘♞♖♜♔♚♕♛"
 
 var _vp: SubViewport
 var _label: Label
