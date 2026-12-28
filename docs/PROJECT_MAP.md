@@ -37,41 +37,41 @@ ordered structs mirroring 03_sim.js / 03b_battle.js 1:1, so the trace-parity dis
 - `enum MoraleState` — state labels and the plan-03 behaviour gates. — crates/sim-core/src/battle.rs:29
 - `struct Slot` — One place of the lattice (03_sim.js `this.slots[i]`). — crates/sim-core/src/battle.rs:37
 - `struct Member` — the measured hot/cold split lands (plan 02a-1b, D13-gated). — crates/sim-core/src/battle.rs:51
-- `fn new` — A fresh member of the given type at (x, y) — the muster unit. — crates/sim-core/src/battle.rs:128
-- `struct Formation` — entity the player interfaces with; its men are simulation-internal. — crates/sim-core/src/battle.rs:195
-- `fn new` — 03_sim.js Formation ctor defaults. — crates/sim-core/src/battle.rs:346
-- `fn norm_a` — shortest-path angle wrap (01_util.js normA) — crates/sim-core/src/battle.rs:439
-- `struct Army` — One side's roster and banner state — armies[0] / armies[1] of the battle. — crates/sim-core/src/battle.rs:451
-- `struct ScenarioSpec` — The scenario a battle is raised from (the JS constructor's `scenario`). — crates/sim-core/src/battle.rs:461
-- `struct CoreState` — or through `Res`/`ResMut` params once a phase goes param-shaped). — crates/sim-core/src/battle.rs:475
-- `struct FrameInput` — the schedule's first system. — crates/sim-core/src/battle.rs:522
-- `struct Bench` — frame prints. — crates/sim-core/src/battle.rs:529
-- `struct Battle` — reads snapshots; the sim writes only here. — crates/sim-core/src/battle.rs:537
-- `fn core` — read access to the plain sim state (the Resource inside the world) — crates/sim-core/src/battle.rs:550
-- `fn core_mut` — remove/insert idiom instead when they also touch the world's entities — crates/sim-core/src/battle.rs:557
-- `fn new` — 03b_battle.js Battle constructor. — crates/sim-core/src/battle.rs:577
-- `fn form` — functions' vocabulary. — crates/sim-core/src/battle.rs:769
-- `fn form_mut` — The formation write accessor (the (core, world) form). — crates/sim-core/src/battle.rs:776
-- `fn mem` — The member component by battle index (read). — crates/sim-core/src/battle.rs:784
-- `fn mem_mut` — The member component by battle index (write). — crates/sim-core/src/battle.rs:791
-- `fn member_poses` — positions of every live member, in battle order (grid rebuilds) — crates/sim-core/src/battle.rs:798
-- `fn mem` — into `members` are the order, the fetch is O(1) either way). — crates/sim-core/src/battle.rs:815
-- `fn mem_mut` — sites holding another `self` field. — crates/sim-core/src/battle.rs:823
-- `fn mems_pair_mut` — `field`/`formations` borrowable while the pair is alive. — crates/sim-core/src/battle.rs:833
-- `fn member_poses` — positions of every live member, in battle order (grid rebuilds) — crates/sim-core/src/battle.rs:846
-- `fn form` — another `self` field. — crates/sim-core/src/battle.rs:859
-- `fn form_mut` — another `self` field. — crates/sim-core/src/battle.rs:867
-- `fn muster_at` — for the inner body, which mutates core + spawns into the world). — crates/sim-core/src/battle.rs:900
-- `fn muster_at_inner` — 09_courses.js `cohort()` inner body — `(core, world)` parts. — crates/sim-core/src/battle.rs:933
-- `fn merge` — (removed / routing / empty). — crates/sim-core/src/battle.rs:1013
-- `fn split` — tests/formation_orders.rs).  Returns the new cohort index. — crates/sim-core/src/battle.rs:1107
-- `fn preview_route` — hash and the full-state dump are byte-equal across a preview call. — crates/sim-core/src/battle.rs:1196
-- `fn trace_hash` — harness's per-tick trace hash and the Godot smoke's assertion. — crates/sim-core/src/battle.rs:1222
-- `fn update` — One fixed tick of the whole battle — the frame_gate schedule run. — crates/sim-core/src/battle.rs:1409
-- `fn grid_rebuild` — phase 2/3b — the spatial hash over the members' current poses — crates/sim-core/src/battle.rs:1431
-- `fn movement_phase` — affect results; the trace fixtures prove bit-identity anyway. — crates/sim-core/src/battle.rs:1446
-- `fn formation_systems` — formation: cohesion now, morale flow in plan 03) — crates/sim-core/src/battle.rs:1472
-- `fn update_cohesion` — (the slot read) — the COHESION VALUE is the physical law now. — crates/sim-core/src/battle.rs:1509
+- `fn new` — A fresh member of the given type at (x, y) — the muster unit. — crates/sim-core/src/battle.rs:127
+- `struct Formation` — entity the player interfaces with; its men are simulation-internal. — crates/sim-core/src/battle.rs:193
+- `fn new` — 03_sim.js Formation ctor defaults. — crates/sim-core/src/battle.rs:344
+- `fn norm_a` — shortest-path angle wrap (01_util.js normA) — crates/sim-core/src/battle.rs:437
+- `struct Army` — One side's roster and banner state — armies[0] / armies[1] of the battle. — crates/sim-core/src/battle.rs:449
+- `struct ScenarioSpec` — The scenario a battle is raised from (the JS constructor's `scenario`). — crates/sim-core/src/battle.rs:459
+- `struct CoreState` — or through `Res`/`ResMut` params once a phase goes param-shaped). — crates/sim-core/src/battle.rs:473
+- `struct FrameInput` — the schedule's first system. — crates/sim-core/src/battle.rs:520
+- `struct Bench` — frame prints. — crates/sim-core/src/battle.rs:527
+- `struct Battle` — reads snapshots; the sim writes only here. — crates/sim-core/src/battle.rs:535
+- `fn core` — read access to the plain sim state (the Resource inside the world) — crates/sim-core/src/battle.rs:548
+- `fn core_mut` — remove/insert idiom instead when they also touch the world's entities — crates/sim-core/src/battle.rs:555
+- `fn new` — 03b_battle.js Battle constructor. — crates/sim-core/src/battle.rs:575
+- `fn form` — functions' vocabulary. — crates/sim-core/src/battle.rs:767
+- `fn form_mut` — The formation write accessor (the (core, world) form). — crates/sim-core/src/battle.rs:774
+- `fn mem` — The member component by battle index (read). — crates/sim-core/src/battle.rs:782
+- `fn mem_mut` — The member component by battle index (write). — crates/sim-core/src/battle.rs:789
+- `fn member_poses` — positions of every live member, in battle order (grid rebuilds) — crates/sim-core/src/battle.rs:796
+- `fn mem` — into `members` are the order, the fetch is O(1) either way). — crates/sim-core/src/battle.rs:813
+- `fn mem_mut` — sites holding another `self` field. — crates/sim-core/src/battle.rs:821
+- `fn mems_pair_mut` — `field`/`formations` borrowable while the pair is alive. — crates/sim-core/src/battle.rs:831
+- `fn member_poses` — positions of every live member, in battle order (grid rebuilds) — crates/sim-core/src/battle.rs:844
+- `fn form` — another `self` field. — crates/sim-core/src/battle.rs:857
+- `fn form_mut` — another `self` field. — crates/sim-core/src/battle.rs:865
+- `fn muster_at` — for the inner body, which mutates core + spawns into the world). — crates/sim-core/src/battle.rs:898
+- `fn muster_at_inner` — 09_courses.js `cohort()` inner body — `(core, world)` parts. — crates/sim-core/src/battle.rs:931
+- `fn merge` — (removed / routing / empty). — crates/sim-core/src/battle.rs:1011
+- `fn split` — tests/formation_orders.rs).  Returns the new cohort index. — crates/sim-core/src/battle.rs:1105
+- `fn preview_route` — hash and the full-state dump are byte-equal across a preview call. — crates/sim-core/src/battle.rs:1194
+- `fn trace_hash` — harness's per-tick trace hash and the Godot smoke's assertion. — crates/sim-core/src/battle.rs:1220
+- `fn update` — One fixed tick of the whole battle — the frame_gate schedule run. — crates/sim-core/src/battle.rs:1407
+- `fn grid_rebuild` — phase 2/3b — the spatial hash over the members' current poses — crates/sim-core/src/battle.rs:1429
+- `fn movement_phase` — affect results; the trace fixtures prove bit-identity anyway. — crates/sim-core/src/battle.rs:1444
+- `fn formation_systems` — formation: cohesion now, morale flow in plan 03) — crates/sim-core/src/battle.rs:1470
+- `fn update_cohesion` — (the slot read) — the COHESION VALUE is the physical law now. — crates/sim-core/src/battle.rs:1507
 
 ## crates/sim-core/src/contacts.rs
 
@@ -131,26 +131,26 @@ Produces: the lattice methods on the faithful core — recomputeStats,
 computeSlots (static path: the lane and glide branches arrive with plans 01e/01f), assignSlotsNearest, adoptMembers and the order entry (orderMove with its ground checks) — 03_sim.js ports, f32 storage mirrored. Consumes: battle.rs, field.rs, sim-data.
 
 - `fn adopt_members` — 03_sim.js adoptMembers. — crates/sim-core/src/lattice.rs:25
-- `fn recompute_stats` — 03_sim.js recomputeStats — dominant type, block stats, frontage rules. — crates/sim-core/src/lattice.rs:57
-- `fn narrow_slots` — (the corridor is clear — that is why we narrowed). — crates/sim-core/src/lattice.rs:192
-- `fn march_bearing_at` — oscillating cant target and the men chased it to cohesion 0. — crates/sim-core/src/lattice.rs:231
-- `fn bend_slots` — uniform stance, is the wheel-in-progress that eases the pace). — crates/sim-core/src/lattice.rs:321
-- `fn lat_off_at` — commit's samples; clamped past the ends; 0.0 when unlatched) — crates/sim-core/src/lattice.rs:417
-- `fn compute_slots` — update_slot_targets' stretch law; this is the standing answer. — crates/sim-core/src/lattice.rs:607
-- `fn static_slots` — remove, them.) — crates/sim-core/src/lattice.rs:694
-- `fn assign_slots_nearest` — mirrored here, the rounding matters. — crates/sim-core/src/lattice.rs:794
-- `fn lattice_fits_at` — 03_sim.js latticeFitsAt — every slot needs free ground and border room. — crates/sim-core/src/lattice.rs:1020
-- `fn fit_lattice_with_approach` — None = keep the placed destination (the centre landing fallback). — crates/sim-core/src/lattice.rs:1048
-- `fn fit_lattice` — where the whole lattice fits. — crates/sim-core/src/lattice.rs:1097
-- `fn lattice_shape_fits` — numbers — the arithmetic is this function's, unchanged. — crates/sim-core/src/lattice.rs:1123
-- `fn lattice_shape_fit` — nearest spot (16 px steps, up to 256 px away) where the shape fits. — crates/sim-core/src/lattice.rs:1157
-- `fn preview_place_shape` — preview draws exactly this. — crates/sim-core/src/lattice.rs:1193
-- `struct PlacePreview` — slot's place (02e-tweaks). — crates/sim-core/src/lattice.rs:1233
-- `struct LatticeShape` — without needing a live cohort. — crates/sim-core/src/lattice.rs:1249
-- `fn order_move` — spot where the block can stand as it will face on arrival. — crates/sim-core/src/lattice.rs:1266
-- `fn order_attack` — the interruption law (D45). — crates/sim-core/src/lattice.rs:1281
-- `fn order_stop` — current lattice and facing. — crates/sim-core/src/lattice.rs:1321
-- `fn order_place` — anchor's settle-then-wheel path exercises it on arrival). — crates/sim-core/src/lattice.rs:1360
+- `fn recompute_stats` — 03_sim.js recomputeStats — dominant type, block stats, frontage rules. — crates/sim-core/src/lattice.rs:50
+- `fn narrow_slots` — (the corridor is clear — that is why we narrowed). — crates/sim-core/src/lattice.rs:182
+- `fn march_bearing_at` — oscillating cant target and the men chased it to cohesion 0. — crates/sim-core/src/lattice.rs:221
+- `fn bend_slots` — uniform stance, is the wheel-in-progress that eases the pace). — crates/sim-core/src/lattice.rs:311
+- `fn lat_off_at` — commit's samples; clamped past the ends; 0.0 when unlatched) — crates/sim-core/src/lattice.rs:407
+- `fn compute_slots` — update_slot_targets' stretch law; this is the standing answer. — crates/sim-core/src/lattice.rs:597
+- `fn static_slots` — remove, them.) — crates/sim-core/src/lattice.rs:684
+- `fn assign_slots_nearest` — mirrored here, the rounding matters. — crates/sim-core/src/lattice.rs:784
+- `fn lattice_fits_at` — 03_sim.js latticeFitsAt — every slot needs free ground and border room. — crates/sim-core/src/lattice.rs:1010
+- `fn fit_lattice_with_approach` — None = keep the placed destination (the centre landing fallback). — crates/sim-core/src/lattice.rs:1038
+- `fn fit_lattice` — where the whole lattice fits. — crates/sim-core/src/lattice.rs:1087
+- `fn lattice_shape_fits` — numbers — the arithmetic is this function's, unchanged. — crates/sim-core/src/lattice.rs:1113
+- `fn lattice_shape_fit` — nearest spot (16 px steps, up to 256 px away) where the shape fits. — crates/sim-core/src/lattice.rs:1147
+- `fn preview_place_shape` — preview draws exactly this. — crates/sim-core/src/lattice.rs:1183
+- `struct PlacePreview` — slot's place (02e-tweaks). — crates/sim-core/src/lattice.rs:1223
+- `struct LatticeShape` — without needing a live cohort. — crates/sim-core/src/lattice.rs:1239
+- `fn order_move` — spot where the block can stand as it will face on arrival. — crates/sim-core/src/lattice.rs:1256
+- `fn order_attack` — the interruption law (D45). — crates/sim-core/src/lattice.rs:1271
+- `fn order_stop` — current lattice and facing. — crates/sim-core/src/lattice.rs:1311
+- `fn order_place` — anchor's settle-then-wheel path exercises it on arrival). — crates/sim-core/src/lattice.rs:1350
 
 ## crates/sim-core/src/layout.rs
 
@@ -471,15 +471,15 @@ tables.rs
 Produces: the unit roster, terrain rules, cohesion bands, scenarios and the
 chess muster — verbatim ports of the JS prototype's 02_data.js tables. Consumes: nothing (pure data).
 
-- `struct UnitType` — the melee contact radius for melee units. — crates/sim-data/src/tables.rs:9
-- `fn unit` — The unit type by roster key. — crates/sim-data/src/tables.rs:228
-- `struct TerrainType` — One terrain kind: pass/speed/cost and its glyph. — crates/sim-data/src/tables.rs:237
-- `struct CohBand` — Cohesion bands -> attack & defense multipliers (Total-War style bands). — crates/sim-data/src/tables.rs:285
-- `fn coh_mul` — The cohesion band's attack/defense multiplier (U.cohMul). — crates/sim-data/src/tables.rs:315
-- `struct Scenario` — One scenario: seed, map size, the muster sizes for the FIELD battles. — crates/sim-data/src/tables.rs:324
-- `fn terrain_density` — The fields' terrain density (D44): the wide field runs OPEN — no central water, the scatter thinned — while the prototype scenarios keep their canon layout at 1.0.  Keys on the field size (the wide field is 110×110). — crates/sim-data/src/tables.rs:387
-- `struct SideEntry` — One muster line: a cohort of `men` soldiers of `type_key`, called `name`. — crates/sim-data/src/tables.rs:393
-- `fn chess_sides` — list runs mirrored so the armies are point-symmetric (kings face kings). — crates/sim-data/src/tables.rs:403
+- `struct UnitType` — §2); the movement stats carry the port verbatim. — crates/sim-data/src/tables.rs:11
+- `fn unit` — The unit type by roster key. — crates/sim-data/src/tables.rs:246
+- `struct TerrainType` — One terrain kind: pass/speed/cost and its glyph. — crates/sim-data/src/tables.rs:255
+- `struct CohBand` — Cohesion bands -> attack & defense multipliers (Total-War style bands). — crates/sim-data/src/tables.rs:303
+- `fn coh_mul` — The cohesion band's attack/defense multiplier (U.cohMul). — crates/sim-data/src/tables.rs:333
+- `struct Scenario` — One scenario: seed, map size, the muster sizes for the FIELD battles. — crates/sim-data/src/tables.rs:342
+- `fn terrain_density` — The fields' terrain density (D44): the wide field runs OPEN — no central water, the scatter thinned — while the prototype scenarios keep their canon layout at 1.0.  Keys on the field size (the wide field is 110×110). — crates/sim-data/src/tables.rs:405
+- `struct SideEntry` — One muster line: a cohort of `men` soldiers of `type_key`, called `name`. — crates/sim-data/src/tables.rs:411
+- `fn chess_sides` — list runs mirrored so the armies are point-symmetric (kings face kings). — crates/sim-data/src/tables.rs:421
 
 ## crates/sim-gdext/src/lib.rs
 
@@ -742,11 +742,11 @@ bake_atlas.gd — bakes the unit sprite atlas: one white-on-transparent glyph
 per roster cell (the ONE table's TYPES order — must match the bridge's
 formation_cells), from the prototype's embedded glyph font.  Rendering quirk: glyph pixels are only reachable through a real render pass — headless has a dummy renderer and there is no texture_get_image — so this runs WINDOWED and captures a SubViewport, one render frame per glyph. Consumes: assets/glyph_font.ttf (extract_font.mjs), sim-data TYPES order.
 
-- `_initialize` — Boots the font/viewport rig and requests the first glyph's render pass. — godot/tests/bake_atlas.gd:20
-- `_process(_delta: float)` — The bake state machine: one render frame per glyph, capture when ready. — godot/tests/bake_atlas.gd:42
-- `_render_glyph(i: int)` — Puts one glyph in the viewport and requests its pass. — godot/tests/bake_atlas.gd:65
-- `_store_cell(i: int, full: Image)` — trim transparent margins, whiten (the shader tints by army colour), — godot/tests/bake_atlas.gd:70
-- `_finish` — per-cell alpha bounding-box guard: every glyph must sit inside its — godot/tests/bake_atlas.gd:117
+- `_initialize` — Boots the font/viewport rig and requests the first glyph's render pass. — godot/tests/bake_atlas.gd:21
+- `_process(_delta: float)` — The bake state machine: one render frame per glyph, capture when ready. — godot/tests/bake_atlas.gd:43
+- `_render_glyph(i: int)` — Puts one glyph in the viewport and requests its pass. — godot/tests/bake_atlas.gd:66
+- `_store_cell(i: int, full: Image)` — trim transparent margins, whiten (the shader tints by army colour), — godot/tests/bake_atlas.gd:71
+- `_finish` — per-cell alpha bounding-box guard: every glyph must sit inside its — godot/tests/bake_atlas.gd:118
 
 ## godot/tests/bake_terrain.gd
 

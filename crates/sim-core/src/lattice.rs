@@ -39,16 +39,9 @@ impl Battle {
         Battle::recompute_stats(core, world, fi);
         Battle::assign_slots_nearest(core, world, fi);
         {
-            // phase 1: the member reads (no formation borrow held — both live in `world` now)
-            let msum: f64 = list
-                .iter()
-                .map(|&mi| tables::unit(mem(core, world, mi).type_key).morale_base)
-                .sum();
-            // phase 2: the formation writes
+            // the formation write — v2's morale is the pressure meter (slice 1); the placeholders stay at their defaults
             let f = form_mut(core, world, fi);
             f.initial_count = f.initial_count.max(list.len() as u32);
-            f.morale_base = msum / list.len() as f64;
-            f.morale = f.morale.clamp(1.0, f.morale_base);
         }
         Battle::compute_slots(core, world, fi);
     }
@@ -78,11 +71,9 @@ impl Battle {
         }
         let dt = tables::unit(best);
         let mut speed = 999.0f64;
-        let mut mb = 0.0f64;
         for &mi in form(core, world, fi).members.iter() {
             let t = tables::unit(mem(core, world, mi).type_key);
             speed = speed.min(t.speed);
-            mb += t.morale_base;
         }
         if speed == 999.0 {
             speed = 29.0;
@@ -92,7 +83,6 @@ impl Battle {
         f.spacing = dt.spacing;
         f.depth = dt.spacing * 1.5;
         f.speed = speed;
-        f.morale_base = mb / n as f64;
         // Frontage is persistent: set once from the muster strength (auto) or by an explicit placement — casualties and move orders never touch it
         let held = if f.slot_count != 0 { f.slot_count } else { n };
         if !f.files_ordered {

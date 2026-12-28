@@ -24,20 +24,49 @@ pub mod cfg {
     pub const RED_CSS: &str = "#e23b3b";
     pub const BLUE_CSS: &str = "#4d78e8";
 
-    // morale thresholds
-    pub const ROUTE_AT: f64 = 30.0;
-    pub const WAVER_AT: f64 = 60.0;
-    pub const RALLY_AT: f64 = 45.0;
+    // the old acc/morale combat retired with D46 — v2's pressure is the morale system, the block below is LAW (plan 04 §1)
 
-    // inspiration — a steady king or queen steadies the cohorts around it.
-    pub const INSPIRE_RADIUS: f64 = 280.0;
-    pub const INSPIRE_ACC: f64 = 1.15;
-    pub const INSPIRE_DMG: f64 = 1.12;
-    pub const GENERAL_FALL: f64 = 25.0;
-
-    // combat modifiers
-    pub const MAX_ACC: f64 = 0.95;
-    pub const MIN_ACC: f64 = 0.05;
+    // ===== combat system v2 — the sim-suite-measured block =====
+    pub const HIT_SPAN: f64 = 400.0;
+    pub const HIT_FLOOR: f64 = 0.05;
+    pub const HIT_CEIL: f64 = 0.95;
+    pub const KILL_FLAT: f64 = 0.03;
+    // modifiers (plan 03 §3)
+    pub const COHESION_MAX: f64 = 100.0;
+    pub const MOMENTUM_MAX: f64 = 100.0;
+    pub const MOMENTUM_DECAY: f64 = 0.25;
+    pub const VULNERABLE_DEF: f64 = 75.0;
+    // pressure (plan 03 §4, D47/D49/D53)
+    pub const PRESS_GAIN: f64 = 1.0;
+    pub const PRESS_VENT: f64 = 1.0;
+    pub const PRESS_BOIL: f64 = 1.0;
+    pub const PRESS_GAIN_MAX: f64 = 3.0;
+    pub const MOM_UNCAPPED: bool = true;
+    pub const PRESS_BASE: f64 = 100.0;
+    pub const PRESS_PER_VET: f64 = 50.0;
+    pub const CAP_COLLAPSE: f64 = 1.0;
+    pub const CAP_FLOOR: f64 = 10.0;
+    pub const NOMINAL_STD: u32 = 80;
+    pub const MERGE_CEILING: u32 = 120;
+    // fatigue (plan 03 §5, D51)
+    pub const ATTACK_INTERVAL: f64 = 1.0;
+    pub const MELEE_FATIGUE: f64 = 2.0;
+    pub const SHOT_FATIGUE: f64 = 10.0;
+    pub const CHARGE_FATIGUE: f64 = 10.0;
+    pub const FATIGUE_BASE: f64 = 100.0;
+    pub const FATIGUE_PER_VET: f64 = 50.0;
+    pub const REST_RATE: f64 = 3.0;
+    pub const SPEED_MIN: f64 = 0.5;
+    pub const SWAP_LOW: f64 = 0.3;
+    pub const SWAP_HIGH: f64 = 0.9;
+    // ranged (plan 03 §8, D50)
+    pub const BISHOP_RELOAD: f64 = 20.0;
+    pub const BULLET_K: f64 = 0.25;
+    pub const VOLLEY_PRESS: f64 = 15.0;
+    pub const CONE_NOISE_DEG: f64 = 4.0;
+    // charge (plan 03 §9, D53)
+    pub const CHARGE_RUNUP: f64 = 260.0;
+    // ===== end v2 block =====
 
     pub const PASSAGES_ON: bool = false; // D41: the passage-of-lines play (EXTEND, MARCH) and the mobile lanes retire for the time being — the battles' crossings pressed through each other; flip true to restore the drill plays (with 03c/d/f they return with their combat teeth)
 
@@ -140,9 +169,10 @@ pub mod cfg {
 
 #[cfg(test)]
 mod tests {
-    /// Spot-checks against 02_data.js — the port must be byte-faithful.
+    /// The v2 table spot-checks — plan 04 §1 (the old acc/morale combat
+    /// retired with D46; the movement stats stay the port's law).
     #[test]
-    fn js_parity_spot_checks() {
+    fn v2_table_spot_checks() {
         use super::cfg;
         assert_eq!(cfg::TILE, 32);
         assert_eq!(cfg::COLS * cfg::TILE, 2400);
@@ -150,8 +180,25 @@ mod tests {
         assert_eq!(cfg::SIM_HZ, 30.0);
         assert_eq!(cfg::SPACE_MAX, 2.0); // D26: the pass-through ceiling
         assert_eq!(cfg::SLOT_MELT, 60.0);
-        assert_eq!(cfg::ROUTE_AT, 30.0);
-        assert_eq!(cfg::WAVER_AT, 60.0);
         assert_eq!(cfg::PLAN_BUDGET_WORK, 40000);
+        // the v2 combat block (D47–D53)
+        assert_eq!(cfg::HIT_SPAN, 400.0);
+        assert_eq!(cfg::KILL_FLAT, 0.03);
+        assert_eq!(cfg::COHESION_MAX, 100.0);
+        assert_eq!(cfg::MOMENTUM_DECAY, 0.25);
+        assert_eq!(cfg::VULNERABLE_DEF, 75.0);
+        assert_eq!(cfg::PRESS_GAIN_MAX, 3.0);
+        let uncapped = cfg::MOM_UNCAPPED;
+        assert!(uncapped);
+        assert_eq!(cfg::CAP_COLLAPSE, 1.0);
+        assert_eq!(cfg::NOMINAL_STD, 80);
+        assert_eq!(cfg::MERGE_CEILING, 120);
+        assert_eq!(cfg::MELEE_FATIGUE, 2.0);
+        assert_eq!(cfg::SHOT_FATIGUE, 10.0);
+        assert_eq!(cfg::CHARGE_FATIGUE, 10.0);
+        assert_eq!(cfg::REST_RATE, 3.0);
+        assert_eq!(cfg::BULLET_K, 0.25);
+        assert_eq!(cfg::VOLLEY_PRESS, 15.0);
+        assert_eq!(cfg::CHARGE_RUNUP, 260.0);
     }
 }

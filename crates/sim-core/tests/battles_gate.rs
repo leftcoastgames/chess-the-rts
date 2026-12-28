@@ -87,7 +87,7 @@ fn the_meeting_bars_hold() {
         if f.removed || f.members.is_empty() {
             continue;
         }
-        if b.mem(f.members[0]).type_key == "king" {
+        if b.mem(f.members[0]).type_key == "kingH" {
             kings_alive += 1;
         }
     }

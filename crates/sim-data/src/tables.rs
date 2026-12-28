@@ -3,20 +3,21 @@
 //! chess muster — verbatim ports of the JS prototype's 02_data.js tables. Consumes: nothing (pure data).
 
 /// One chess-piece unit type (light / heavy variants of each piece, plus the
-/// king and queen generals).  `speed` = walking pace px/s; `range` doubles as
-/// the melee contact radius for melee units.
+/// light and heavy generals).  `speed` = walking pace px/s; `range` doubles as
+/// the melee contact radius for melee units and the max shot range for
+/// bishops.  Combat stats are combat system v2's ladder (plan 03 §1 / plan 04
+/// §2); the movement stats carry the port verbatim.
 #[derive(Clone, Copy, Debug)]
 pub struct UnitType {
     pub key: &'static str,
     pub name: &'static str,
     pub glyph: char,
-    pub hp: u8,
+    /// v2 attack (the u8 ladder, 1–256; +1 floor at use)
+    pub attack: u8,
+    /// v2 defense (the u8 ladder)
+    pub defense: u8,
     pub speed: f64,
     pub range: f64,
-    pub dmg: u8,
-    pub interval: f64,
-    pub acc: f64,
-    pub morale_base: f64,
     pub spacing: f64,
     /// the body radius — fixed at the historical values; the pitch above is
     /// a formation default the baseline stretch may scale in flight
@@ -26,6 +27,9 @@ pub struct UnitType {
     pub ranged: bool,
     pub cavalry: bool,
     pub general: bool,
+    /// anti-cav: this unit's cohesion bonus DOUBLES against kind==cav targets
+    /// (plan 03 §3 — the pike wall is conditional on formation coherence)
+    pub anti_cav: bool,
 }
 
 /// The Chess RTS roster.  pawns: numerous filler · bishops: ranged · knights:
@@ -36,13 +40,10 @@ pub const TYPES: &[UnitType] = &[
         key: "pawnL",
         name: "Pawns (light)",
         glyph: '♙',
-        hp: 2,
+        attack: 50,
+        defense: 50,
         speed: 34.0,
         range: 26.0,
-        dmg: 1,
-        interval: 1.2,
-        acc: 0.50,
-        morale_base: 55.0,
         spacing: 14.0,
         body_r: 5.460,
         weight: 1.0,
@@ -50,18 +51,16 @@ pub const TYPES: &[UnitType] = &[
         ranged: false,
         cavalry: false,
         general: false,
+        anti_cav: false,
     },
     UnitType {
         key: "pawnH",
         name: "Pawns (heavy)",
         glyph: '♟',
-        hp: 3,
+        attack: 100,
+        defense: 100,
         speed: 31.0,
         range: 26.0,
-        dmg: 1,
-        interval: 1.0,
-        acc: 0.55,
-        morale_base: 65.0,
         spacing: 14.0,
         body_r: 5.460,
         weight: 1.15,
@@ -69,18 +68,16 @@ pub const TYPES: &[UnitType] = &[
         ranged: false,
         cavalry: false,
         general: false,
+        anti_cav: false,
     },
     UnitType {
         key: "bishopL",
         name: "Bishops (light)",
         glyph: '♗',
-        hp: 2,
+        attack: 50,
+        defense: 50,
         speed: 34.0,
         range: 250.0,
-        dmg: 1,
-        interval: 1.9,
-        acc: 0.48,
-        morale_base: 60.0,
         spacing: 17.0,
         body_r: 6.720,
         weight: 0.6,
@@ -88,18 +85,16 @@ pub const TYPES: &[UnitType] = &[
         ranged: true,
         cavalry: false,
         general: false,
+        anti_cav: false,
     },
     UnitType {
         key: "bishopH",
         name: "Bishops (heavy)",
         glyph: '♝',
-        hp: 3,
+        attack: 100,
+        defense: 100,
         speed: 30.0,
         range: 185.0,
-        dmg: 2,
-        interval: 2.5,
-        acc: 0.55,
-        morale_base: 70.0,
         spacing: 17.0,
         body_r: 6.720,
         weight: 0.8,
@@ -107,18 +102,16 @@ pub const TYPES: &[UnitType] = &[
         ranged: true,
         cavalry: false,
         general: false,
+        anti_cav: false,
     },
     UnitType {
         key: "knightL",
         name: "Knights (light)",
         glyph: '♘',
-        hp: 3,
+        attack: 100,
+        defense: 75,
         speed: 82.0,
         range: 34.0,
-        dmg: 1,
-        interval: 0.9,
-        acc: 0.60,
-        morale_base: 60.0,
         spacing: 20.0,
         body_r: 7.980,
         weight: 1.0,
@@ -126,18 +119,16 @@ pub const TYPES: &[UnitType] = &[
         ranged: false,
         cavalry: true,
         general: false,
+        anti_cav: false,
     },
     UnitType {
         key: "knightH",
         name: "Knights (heavy)",
         glyph: '♞',
-        hp: 4,
+        attack: 150,
+        defense: 150,
         speed: 88.0,
         range: 36.0,
-        dmg: 2,
-        interval: 1.0,
-        acc: 0.65,
-        morale_base: 80.0,
         spacing: 22.0,
         body_r: 8.820,
         weight: 1.5,
@@ -145,18 +136,16 @@ pub const TYPES: &[UnitType] = &[
         ranged: false,
         cavalry: true,
         general: false,
+        anti_cav: false,
     },
     UnitType {
         key: "rookL",
         name: "Rooks (light)",
         glyph: '♖',
-        hp: 4,
+        attack: 150,
+        defense: 125,
         speed: 30.0,
         range: 30.0,
-        dmg: 1,
-        interval: 1.1,
-        acc: 0.62,
-        morale_base: 80.0,
         spacing: 15.0,
         body_r: 5.880,
         weight: 1.3,
@@ -164,18 +153,16 @@ pub const TYPES: &[UnitType] = &[
         ranged: false,
         cavalry: false,
         general: false,
+        anti_cav: true,
     },
     UnitType {
         key: "rookH",
         name: "Rooks (heavy)",
         glyph: '♜',
-        hp: 6,
+        attack: 200,
+        defense: 200,
         speed: 27.0,
         range: 30.0,
-        dmg: 2,
-        interval: 1.3,
-        acc: 0.66,
-        morale_base: 92.0,
         spacing: 15.0,
         body_r: 5.880,
         weight: 1.6,
@@ -183,18 +170,16 @@ pub const TYPES: &[UnitType] = &[
         ranged: false,
         cavalry: false,
         general: false,
+        anti_cav: true,
     },
     UnitType {
-        key: "king",
-        name: "King",
+        key: "kingL",
+        name: "King (light)",
         glyph: '♔',
-        hp: 4,
+        attack: 100,
+        defense: 75,
         speed: 24.0,
         range: 28.0,
-        dmg: 1,
-        interval: 1.4,
-        acc: 0.50,
-        morale_base: 95.0,
         spacing: 16.0,
         body_r: 6.300,
         weight: 1.2,
@@ -202,18 +187,33 @@ pub const TYPES: &[UnitType] = &[
         ranged: false,
         cavalry: false,
         general: true,
+        anti_cav: false,
     },
     UnitType {
-        key: "queen",
-        name: "Queen",
-        glyph: '♛',
-        hp: 4,
+        key: "kingH",
+        name: "King (heavy)",
+        glyph: '♚',
+        attack: 150,
+        defense: 150,
+        speed: 22.0,
+        range: 28.0,
+        spacing: 16.0,
+        body_r: 6.300,
+        weight: 1.35,
+        melee: true,
+        ranged: false,
+        cavalry: false,
+        general: true,
+        anti_cav: false,
+    },
+    UnitType {
+        key: "queenL",
+        name: "Queen (light)",
+        glyph: '♕',
+        attack: 150,
+        defense: 125,
         speed: 84.0,
         range: 34.0,
-        dmg: 2,
-        interval: 0.95,
-        acc: 0.65,
-        morale_base: 90.0,
         spacing: 21.0,
         body_r: 8.400,
         weight: 1.5,
@@ -221,6 +221,24 @@ pub const TYPES: &[UnitType] = &[
         ranged: false,
         cavalry: true,
         general: true,
+        anti_cav: false,
+    },
+    UnitType {
+        key: "queenH",
+        name: "Queen (heavy)",
+        glyph: '♛',
+        attack: 200,
+        defense: 175,
+        speed: 88.0,
+        range: 34.0,
+        spacing: 21.0,
+        body_r: 8.400,
+        weight: 1.65,
+        melee: true,
+        ranged: false,
+        cavalry: true,
+        general: true,
+        anti_cav: false,
     },
 ];
 
@@ -420,12 +438,12 @@ pub fn chess_sides(men: u32) -> (Vec<SideEntry>, Vec<SideEntry>) {
             name: "Queen's Bishop",
         },
         SideEntry {
-            type_key: "queen",
+            type_key: "queenL",
             men: q,
             name: "The Queen",
         },
         SideEntry {
-            type_key: "king",
+            type_key: "kingH",
             men: q,
             name: "The King",
         },
@@ -504,12 +522,12 @@ pub fn chess_sides(men: u32) -> (Vec<SideEntry>, Vec<SideEntry>) {
             name: "Queen's Bishop",
         },
         SideEntry {
-            type_key: "queen",
+            type_key: "queenL",
             men: q,
             name: "The Queen",
         },
         SideEntry {
-            type_key: "king",
+            type_key: "kingH",
             men: q,
             name: "The King",
         },
@@ -574,23 +592,40 @@ pub fn chess_sides(men: u32) -> (Vec<SideEntry>, Vec<SideEntry>) {
 
 #[cfg(test)]
 mod tests {
-    /// The port must be byte-faithful to 02_data.js.
+    /// The v2 table spot-checks — plan 04 §2 (the movement stats stay the
+    /// port's law; the combat stats are the v2 ladder; kings/queens split).
     #[test]
-    fn js_parity_spot_checks() {
+    fn v2_roster_spot_checks() {
         use super::*;
+        // movement stats carry the port verbatim
         assert_eq!(unit("pawnL").speed, 34.0);
         assert_eq!(unit("knightH").speed, 88.0);
         assert!(unit("knightH").cavalry);
         assert!(unit("bishopL").ranged && !unit("bishopL").melee);
         assert_eq!(unit("bishopL").range, 250.0);
-        assert!(unit("king").general && !unit("king").cavalry);
-        assert!(unit("queen").general && unit("queen").cavalry);
-        assert_eq!(unit("rookH").hp, 6);
-        assert_eq!(coh_mul(80.0), 1.25);
-        assert_eq!(coh_mul(60.0), 1.10);
-        assert_eq!(coh_mul(10.0), 0.75);
-        assert_eq!(TERRAIN[3].name, "rock");
-        assert!(!TERRAIN[4].passable);
+        assert_eq!(unit("bishopH").range, 185.0);
+        assert_eq!(unit("pawnH").spacing, 14.0);
+        assert_eq!(unit("rookH").body_r, 5.880);
+        // the v2 ladder (plan 03 §1)
+        assert_eq!(unit("pawnL").attack, 50);
+        assert_eq!(unit("pawnL").defense, 50);
+        assert_eq!(unit("knightL").attack, 100);
+        assert_eq!(unit("knightL").defense, 75);
+        assert_eq!(unit("rookH").attack, 200);
+        assert_eq!(unit("rookH").defense, 200);
+        assert!(unit("rookL").anti_cav && unit("rookH").anti_cav);
+        assert!(!unit("pawnH").anti_cav);
+        // the generals split light/heavy; the queen is cav, the king foot (pins 1–2)
+        assert!(unit("kingL").general && !unit("kingL").cavalry);
+        assert!(unit("kingH").general && !unit("kingH").cavalry);
+        assert!(unit("queenL").general && unit("queenL").cavalry);
+        assert!(unit("queenH").general && unit("queenH").cavalry);
+        assert_eq!(unit("kingH").attack, 150);
+        assert_eq!(unit("queenL").attack, 150);
+        assert_eq!(unit("queenH").attack, 200);
+        assert_eq!(unit("kingH").speed, 22.0);
+        assert_eq!(unit("queenH").speed, 88.0);
+        assert_eq!(TYPES.len(), 12);
 
         let s1 = &SCENARIOS[0];
         assert_eq!(s1.seed, 20261205);
@@ -605,15 +640,18 @@ mod tests {
         let s4 = &SCENARIOS[3];
         assert_eq!(s4.men, 320);
         assert_eq!((s4.map_cols, s4.map_rows), (144, 100));
+        let wide = &SCENARIOS[4];
+        assert_eq!((wide.map_cols, wide.map_rows), (110, 110));
+        assert_eq!(wide.seed, 31415926);
 
         let (red, blue) = chess_sides(19);
         assert_eq!(red.len(), 16);
         assert_eq!(blue.len(), 16);
-        // kings face each other on the e-file (index 4), queens on the d-file
-        assert_eq!(red[4].type_key, "king");
-        assert_eq!(blue[4].type_key, "king");
-        assert_eq!(red[3].type_key, "queen");
-        assert_eq!(blue[3].type_key, "queen");
+        // kings face kings on the e-file; both sides field heavy king + light queen (pin 2)
+        assert_eq!(red[4].type_key, "kingH");
+        assert_eq!(blue[4].type_key, "kingH");
+        assert_eq!(red[3].type_key, "queenL");
+        assert_eq!(blue[3].type_key, "queenL");
         // red's queenside wing is light, blue's heavy (point symmetry)
         assert_eq!(red[0].type_key, "rookL");
         assert_eq!(blue[0].type_key, "rookH");
