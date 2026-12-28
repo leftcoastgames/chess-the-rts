@@ -58,6 +58,12 @@ pub mod cfg {
     pub const REST_RATE: f64 = 3.0;
     /// the maniple swap's per-formation cooldown (the walk-up settle: the traded pair re-qualifies every tick until they arrive, so the swap flickers without it)
     pub const SWAP_COOLDOWN: f64 = 3.0;
+    /// the flee chooser's trapped threshold (the best ray shorter than this → fight in place)
+    pub const FLEE_MIN_CLEAR: f64 = 60.0;
+    /// the rout return clock (plan 03 §4: the cohort is out, returns after 1:00)
+    pub const RETURN_AFTER: f64 = 60.0;
+    /// the general collapse's strength ratio (D54: king dead + at or under this share of the enemy → the army breaks)
+    pub const COLLAPSE_RATIO: f64 = 0.75;
     pub const SPEED_MIN: f64 = 0.5;
     pub const SWAP_LOW: f64 = 0.3;
     pub const SWAP_HIGH: f64 = 0.9;
@@ -200,6 +206,9 @@ mod tests {
         assert_eq!(cfg::CHARGE_FATIGUE, 10.0);
         assert_eq!(cfg::REST_RATE, 3.0);
         assert_eq!(cfg::SWAP_COOLDOWN, 3.0);
+        assert_eq!(cfg::FLEE_MIN_CLEAR, 60.0);
+        assert_eq!(cfg::RETURN_AFTER, 60.0);
+        assert_eq!(cfg::COLLAPSE_RATIO, 0.75);
         assert_eq!(cfg::BULLET_K, 0.25);
         assert_eq!(cfg::VOLLEY_PRESS, 15.0);
         assert_eq!(cfg::CHARGE_RUNUP, 260.0);

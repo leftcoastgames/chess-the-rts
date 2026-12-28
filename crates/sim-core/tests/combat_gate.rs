@@ -1,8 +1,8 @@
 //! combat_gate.rs
-//! Produces: combat system v2's gate (plan 04 slice 1) — the equation's exact values, and the live-melee witnesses: the ladder grind (rooks out-kill 2:1), the mirror's flat meters, the two-run determinism.  Courses never fight: the whole existing suite is the neutrality witness.
-//! Consumes: sim_core::battle (Battle, ScenarioSpec, MoraleState), sim_core::combat, sim_data::tables.
+//! Produces: combat system v2's gate (plan 04 slices 1–4) — the equation's exact margins, the fatigue-practice + maniple-swap witness, the line-form and wrap geometry, the routing loop (the forced break flees, exits, and returns at the king-side edge), the king hold, the prune + the general collapse, and the two-run determinism.  Mechanism isolation per the testing ruling; courses never fight: the whole existing suite is the neutrality witness.
+//! Consumes: sim_core::battle (Battle, ScenarioSpec, MoraleState), sim_core::combat (press_cap, eff_attack, eff_defense, p_hit, p_kill), sim_core::layout::SideMuster, sim_data::tables.
 
-use sim_core::battle::{Battle, ScenarioSpec};
+use sim_core::battle::{Battle, MoraleState, ScenarioSpec};
 use sim_core::combat::{eff_attack, eff_defense, p_hit, p_kill, press_cap};
 use sim_core::layout::SideMuster;
 use sim_data::tables;
@@ -452,4 +452,387 @@ fn the_wider_side_wraps() {
         wide > narrow,
         "the wider side wraps: wide {wide} vs narrow {narrow} engaged"
     );
+}
+
+/// Leg 4a+4b — the routing loop (plan 04 §4d): the forced break (a pressure
+/// hair under the cap — the next landed blow crosses the gain door) flees
+/// AWAY from the enemy, exits the field, and sixty seconds later the cohort
+/// returns at the edge nearest its king — rested, steady, rallying on it.
+/// The killed stay dead; the fled come back.
+#[test]
+fn the_rout_breaks_flees_and_returns() {
+    let spec = ScenarioSpec {
+        seed: 4242,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![
+            SideMuster {
+                key: "kingL",
+                men: 2,
+                name: "Red King".to_string(),
+            },
+            SideMuster {
+                key: "pawnL",
+                men: 6,
+                name: "Red Line".to_string(),
+            },
+        ]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 6,
+            name: "Blue Line".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let dt = 1.0 / 30.0;
+    // red's pawn cohort near the east edge with blue to its west: the flee runs east and exits.  The king musters on red's west side, so the return lands on the west edge — the geometry exercises both ends.
+    b.order_place(1, 1150.0, 480.0, 0.0, 3);
+    b.order_place(2, 980.0, 480.0, 0.0, 3);
+    for _ in 0..1800u64 {
+        b.update(dt);
+    }
+    let king_anchor = (b.form(0).anchor_x, b.form(0).anchor_y);
+    b.order_attack(1, 2);
+    b.order_attack(2, 1);
+    // close to contact, then force the break: a hair under the cap — the next landed blue blow crosses the gain door
+    let mut contact = false;
+    for _ in 1..=1200u64 {
+        b.update(dt);
+        contact = b.form(1).members.iter().any(|&mi| b.mem(mi).in_contact);
+        if contact {
+            break;
+        }
+    }
+    assert!(contact, "the cohorts closed within 40 s");
+    b.set_pressure(1, press_cap(6, 6, 0) - 0.5);
+    let mut broke_at: Option<u64> = None;
+    for t in 1..=900u64 {
+        b.update(dt);
+        if b.form(1).state == MoraleState::Routing {
+            broke_at = Some(t);
+            break;
+        }
+    }
+    assert!(broke_at.is_some(), "the forced break landed within 30 s");
+    assert!(
+        b.form(1).rout_x > 0.0,
+        "the flee runs east, away from blue (rout_x {:.2})",
+        b.form(1).rout_x
+    );
+    // the flee east and the exit: every man dead+fled stamps the clock; sixty seconds later the cohort is back at the king-side edge — then it marches for the king, so the landing pose is snapshotted at the first Steady tick
+    let mut return_pose: Option<(f64, f64)> = None;
+    for _ in 0..4800u64 {
+        b.update(dt);
+        if return_pose.is_none() && b.form(1).state == MoraleState::Steady {
+            let f = b.form(1);
+            return_pose = Some((f.anchor_x, f.anchor_y));
+        }
+    }
+    let (rx, ry) = return_pose.expect("the cohort returned within the window");
+    assert_eq!(
+        b.form(1).state,
+        MoraleState::Steady,
+        "the cohort returned to the line"
+    );
+    let alive = b
+        .form(1)
+        .members
+        .iter()
+        .filter(|&&mi| !b.mem(mi).dead)
+        .count();
+    assert!(alive >= 2, "the survivors returned ({alive} alive)");
+    assert!(
+        (rx - 40.0).abs() < 90.0,
+        "the return landed at the king-side (west) edge: anchor_x {:.0}",
+        rx
+    );
+    assert!(
+        ry > 100.0 && ry < 900.0,
+        "the landing sits on the west edge"
+    );
+    assert!(
+        b.form(1).anchor_x > rx - 1.0,
+        "the returned cohort marches for its king (anchor_x {:.0} from {:.0})",
+        b.form(1).anchor_x,
+        rx
+    );
+    assert!(b.form(1).pressure < 1.0, "the meter boiled clean");
+    assert!(
+        !b.core().armies[0].defeated && !b.core().armies[1].defeated,
+        "nobody lost this battle"
+    );
+    let _ = king_anchor;
+}
+
+/// Leg 4f — the same forced-break arc twice lands the same trace hash.
+#[test]
+fn the_rout_arc_is_deterministic() {
+    let arc = |seed: u32| -> String {
+        let spec = ScenarioSpec {
+            seed,
+            map: Some((40, 30)),
+            men: Some(4),
+            red: Some(vec![SideMuster {
+                key: "pawnL",
+                men: 6,
+                name: "Red Line".to_string(),
+            }]),
+            blue: Some(vec![SideMuster {
+                key: "pawnL",
+                men: 6,
+                name: "Blue Line".to_string(),
+            }]),
+        };
+        let mut b = Battle::new(&spec);
+        let dt = 1.0 / 30.0;
+        b.order_place(0, 1150.0, 480.0, 0.0, 3);
+        b.order_place(1, 980.0, 480.0, 0.0, 3);
+        for _ in 0..900u64 {
+            b.update(dt);
+        }
+        b.order_attack(0, 1);
+        b.order_attack(1, 0);
+        for _ in 1..=1200u64 {
+            b.update(dt);
+            if b.form(0).members.iter().any(|&mi| b.mem(mi).in_contact) {
+                break;
+            }
+        }
+        b.set_pressure(0, press_cap(6, 6, 0) - 0.5);
+        for _ in 0..2400u64 {
+            b.update(dt);
+        }
+        b.trace_hash()
+    };
+    assert_eq!(arc(4242), arc(4242), "the rout arc is deterministic");
+}
+
+/// Leg 4c — the king hold: the pawn cohort's forced break with its own king
+/// in contact routes to FIGHT-IN-PLACE — the men stand, and they still
+/// swing (the held rout is vulnerable but not toothless).
+#[test]
+fn the_king_holds_the_line() {
+    let spec = ScenarioSpec {
+        seed: 5150,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![
+            SideMuster {
+                key: "pawnL",
+                men: 6,
+                name: "Red Line".to_string(),
+            },
+            SideMuster {
+                key: "kingL",
+                men: 2,
+                name: "Red King".to_string(),
+            },
+        ]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 6,
+            name: "Blue Line".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let dt = 1.0 / 30.0;
+    // blue west, red's pawns centre, the king behind them — the chain keeps the king's contact live when the pawns break
+    b.order_place(2, 980.0, 480.0, 0.0, 3);
+    b.order_place(0, 1120.0, 480.0, 0.0, 3);
+    b.order_place(1, 1230.0, 480.0, 0.0, 1);
+    for _ in 0..900u64 {
+        b.update(dt);
+    }
+    b.order_attack(0, 2);
+    b.order_attack(1, 2);
+    b.order_attack(2, 0);
+    let mut contact = false;
+    for _ in 1..=1200u64 {
+        b.update(dt);
+        if b.form(1).members.iter().any(|&mi| b.mem(mi).in_contact) {
+            contact = true;
+            break;
+        }
+    }
+    assert!(contact, "the line closed within 40 s");
+    let pre_centroid = {
+        let (mut sx, mut sy, mut n) = (0.0, 0.0, 0usize);
+        for &mi in &b.form(0).members {
+            let m = b.mem(mi);
+            if !m.dead {
+                sx += m.x;
+                sy += m.y;
+                n += 1;
+            }
+        }
+        (sx / n.max(1) as f64, sy / n.max(1) as f64)
+    };
+    b.set_pressure(0, press_cap(6, 6, 0) - 0.5);
+    let mut broke = false;
+    for _ in 1..=900u64 {
+        b.update(dt);
+        if b.form(0).state == MoraleState::Routing {
+            broke = true;
+            break;
+        }
+    }
+    assert!(broke, "the forced break landed");
+    assert!(
+        b.form(0).rout_hold,
+        "the king is in contact — the cohort fights in place"
+    );
+    // they stand: five seconds on, the centroid barely moved
+    for _ in 0..150u64 {
+        b.update(dt);
+    }
+    let post_centroid = {
+        let (mut sx, mut sy, mut n) = (0.0, 0.0, 0usize);
+        for &mi in &b.form(0).members {
+            let m = b.mem(mi);
+            if !m.dead {
+                sx += m.x;
+                sy += m.y;
+                n += 1;
+            }
+        }
+        (sx / n.max(1) as f64, sy / n.max(1) as f64)
+    };
+    let moved = ((post_centroid.0 - pre_centroid.0).powi(2)
+        + (post_centroid.1 - pre_centroid.1).powi(2))
+    .sqrt();
+    assert!(
+        moved < 25.0,
+        "the held cohort stands: moved {moved:.1} px in 5 s"
+    );
+    // they still swing: the held men keep spending fatigue
+    let fat: f64 = {
+        let (mut sum, mut n) = (0.0, 0usize);
+        for &mi in &b.form(0).members {
+            let m = b.mem(mi);
+            if !m.dead {
+                sum += m.fatigue;
+                n += 1;
+            }
+        }
+        sum / n.max(1) as f64
+    };
+    assert!(
+        fat < 96.0,
+        "the held men still swing (mean fatigue {fat:.1} after standing)"
+    );
+}
+
+/// Leg 4e — the annihilated king: the pruned cohort and the defeated army.
+/// A one-man king cohort dies to the mob — the prune removes the cohort and
+/// the collapse declares the army lost (king dead, strength 0%).
+#[test]
+fn the_annihilated_king_prunes_and_defeats() {
+    let spec = ScenarioSpec {
+        seed: 6060,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![SideMuster {
+            key: "kingL",
+            men: 1,
+            name: "The King".to_string(),
+        }]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 8,
+            name: "The Mob".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let dt = 1.0 / 30.0;
+    b.order_place(0, 1050.0, 480.0, 0.0, 1);
+    b.order_place(1, 980.0, 480.0, 0.0, 6);
+    for _ in 0..1800u64 {
+        b.update(dt);
+    }
+    // the king's death, forced through the hook (mem_mut): the mob's kill clock is slower than the king's own break clock — the collapse law needs him DEAD, and the hook is the honest way there; dead with fled None is exactly what a landed kill sets
+    let king_mi = b.form(0).members[0];
+    b.mem_mut(king_mi).dead = true;
+    let mut defeated_at: Option<u64> = None;
+    for t in 1..=600u64 {
+        b.update(dt);
+        if b.core().armies[0].defeated {
+            defeated_at = Some(t);
+            break;
+        }
+    }
+    assert!(
+        defeated_at.is_some(),
+        "the annihilated king defeats his army within the tick"
+    );
+    assert!(
+        b.form(0).removed,
+        "the annihilated cohort is pruned from the roster"
+    );
+    assert!(
+        b.core().armies[0].defeated,
+        "the king is dead at 0% strength — the army lost"
+    );
+    assert!(!b.core().armies[1].defeated, "the victor stands");
+}
+
+/// Leg 4e — the general collapse (D54): the king dies with his army at or
+/// under 75% of the enemy's — every live formation of his breaks at once
+/// (holds overridden) and the army is defeated.
+#[test]
+fn the_general_collapse_breaks_the_army() {
+    let spec = ScenarioSpec {
+        seed: 7070,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![
+            SideMuster {
+                key: "kingL",
+                men: 1,
+                name: "The King".to_string(),
+            },
+            SideMuster {
+                key: "pawnL",
+                men: 6,
+                name: "Red Line".to_string(),
+            },
+        ]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 12,
+            name: "Blue Line".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let dt = 1.0 / 30.0;
+    // the king walks into the mob alone; his pawns stand off to the east
+    b.order_place(0, 1000.0, 480.0, 0.0, 1);
+    b.order_place(1, 1180.0, 480.0, 0.0, 4);
+    b.order_place(2, 930.0, 480.0, 0.0, 8);
+    for _ in 0..1800u64 {
+        b.update(dt);
+    }
+    // the king's death, forced through the hook (mem_mut): against 12 pawns his meter breaks him — and a fled king is not a dead king (D54) — long before their kill clock lands, so the collapse leg pins the law with the death itself
+    let king_mi = b.form(0).members[0];
+    b.mem_mut(king_mi).dead = true;
+    let mut defeated_at: Option<u64> = None;
+    for t in 1..=600u64 {
+        b.update(dt);
+        if b.core().armies[0].defeated {
+            defeated_at = Some(t);
+            break;
+        }
+    }
+    assert!(
+        defeated_at.is_some(),
+        "the collapse fired once the king fell at 6-of-12 strength"
+    );
+    assert!(
+        b.form(1).state == MoraleState::Routing,
+        "the surviving cohort broke with the army"
+    );
+    assert!(
+        !b.form(1).rout_hold,
+        "the collapse overrides holds — they run"
+    );
+    assert!(!b.core().armies[1].defeated, "the victor stands");
 }

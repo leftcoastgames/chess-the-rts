@@ -381,7 +381,7 @@ asserts live if they live anywhere.
   trapped-hold fires; determinism. THE SPEC'S UNMEASURED PIECE —
   implement to spec, judge on the demo (plan 03 §13).
 
-### §4d — slice 4's design (the routing loop, pre-landing)
+### §4d — slice 4 — the rout and the return — LANDED (the amendments below)
 
 **The flee chooser** (`combat.rs`, called from `break_cohort`): the
 nearest living enemy cohort's centroid gives the away vector; sample
@@ -439,6 +439,29 @@ king reads dead and the strength ratio holds); 4f the whole arc
 deterministic (hashed twice). The rout-feel options (the casualty
 cliff, the lower vent, the kill-coupled pressure) stay a DEMO
 judgment at the slice's end — not a gate leg.
+
+**Landed realities (slice 4, the amendments to the sketch above):**
+- **The gain-crossing break was missing**: slice 1 only broke on the
+  kill-crossing (the kill collapses the cap under the meter) — a
+  cohort that maxed its meter between kills never broke. The break
+  now fires on the gain crossing too (the docstring's own law: the
+  gain door, the kill-crossing feed).
+- **The meter clamp read the uncollapsed cap**: `melee_blow`'s gain
+  clamp counted `members.len()` — corpses included — so the D49
+  collapse never fed the clamp. It counts living men now.
+- **`king_is_dead` must see pruned cohorts**: the prune removes an
+  annihilated king cohort before the collapse reads it — the check
+  scans every formation (removed included) and reads a removed king
+  cohort as dead.
+- **The chooser's ties**: on open ground all 8 rays read the cap —
+  the first (directly-away) bearing wins, so the flee is deterministic
+  and points at the enemy's mirror bearing.
+- **A fled king is not a dead king** (D54): the collapse legs pin the
+  death with the `mem_mut` hook — a 1-man king cohort breaks out of a
+  mob (the gain door at ~33 s) long before the mob's kill clock
+  lands, so the legs pin the law with the death itself.
+- **The collapse legs force the death through the hook**: the honest
+  path — dead with fled None is exactly what a landed kill sets.
 
 ### Slice 5 — bishop fire (`ranged.rs`, new)
 

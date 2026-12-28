@@ -206,7 +206,10 @@ impl Battle {
                 match f.attack_target {
                     Some(tfi) => {
                         let t = form(core, world, tfi);
-                        t.removed || t.members.is_empty() || t.army == f.army
+                        // a removed cohort, a cohort with no living men (all killed or fled — plan 04 §4d), or a brother
+                        t.removed
+                            || t.members.iter().all(|&mi| mem(core, world, mi).dead)
+                            || t.army == f.army
                     }
                     None => false,
                 }

@@ -87,8 +87,14 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
     let stand = 0.0f64; // stop this far short of the target
     let mut keep_slot: Option<usize> = None; // the place he keeps, when it is the target
     if f.state == MoraleState::Routing {
-        tx = m.x + (if f.rout_x != 0.0 { f.rout_x } else { 1.0 }) * 320.0;
-        ty = m.y + (if f.rout_y != 0.0 { f.rout_y } else { 0.0 }) * 320.0;
+        if f.rout_hold {
+            // fight in place: the trapped or king-held cohort stands (plan 04 §4d)
+            tx = m.x;
+            ty = m.y;
+        } else {
+            tx = m.x + (if f.rout_x != 0.0 { f.rout_x } else { 1.0 }) * 320.0;
+            ty = m.y + (if f.rout_y != 0.0 { f.rout_y } else { 0.0 }) * 320.0;
+        }
         vmax = t.speed * crate::combat::fatigue_mult(m);
         m.dev = 0.0;
     } else {
@@ -303,7 +309,7 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
         time,
         dt,
         f.dest.is_some(),
-        f.state == MoraleState::Routing,
+        f.state == MoraleState::Routing && !f.rout_hold,
     );
 }
 // __INTEG__

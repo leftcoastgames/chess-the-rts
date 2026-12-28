@@ -1283,6 +1283,124 @@ and the gate. Rulings banked as D47–D53. Suite + plan committed on
 **Open for the next sessions:** §13's list, in that order — the
 rout-return loop first (it's load-bearing for every fight's ending).
 
+## 0.32 — slice 4: the routing loop — break, flee, the 1:00 return, the general collapse (2026-12-27)
+
+**Slice 4 landed on `combat-resolution-v2`** (the design pre-banked in
+plan 04 §4d, the rulings in D54): the break grew its flee chooser
+(8 bearings, ray-walked, the longest clear ray; trapped or king-held
+cohorts route to fight-in-place — vulnerable but swinging, released
+after 2 s clear); the port's boundary exit marks men `dead + fled`;
+when a cohort is all-out its 1:00 clock stamps and the fled men
+resurrect at the field edge nearest the living own king — re-mustered
+on the kept lattice, rested and steady, rallying on the king (ruled);
+the killed stay dead. Phase 8 stopped being a stub: the prune
+(annihilated cohorts leave the roster) and **the general collapse**
+(D54 — king dead and strength ≤ 75% of the enemy's → every live
+formation breaks, holds overridden, `army.defeated` reads true; a
+fled king does not count as dead, he returns).
+
+**Three engine bugs the legs caught:**
+- **The gain-crossing break was missing** — slice 1 only broke on the
+  kill-crossing, so a cohort that maxed its meter between kills never
+  broke. The gain door now breaks it (the docstring's own law).
+- **The meter clamp counted corpses** — `melee_blow`'s D49 clamp read
+  `members.len()`, so the collapse never fed the clamp. It counts
+  living men now.
+- **`king_is_dead` skipped pruned cohorts** — the prune removes an
+  annihilated king cohort before the collapse reads it; the check now
+  scans removed formations too.
+
+**Gate:** combat_gate's 10 legs green — the five slice-1/2/3 legs
+(no regressions from the combat changes) plus the routing loop's five:
+the forced-break flee arc (break → flee east → exit → the 1:00 return
+at the king-side edge → rally), the two-run hash, the king hold
+(stands, still swings), the annihilated-king prune + defeat, and the
+general collapse (holds overridden). The chooser's trapped law is
+pinned by an in-crate unit test over a synthetic rock-ringed field.
+The forced break rides the new `Battle::set_pressure` headless hook
+(the `mem_mut` precedent — the view never calls it); the collapse
+legs pin the king's death the same way (a 1-man king cohort breaks
+out of a mob at the gain door long before the mob's kill clock —
+D54's fled-king clause is why the death must be forced).
+
+**Gate:** GATE GREEN — the full `check.sh` on the working tree after
+the slice: fmt + map/comment law + clippy −D warnings + all 27 test
+targets (battles_gate, combat_gate 10/10, contested_gate,
+courses_gate, the order/layout suites) + the boundary audit + the
+five headless smokes + credits + a11y. The neutrality held
+everywhere: courses byte-identical with live combat (and now
+volley-ready combat) in the pipeline.
+
+
+**Next:** slice 5 — bishop volley fire (the density cone, K 25%,
+D50); the rout-feel options (the casualty cliff, the lower vent,
+the kill-coupled pressure) stay judged on the demo when the loop is
+playable.
+
+
+## 0.31 — combat slices 1–3: the resolution core, the melee resolver, the maniple swap (2026-12-27)
+
+**Committed `17b48e1` on `combat-resolution-v2`** (one commit for the
+three slices — the tree grew them interleaved and the gate
+restructure binds them): #47/#48/#49 closed, #43 closed with them
+(the pursuit + the resolver's blocked-walk aiming fixed the refusal
+to close).
+
+**Slices landed (plan 04, branch `combat-resolution-v2`):**
+- **Slice 1 — `combat.rs`**: the D48 equation with exact-margin unit
+  legs; eff stats (momentum purse + D53 cavalry gate, vulnerable −75);
+  fatigue (2/swing, the speed curve on cadence and move); the pressure
+  meter (D47 bucket, D53 bypass, D49 collapse) with break→Routing;
+  `formation_pressure` real on the bridge, `formation_morale` deleted;
+  movement rewired to the fatigue curve.
+- **Slice 2 — `resolver.rs`**: pin-the-swingers, the arm's-length
+  battle line vs the nearest enemy's flank span, wrap past flanks,
+  bench behind, slot-index stability, blocked-walk route aiming,
+  pursuit in `update_anchor` (15-tick anchor tracking), occlusion
+  cohesion (D43 midpoint test), `ACTIVE_WINDOW` 1.5 s.
+- **Slice 3 — the maniple swap**: a per-tick pass in `combat_phase` —
+  the worst front man below SWAP_LOW trades slots with the best bench
+  man above SWAP_HIGH, gated by `SWAP_COOLDOWN` (3 s) per formation.
+- **The gate restructured** (owner option 4, the testing ruling):
+  mechanism isolation only — the mirror and ladder feel bands died;
+  leg 3 asserts the swap mechanism with a forced precondition (the
+  natural window never opens: the wrap eats the bench in 30–50 s
+  while the SWAP_LOW crossing needs ~70 s of duty-cycled melee), and
+  the retired projection bands move to slice 10's Python-mirroring
+  comparison suite (new slice before the close-out).
+
+**Discoveries banked (plan 04 §4a–§4c):** the duty cycle —
+pin-the-swingers halves the per-man drain (~1 fatigue/s, the deep half
+needs ~70 s); bench geometry — the wrap converts the bench to
+combatants in 30–50 s, so all-engaged shapes have no bench (feeds
+slice 8); the swap flicker — without the cooldown the traded pair
+re-qualifies every tick (the spent man still in reach, the fresh man
+still reading bench) and neither ever walks; the disentangle tempo — a
+drained scrum needs ~80 s to clear contact (the 0.2–0.5 walk speeds).
+The sim-suite momentum bug (the missing cavalry gate in model.py)
+confirmed the engine's D53 reading; the fix rides the comparison
+suite.
+
+**Gate at commit:** fmt + map/comment law + clippy −D warnings green;
+the workspace suite's heavy witnesses green — battles_gate 5/5
+(1641 s, **the neutrality witness**: courses/trials byte-identical
+with live combat in the pipeline — combat rolls draw `core.rng` only
+on contact), combat_gate 5/5 (176 s), contested_gate 2/2 (2033 s).
+The courses_gate tail was still grinding at commit time and the
+godot smokes had not run — the commit landed on the owner's explicit
+order and a **fresh full `check.sh` re-runs on the committed tree**
+to close the loop; the recheck's verdict lands in the next entry's
+amendment if anything reds.
+
+**Next:** slice 4 — the rout and the 1:00 return. The design is
+already banked (plan 04 §4d) with the owner's rulings (D54: the
+general collapse — king dead + ≤75% strength breaks the army; the
+returned cohort rallies on its king; no in-field recovery from
+Routing). The rout-feel options (the casualty cliff, the lower vent,
+the kill-coupled pressure) get judged on the demo when the loop is
+playable.
+
+
 
 
 

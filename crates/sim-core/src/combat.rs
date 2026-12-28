@@ -3,6 +3,7 @@
 //! Consumes: battle.rs (Member, Formation, the muster order), grid.rs, sim-data (cfg, tables).
 
 use crate::battle::{Battle, CoreState, MoraleState, form, form_mut, mem, mem_mut};
+use crate::field::Field;
 use bevy_ecs::world::World;
 use sim_data::config::cfg;
 use sim_data::tables::{self, UnitKind, UnitType};
@@ -94,15 +95,131 @@ fn refresh_press(f: &mut crate::battle::Formation, now: f64) {
     }
 }
 
-/// Flip a broken cohort (D49/D53 reach the collapsed cap → Routing).  The
-/// flee/return loop lands in slice 4; until then the port's routing exit
-/// carries the interim behavior (plan 04 §4 slice 1).
-fn break_cohort(core: &mut CoreState, world: &mut World, fi: usize) {
-    let f = form_mut(core, world, fi);
-    if f.state == MoraleState::Routing {
+/// The flee bearing away from a point over a field — the pure half of the
+/// chooser: 8 bearings around the away vector, each ray walked in 16 px
+/// steps over passable, MEMBER_R-clear ground to 96 px; the longest clear
+/// ray wins.  None when the best ray is under FLEE_MIN_CLEAR (trapped —
+/// plan 04 §4d; the in-crate unit test pins the trapped ring).
+fn flee_direction_at(field: &Field, ax: f64, ay: f64, enemy: (f64, f64)) -> Option<(f64, f64)> {
+    let base_a = (ay - enemy.1).atan2(ax - enemy.0);
+    let (mut best_a, mut best_len) = (base_a, -1.0f64);
+    for k in 0..8 {
+        let a = base_a + k as f64 * (std::f64::consts::PI / 4.0);
+        let (dx, dy) = (a.cos(), a.sin());
+        let mut len = 0.0f64;
+        while len < 96.0 {
+            let step = (len + 16.0).min(96.0);
+            let (px, py) = (ax + dx * step, ay + dy * step);
+            if !field.passable(px, py) || field.clearance_at(px, py) < cfg::MEMBER_R * 0.8 {
+                break;
+            }
+            len = step;
+        }
+        if len > best_len {
+            best_len = len;
+            best_a = a;
+        }
+    }
+    if best_len < cfg::FLEE_MIN_CLEAR {
+        None
+    } else {
+        Some((best_a.cos(), best_a.sin()))
+    }
+}
+
+/// The living men's centroid of a cohort — None when nobody lives.
+fn living_centroid(core: &CoreState, world: &World, fi: usize) -> Option<(f64, f64)> {
+    let f = form(core, world, fi);
+    let (mut sx, mut sy, mut n) = (0.0f64, 0.0f64, 0usize);
+    for &mi in &f.members {
+        let m = mem(core, world, mi);
+        if !m.dead {
+            sx += m.x;
+            sy += m.y;
+            n += 1;
+        }
+    }
+    (n > 0).then_some((sx / n as f64, sy / n as f64))
+}
+
+/// The battle-level chooser: the away point is the driving enemy's living
+/// centroid when named, else the nearest living enemy cohort's.  Anchored on
+/// the breaking cohort's own centroid.
+fn flee_direction(
+    core: &CoreState,
+    world: &World,
+    fi: usize,
+    away_from: Option<usize>,
+) -> Option<(f64, f64)> {
+    let f = form(core, world, fi);
+    let enemy = match away_from {
+        Some(efi) => living_centroid(core, world, efi),
+        None => {
+            let (mut best, mut bd) = (None, f64::INFINITY);
+            for &efi in &core.armies[f.army ^ 1].formations {
+                if let Some(c) = living_centroid(core, world, efi) {
+                    let e = form(core, world, efi);
+                    let d = ((f.anchor_x - e.anchor_x).powi(2) + (f.anchor_y - e.anchor_y).powi(2))
+                        .sqrt();
+                    if d < bd {
+                        bd = d;
+                        best = Some(c);
+                    }
+                }
+            }
+            best
+        }
+    }?;
+    let (cx, cy) = living_centroid(core, world, fi).unwrap_or((f.anchor_x, f.anchor_y));
+    flee_direction_at(&core.field, cx, cy, enemy)
+}
+
+/// The army's king cohort alive and in contact with any enemy — the
+/// steadying presence (plan 04 §4d; the spec's "same enemy" read as
+/// any-contact, noted).
+fn king_in_contact(core: &CoreState, world: &World, fi: usize) -> bool {
+    let f = form(core, world, fi);
+    for &kfi in &core.armies[f.army].formations {
+        let k = form(core, world, kfi);
+        if k.removed || kfi == fi {
+            continue;
+        }
+        let first = k.members.first().map(|&mi| mem(core, world, mi).type_key);
+        if matches!(first, Some("kingL") | Some("kingH")) {
+            let alive = k.members.iter().any(|&mi| !mem(core, world, mi).dead);
+            return alive && k.contact;
+        }
+    }
+    false
+}
+
+/// Flip a broken cohort (plan 04 §4d): compute the flee bearing away from
+/// the driving enemy — trapped or king-held cohorts route to
+/// fight-in-place — stamp the break, clear the orders.  The gain- or
+/// kill-crossing caller names the enemy that drove the break; the general
+/// collapse passes None.  pub(crate): the lifecycle's collapse breaks by
+/// the same door.
+pub(crate) fn break_cohort(
+    core: &mut CoreState,
+    world: &mut World,
+    fi: usize,
+    away_from: Option<usize>,
+) {
+    if form(core, world, fi).state == MoraleState::Routing {
         return;
     }
+    let dir = flee_direction(core, world, fi, away_from);
+    let king_hold = dir.is_some() && king_in_contact(core, world, fi);
+    let f = form_mut(core, world, fi);
     f.state = MoraleState::Routing;
+    match dir {
+        Some((x, y)) if !king_hold => {
+            f.rout_x = x;
+            f.rout_y = y;
+        }
+        _ => f.rout_hold = true,
+    }
+    f.rout_t = core.time;
     f.dest = None;
     f.dest_anchor = None;
     f.dest_slots = None;
@@ -118,9 +235,9 @@ impl Battle {
         let n = core.formations.len();
         let mut any_contact = vec![false; n];
         for fi in 0..n {
-            let (removed, state, members, army) = {
+            let (removed, state, members, army, rout_hold) = {
                 let f = form(core, world, fi);
-                (f.removed, f.state, f.members.clone(), f.army)
+                (f.removed, f.state, f.members.clone(), f.army, f.rout_hold)
             };
             if removed || members.is_empty() {
                 continue;
@@ -176,8 +293,8 @@ impl Battle {
                 mem_mut(core, world, tmi).in_contact = true;
                 any_contact[fi] = true;
                 any_contact[tfi] = true;
-                // the blow — steady men only, on cadence
-                if state != MoraleState::Steady {
+                // the blow — steady men on cadence; a held rout fights in place (plan 04 §4d)
+                if state != MoraleState::Steady && !(state == MoraleState::Routing && rout_hold) {
                     continue;
                 }
                 if core.time < mem(core, world, mi).cd {
@@ -188,13 +305,15 @@ impl Battle {
         }
         // rest + pressure flow + the maniple swap, per formation
         for (fi, &contacted) in any_contact.iter().enumerate() {
-            let (removed, state, members, swap_ready) = {
+            let (removed, state, members, swap_ready, rout_hold, in_contact_t) = {
                 let f = form(core, world, fi);
                 (
                     f.removed,
                     f.state,
                     f.members.clone(),
                     core.time >= f.swap_cd,
+                    f.rout_hold,
+                    f.in_contact_t,
                 )
             };
             if removed || members.is_empty() {
@@ -203,7 +322,21 @@ impl Battle {
             {
                 let f = form_mut(core, world, fi);
                 f.contact = contacted;
+                if contacted {
+                    f.in_contact_t = core.time;
+                }
                 refresh_press(f, core.time);
+            }
+            // the hold release: two seconds clear of every enemy's reach and the rout resumes (the direction recomputed — plan 04 §4d)
+            if state == MoraleState::Routing
+                && rout_hold
+                && core.time - in_contact_t > 2.0
+                && let Some((x, y)) = flee_direction(core, world, fi, None)
+            {
+                let f = form_mut(core, world, fi);
+                f.rout_x = x;
+                f.rout_y = y;
+                f.rout_hold = false;
             }
             // the maniple swap (plan 03 §6, D51 thresholds): the ONE deliberate unpin — a spent front man below SWAP_LOW trades slots with a fresh bench man above SWAP_HIGH; the cooldown holds the gate while the traded pair walks (they re-qualify every tick until they arrive)
             if contacted && state == MoraleState::Steady && swap_ready {
@@ -282,6 +415,11 @@ impl Battle {
         let shock = at.cavalry && cfg::MOM_UNCAPPED && momentum_bonus(a_man.blows) > 0.0;
         refresh_press(form_mut(core, world, dfi), core.time);
         refresh_press(form_mut(core, world, afi), core.time);
+        let dfd_alive = form(core, world, dfi)
+            .members
+            .iter()
+            .filter(|&&mi| !mem(core, world, mi).dead)
+            .count();
         {
             let dfd = form_mut(core, world, dfi);
             let mut gain = cfg::PRESS_GAIN;
@@ -289,11 +427,19 @@ impl Battle {
                 gain = gain.min(dfd.press_budget);
                 dfd.press_budget = (dfd.press_budget - gain).max(0.0);
             }
-            dfd.pressure = (dfd.pressure + gain).min(press_cap(dfd.nominal, dfd.members.len(), 0));
+            dfd.pressure = (dfd.pressure + gain).min(press_cap(dfd.nominal, dfd_alive, 0));
         }
         {
             let att = form_mut(core, world, afi);
             att.pressure = (att.pressure - cfg::PRESS_VENT).max(0.0);
+        }
+        // the gain-crossing break (the module's own law): pressure at the collapsed cap breaks the cohort — the kill-crossing check below is the collapse feed, not the only door (plan 04 §4d)
+        let cap_crossed = {
+            let dfd = form(core, world, dfi);
+            dfd.state == MoraleState::Steady && dfd.pressure >= press_cap(dfd.nominal, dfd_alive, 0)
+        };
+        if cap_crossed {
+            break_cohort(core, world, dfi, Some(afi));
         }
         // the flat kill roll (D48)
         let killed = core.rng.f64() < p_kill();
@@ -312,7 +458,7 @@ impl Battle {
                 dfd.state == MoraleState::Steady && dfd.pressure >= press_cap(dfd.nominal, alive, 0)
             };
             if crossed {
-                break_cohort(core, world, dfi);
+                break_cohort(core, world, dfi, Some(afi));
             }
         } else {
             // the strike flash rides the attacker (the view's swing mark)
@@ -327,5 +473,61 @@ impl Battle {
         m.fatigue = (m.fatigue - cfg::MELEE_FATIGUE).max(0.0);
         m.last_swing = core.time;
         m.cd = core.time + cfg::ATTACK_INTERVAL / fatigue_mult(m);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The chooser's trapped law over a synthetic field (leg 4d, plan 04
+    /// §4d): a rock ring around the anchor starves every ray under
+    /// FLEE_MIN_CLEAR → None; the same field from an open anchor → a
+    /// direction pointing away from the enemy.
+    #[test]
+    fn the_chooser_holds_in_a_pocket_and_flees_in_the_open() {
+        let cols = 40usize;
+        let rows = 30usize;
+        let mut tiles = vec![0u8; cols * rows]; // plains
+        // a solid 7×7-tile rock block with a 2×2-tile carved pocket at its heart — every ray from the pocket's centre dies inside ~48 px
+        for r in 11..15 {
+            for c in 17..21 {
+                tiles[r * cols + c] = 3; // rock
+            }
+        }
+        let mut field = Field {
+            cols,
+            rows,
+            w: cols as f64 * cfg::TILE as f64,
+            h: rows as f64 * cfg::TILE as f64,
+            tiles,
+            clearance: Vec::new(),
+            border: Vec::new(),
+            band: 0.0,
+        };
+        field.clearance = crate::terrain::build_clearance(
+            &field.tiles,
+            cols,
+            rows,
+            cfg::TILE as f64,
+            cfg::CLEAR_MAX,
+        );
+        // the pocket's centre: trapped — no ray clears FLEE_MIN_CLEAR
+        let px = 19.0 * cfg::TILE as f64 + cfg::TILE as f64 * 0.5;
+        let py = 13.0 * cfg::TILE as f64 + cfg::TILE as f64 * 0.5;
+        assert!(
+            flee_direction_at(&field, px, py, (px - 40.0, py)).is_none(),
+            "a rock pocket starves the flee — the cohort fights in place"
+        );
+        // the open ground west of the block: a direction exists, and it points away from the enemy sitting in the rock
+        let ax = 8.0 * cfg::TILE as f64;
+        let ay = 13.0 * cfg::TILE as f64 + cfg::TILE as f64 * 0.5;
+        let dir = flee_direction_at(&field, ax, ay, (px, py))
+            .expect("open ground yields a flee direction");
+        let away = (ax - px, ay - py);
+        assert!(
+            dir.0 * away.0 + dir.1 * away.1 > 0.0,
+            "the flee points away from the enemy"
+        );
     }
 }

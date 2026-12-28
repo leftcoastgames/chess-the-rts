@@ -286,6 +286,12 @@ pub struct Formation {
     pub contact: bool,
     /// the earliest time the maniple swap may fire again (the walk-up cooldown)
     pub swap_cd: f64,
+    /// fight-in-place: the trapped or king-held rout (plan 04 §4d)
+    pub rout_hold: bool,
+    /// the break stamp (plan 04 §4d)
+    pub rout_t: f64,
+    /// when the cohort's last man left the field — the 1:00 return clock
+    pub fled_t: Option<f64>,
     pub state: MoraleState,
     pub initial_count: u32,
     /// indices into Battle::members
@@ -413,6 +419,9 @@ impl Formation {
             nominal: 1,
             contact: false,
             swap_cd: 0.0,
+            rout_hold: false,
+            rout_t: 0.0,
+            fled_t: None,
             state: MoraleState::Steady,
             initial_count: 1,
             members: Vec::new(),
@@ -777,7 +786,8 @@ impl Battle {
         // 7. formation-level systems (staggered every 2nd tick per formation)
         Battle::formation_systems(&mut core, world, dt);
 
-        // 8. prune empty formations + victory — stub (no deaths in the slice)
+        // 8. the formation lifecycle: the prune, the rout return, the general collapse (plan 04 §4d, D54)
+        Battle::lifecycle_phase(&mut core, world);
 
         world.insert_resource(core);
     }
@@ -856,6 +866,17 @@ impl Battle {
             .get_mut::<Member>(self.core().members[i])
             .expect("member entity alive")
             .into_inner()
+    }
+    /// The headless-test hook: pins a formation's pressure meter — the gates
+    /// force the break precondition without grinding to it (plan 04 §4d).
+    /// The view never calls this.
+    pub fn set_pressure(&mut self, fi: usize, v: f64) {
+        let mut core = self
+            .world
+            .remove_resource::<CoreState>()
+            .expect("core resource");
+        form_mut(&mut core, &mut self.world, fi).pressure = v;
+        self.world.insert_resource(core);
     }
     /// two disjoint members (contacts' pair resolution).  Takes the cached
     /// query state + the fields (not `&mut self`) so the caller keeps
@@ -1492,6 +1513,282 @@ impl Battle {
                 m.flash_t -= dt;
             }
         });
+    }
+
+    /// The army's king cohort — the first roster cohort of king-piece men
+    /// (removed cohorts skip; None when the muster fielded no king).
+    fn king_cohort_of(core: &CoreState, world: &World, army: usize) -> Option<usize> {
+        for &fi in &core.armies[army].formations {
+            let f = form(core, world, fi);
+            if f.removed {
+                continue;
+            }
+            let first = f.members.first().map(|&mi| mem(core, world, mi).type_key);
+            if matches!(first, Some("kingL") | Some("kingH")) {
+                return Some(fi);
+            }
+        }
+        None
+    }
+
+    /// The king reads dead: the king cohort removed (the prune's annihilated
+    /// cohort — the collapse must still see the loss), or all its men
+    /// KILLED — a fled king does not count, he returns (D54).
+    fn king_is_dead(core: &CoreState, world: &World, army: usize) -> bool {
+        for fi in 0..core.formations.len() {
+            let f = form(core, world, fi);
+            if f.army != army {
+                continue;
+            }
+            let first = f.members.first().map(|&mi| mem(core, world, mi).type_key);
+            if matches!(first, Some("kingL") | Some("kingH")) {
+                if f.removed {
+                    return true;
+                }
+                return f
+                    .members
+                    .iter()
+                    .all(|&mi| mem(core, world, mi).fled.is_none() && mem(core, world, mi).dead);
+            }
+        }
+        false
+    }
+
+    /// The army's living men on the field (fled and killed excluded — D54's
+    /// strength measure).
+    fn living_field_strength(core: &CoreState, world: &World, army: usize) -> u32 {
+        let mut n = 0u32;
+        for &fi in &core.armies[army].formations {
+            let f = form(core, world, fi);
+            if f.removed {
+                continue;
+            }
+            n += f
+                .members
+                .iter()
+                .filter(|&&mi| !mem(core, world, mi).dead)
+                .count() as u32;
+        }
+        n
+    }
+
+    /// Cohorts awaiting their 1:00 return (all fled, not yet back).
+    fn pending_return_count(core: &CoreState, world: &World, army: usize) -> u32 {
+        let mut n = 0u32;
+        for &fi in &core.armies[army].formations {
+            let f = form(core, world, fi);
+            if !f.removed && f.fled_t.is_some() {
+                n += 1;
+            }
+        }
+        n
+    }
+
+    /// The boundary point nearest a position, inset 40 px — the rout
+    /// return's landing (plan 04 §4d).
+    fn edge_point_near(field: &crate::field::Field, x: f64, y: f64) -> (f64, f64) {
+        let cands = [
+            (x, 40.0),
+            (x, field.h - 40.0),
+            (40.0, y),
+            (field.w - 40.0, y),
+        ];
+        let mut best = cands[0];
+        let mut bd = f64::INFINITY;
+        for c in cands {
+            let d = (c.0 - x).powi(2) + (c.1 - y).powi(2);
+            if d < bd {
+                bd = d;
+                best = c;
+            }
+        }
+        best
+    }
+
+    /// The 1:00 return (plan 04 §4d): the fled men come back at the field
+    /// edge nearest the living own king — re-mustered on the kept lattice,
+    /// rested and steady, rallying on the king.  The killed stay dead.
+    fn rout_return(core: &mut CoreState, world: &mut World, fi: usize) {
+        // the rally: the living own king's anchor, else the army's living centroid
+        let army = form(core, world, fi).army;
+        let king_alive = match Self::king_cohort_of(core, world, army) {
+            Some(kfi) => !form(core, world, kfi)
+                .members
+                .iter()
+                .all(|&mi| mem(core, world, mi).dead),
+            None => false,
+        };
+        let (kx, ky) = if king_alive {
+            let kfi = Self::king_cohort_of(core, world, army).expect("king just checked");
+            let k = form(core, world, kfi);
+            (k.anchor_x, k.anchor_y)
+        } else {
+            let (mut sx, mut sy, mut cnt) = (0.0, 0.0, 0usize);
+            for &cfi in &core.armies[army].formations {
+                let c = form(core, world, cfi);
+                if c.removed {
+                    continue;
+                }
+                for &mi in &c.members {
+                    let m = mem(core, world, mi);
+                    if !m.dead {
+                        sx += m.x;
+                        sy += m.y;
+                        cnt += 1;
+                    }
+                }
+            }
+            if cnt > 0 {
+                (sx / cnt as f64, sy / cnt as f64)
+            } else {
+                (core.field.w * 0.5, core.field.h * 0.5)
+            }
+        };
+        let (rx, ry) = Self::edge_point_near(&core.field, kx, ky);
+        let facing = (ky - ry).atan2(kx - rx);
+        {
+            let f = form_mut(core, world, fi);
+            f.fled_t = None;
+            f.rout_hold = false;
+            f.state = MoraleState::Steady;
+            f.pressure = 0.0;
+            f.press_clock = core.time;
+            f.press_budget = cfg::PRESS_GAIN_MAX;
+            f.anchor_x = rx;
+            f.anchor_y = ry;
+            f.facing = facing;
+            f.lat_facing = facing;
+            f.dest = Some((kx, ky));
+            f.dest_anchor = None;
+            f.dest_slots = None;
+            f.contact = false;
+        }
+        Battle::compute_slots(core, world, fi);
+        let slot_pos: Vec<(f64, f64)> = {
+            let f = form(core, world, fi);
+            f.slots.iter().map(|s| (s.x, s.y)).collect()
+        };
+        let members = form(core, world, fi).members.clone();
+        for &mi in &members {
+            let (was_fled, slot) = {
+                let m = mem(core, world, mi);
+                (m.fled == Some(true), m.slot)
+            };
+            if !was_fled {
+                continue;
+            }
+            let m = mem_mut(core, world, mi);
+            m.dead = false;
+            m.fled = None;
+            m.in_contact = false;
+            m.fatigue = m.fatigue_cap;
+            let (sx, sy) = slot_pos
+                .get(slot.max(0) as usize)
+                .copied()
+                .unwrap_or((rx, ry));
+            m.x = sx;
+            m.y = sy;
+            m.vx = 0.0;
+            m.vy = 0.0;
+            m.dev = 0.0;
+        }
+    }
+
+    /// phase 8 — the formation lifecycle: the prune (annihilated cohorts
+    /// leave the roster), the rout return (the 1:00 clock, plan 04 §4d), and
+    /// the general collapse (D54: the king dead and the strength at or under
+    /// COLLAPSE_RATIO of the enemy's → every live formation breaks, the army
+    /// is defeated).  Runs after the combat phase so this tick's exits and
+    /// kills count.
+    pub fn lifecycle_phase(core: &mut CoreState, world: &mut World) {
+        let now = core.time;
+        let n = core.formations.len();
+        // the all-out stamp + the 1:00 return
+        for fi in 0..n {
+            let (removed, state, fled_t, members) = {
+                let f = form(core, world, fi);
+                (f.removed, f.state, f.fled_t, f.members.clone())
+            };
+            if removed || state != MoraleState::Routing {
+                continue;
+            }
+            let living = members
+                .iter()
+                .filter(|&&mi| !mem(core, world, mi).dead)
+                .count();
+            let fled = members
+                .iter()
+                .filter(|&&mi| mem(core, world, mi).fled == Some(true))
+                .count();
+            if living == 0 && fled > 0 {
+                match fled_t {
+                    None => {
+                        form_mut(core, world, fi).fled_t = Some(now);
+                    }
+                    Some(t0) if now >= t0 + cfg::RETURN_AFTER => {
+                        Self::rout_return(core, world, fi);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // the prune: annihilated cohorts (every man killed, none fled)
+        for fi in 0..n {
+            let (removed, members) = {
+                let f = form(core, world, fi);
+                (f.removed, f.members.clone())
+            };
+            if removed || members.is_empty() {
+                continue;
+            }
+            let any_living = members.iter().any(|&mi| !mem(core, world, mi).dead);
+            let any_fled = members
+                .iter()
+                .any(|&mi| mem(core, world, mi).fled == Some(true));
+            if !any_living && !any_fled {
+                let army = form(core, world, fi).army;
+                form_mut(core, world, fi).removed = true;
+                core.armies[army].formations.retain(|&x| x != fi);
+            }
+        }
+        // the general collapse (D54)
+        for army in 0..2usize {
+            if core.armies[army].defeated {
+                continue;
+            }
+            let living = Self::living_field_strength(core, world, army);
+            let pending = Self::pending_return_count(core, world, army);
+            let enemy = Self::living_field_strength(core, world, army ^ 1);
+            let king_dead = Self::king_is_dead(core, world, army);
+            let collapse = if king_dead {
+                living as f64 <= cfg::COLLAPSE_RATIO * enemy as f64
+            } else {
+                // a king-less army (test musters) loses by annihilation
+                living == 0 && pending == 0
+            };
+            if !collapse {
+                continue;
+            }
+            core.armies[army].defeated = true;
+            let roster = core.armies[army].formations.clone();
+            for &fi in &roster {
+                let f = form(core, world, fi);
+                if f.removed || f.state == MoraleState::Routing {
+                    continue;
+                }
+                let living = f
+                    .members
+                    .iter()
+                    .filter(|&&mi| !mem(core, world, mi).dead)
+                    .count();
+                if living == 0 {
+                    continue;
+                }
+                // the collapse overrides every hold (D54: every formation breaks and runs)
+                form_mut(core, world, fi).rout_hold = false;
+                crate::combat::break_cohort(core, world, fi, None);
+            }
+        }
     }
 
     /// phase 7 — formation-level systems (staggered every 2nd tick per
