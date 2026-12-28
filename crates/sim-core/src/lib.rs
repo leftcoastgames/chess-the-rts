@@ -7,6 +7,7 @@
 pub mod ai;
 pub mod anchor;
 pub mod battle;
+pub mod combat;
 pub mod contacts;
 pub mod courses;
 pub mod field;
@@ -18,6 +19,7 @@ pub mod movement;
 pub mod names;
 pub mod orders;
 pub mod passage;
+pub mod resolver;
 pub mod rng;
 pub mod routes;
 pub mod styles;

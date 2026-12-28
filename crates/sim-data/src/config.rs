@@ -56,9 +56,13 @@ pub mod cfg {
     pub const FATIGUE_BASE: f64 = 100.0;
     pub const FATIGUE_PER_VET: f64 = 50.0;
     pub const REST_RATE: f64 = 3.0;
+    /// the maniple swap's per-formation cooldown (the walk-up settle: the traded pair re-qualifies every tick until they arrive, so the swap flickers without it)
+    pub const SWAP_COOLDOWN: f64 = 3.0;
     pub const SPEED_MIN: f64 = 0.5;
     pub const SWAP_LOW: f64 = 0.3;
     pub const SWAP_HIGH: f64 = 0.9;
+    // melee resolver (plan 04 slice 2)
+    pub const ACTIVE_WINDOW: f64 = 1.5;
     // ranged (plan 03 §8, D50)
     pub const BISHOP_RELOAD: f64 = 20.0;
     pub const BULLET_K: f64 = 0.25;
@@ -146,8 +150,6 @@ pub mod cfg {
     pub const BRACE: f64 = 3.0;
     pub const BRACE_CHARGE: f64 = 9.0;
 
-    pub const STAMINA_PER_PX: f64 = 0.0012;
-
     pub const MEMBER_R: f64 = 5.0;
     pub const CLEAR_MAX: f64 = 256.0;
 
@@ -197,6 +199,7 @@ mod tests {
         assert_eq!(cfg::SHOT_FATIGUE, 10.0);
         assert_eq!(cfg::CHARGE_FATIGUE, 10.0);
         assert_eq!(cfg::REST_RATE, 3.0);
+        assert_eq!(cfg::SWAP_COOLDOWN, 3.0);
         assert_eq!(cfg::BULLET_K, 0.25);
         assert_eq!(cfg::VOLLEY_PRESS, 15.0);
         assert_eq!(cfg::CHARGE_RUNUP, 260.0);

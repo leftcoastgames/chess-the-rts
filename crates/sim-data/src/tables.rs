@@ -242,6 +242,26 @@ pub const TYPES: &[UnitType] = &[
     },
 ];
 
+/// The v2 kind of a unit — the modifier clubs and the anti-cav rule read it
+/// (plan 03 §3: cohesion is the foot/bishop club, momentum the cav club).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnitKind {
+    Foot,
+    Bishop,
+    Cav,
+}
+
+/// The kind of a roster type (cavalry flag, else ranged ⇒ bishop, else foot).
+pub fn kind_of(t: &UnitType) -> UnitKind {
+    if t.cavalry {
+        UnitKind::Cav
+    } else if t.ranged {
+        UnitKind::Bishop
+    } else {
+        UnitKind::Foot
+    }
+}
+
 /// The unit type by roster key.
 pub fn unit(key: &str) -> &'static UnitType {
     TYPES

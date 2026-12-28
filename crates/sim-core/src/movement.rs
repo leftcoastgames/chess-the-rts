@@ -89,7 +89,7 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
     if f.state == MoraleState::Routing {
         tx = m.x + (if f.rout_x != 0.0 { f.rout_x } else { 1.0 }) * 320.0;
         ty = m.y + (if f.rout_y != 0.0 { f.rout_y } else { 0.0 }) * 320.0;
-        vmax = t.speed * (0.7 + 0.3 * m.stamina);
+        vmax = t.speed * crate::combat::fatigue_mult(m);
         m.dev = 0.0;
     } else {
         let slot = if m.slot >= 0 && (m.slot as usize) < f.slots.len() {
@@ -150,6 +150,7 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
         }
         // a man behind his place may jog — never sprint — to catch up
         vmax = t.speed
+            * crate::combat::fatigue_mult(m)
             * (1.0 + (cfg::HURRY_MAX - 1.0) * ((dev / t.spacing - 1.0) / 3.0).clamp(0.0, 1.0));
         // melee men step at a target within reach of their place — plan 03 (m.target is None until combat lands; that branch ports there)
         keep_slot = match slot {
@@ -162,7 +163,7 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
     let d = (dx * dx + dy * dy).sqrt();
     // his place moves with the body: its own motion is his base pace; the approach below corrects what is left of his miss
     let terr = field.terrain_speed_at(m.x, m.y);
-    let lim = vmax * terr * if m.stamina < 0.15 { 0.75 } else { 1.0 };
+    let lim = vmax * terr;
     let mut dvx = match keep_slot {
         Some(si) if f.slots[si].vx != 0.0 => f.slots[si].vx,
         _ => 0.0,
@@ -413,23 +414,5 @@ pub fn integrate(m: &mut Member, field: &Field, time: f64, dt: f64, has_dest: bo
     if routing && (m.x <= 8.0 || m.x >= field.w - 8.0 || m.y <= 8.0 || m.y >= field.h - 8.0) {
         m.dead = true;
         m.fled = Some(true);
-    }
-}
-
-/// the stamina block of update() step 3 — a man pays for the ground he covers
-/// at a hurry, not for the march; routing men bleed a flat 0.05/s.
-pub fn stamina_step(m: &mut Member, routing: bool, dt: f64) {
-    if !m.charging {
-        if m.moved {
-            let hurry = (crate::math::v8_hypot(m.vx, m.vy) - m.speed * cfg::WALK_ANCHOR).max(0.0);
-            let rate = if routing {
-                0.05
-            } else {
-                hurry * cfg::STAMINA_PER_PX
-            };
-            m.stamina = (m.stamina - rate * dt).max(0.0);
-        } else {
-            m.stamina = (m.stamina + 0.06 * dt).min(1.0);
-        }
     }
 }

@@ -710,19 +710,6 @@ impl SimHost {
         })
     }
 
-    /// The formation's morale (0-100 → 0-1) — the card's morale bar.
-    #[func]
-    pub fn formation_morale(&self, formation: i32) -> f32 {
-        self.battle.as_ref().map_or(0.0, |b| {
-            let fi = formation.max(0) as usize;
-            if fi < b.core().formations.len() {
-                (b.form(fi).morale as f32 / 100.0).clamp(0.0, 1.0)
-            } else {
-                0.0
-            }
-        })
-    }
-
     /// The morale state ordinal (0 steady / 1 wavering / 2 routing) — the
     /// card's colored state line (07_hud STATE_LABEL/STATE_COLOR).
     #[func]
@@ -1156,12 +1143,19 @@ impl SimHost {
             .is_some_and(|b| b.form(formation.max(0) as usize).dest_anchor.is_some())
     }
 
-    /// The pressure gauge (design: the cracking-glass effect) — plan 03
-    /// accumulates it from hits; the meter exists on the cards now, the
-    /// mechanic lands there.  Always 0 until then.
+    /// The v2 pressure gauge (plan 03 §4): the meter against its collapsing
+    /// cap (D49), 0..1 — the card's PRESSURE bar.
     #[func]
-    pub fn formation_pressure(&self, _formation: i32) -> f32 {
-        0.0
+    pub fn formation_pressure(&self, formation: i32) -> f32 {
+        self.battle.as_ref().map_or(0.0, |b| {
+            let fi = formation.max(0) as usize;
+            if fi >= b.core().formations.len() {
+                return 0.0;
+            }
+            let f = b.form(fi);
+            let cap = sim_core::combat::press_cap(f.nominal, f.members.len(), 0);
+            (f.pressure / cap).clamp(0.0, 1.0) as f32
+        })
     }
 
     /// The marching-orders read (D34): the drill command lines the cohort is

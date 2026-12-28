@@ -204,54 +204,106 @@ same battle.
 - Done-when: the table compiles, the suite is green, this doc is
   committed, the slice issues are filed under #45.
 
-### Slice 1 — the resolution core (`combat.rs`, new)
+### Slice 1 — the resolution core (`combat.rs`, new) — LANDED (see §4a)
 
 - The equation: `eff_attack / eff_defense` (cohesion ×coherence, the
   doubled anti-cav kind rule, momentum with per-blow decay, vulnerable
-  −75), `p_hit / p_kill`. The blow: roll hit on the flat 3% for the
-  kill; pressure ±1 per landed attack (gain capped 3/s via the token
-  bucket, momentum hits uncapped; vent uncapped); fatigue −cost on the
-  attacker.
-- Formation state: `pressure`, `pressure_clock`, `pressure_budget`,
-  `nominal` (set at muster; the standard 80), `coherence` (the men's
-  mean `coh` / 100 — D43's read feeds the bonus). Per-man: `fatigue`
-  (repurposes the `stamina` field — one field, one concept), capacity
-  by vet, the speed mult = 1 − 0.5 × (1 − f/C) reading into both the
-  attack cadence and the move speed.
+  −75), `p_hit / p_kill`. The blow: roll hit, then the flat 3% kill;
+  pressure ±1 per landed attack (gain capped 3/s via the token bucket,
+  momentum hits uncapped; vent uncapped); fatigue −cost on the attacker.
+- Formation state: `pressure`, `press_clock`, `press_budget`, `nominal`
+  (= the muster's men; merges re-muster in slice 7), `contact` (any man
+  engaged this tick). Per-man: `fatigue` (the `stamina` field
+  repurposed, 0..`fatigue_cap`), `fatigue_cap` (100 + 50×vet, grows on
+  vet gain — vet = min(3, kills>>1), the port's own rule), `blows`,
+  `in_contact`, and `cd` now carries the attack cadence. The bridge's
+  `formation_pressure` reads pressure ÷ the collapsing cap;
+  `formation_morale` died (no reader).
 - The attack phase (pipeline §3-4): engagement refresh → per man with a
-  living enemy within melee reach and `cd` ready: roll one blow at the
-  nearest enemy man (grid query, battle-order tie-break). Kills set
-  `dead` (hp never chips). Break: the exceeding hit flips
-  `MoraleState::Routing` immediately + `vulnerable`.
+  living enemy within melee reach (`range`, grid query, battle-index
+  tie-break) → roll if `cd` ready. Kills set `dead` (hp never chips).
+  Break: the hit that crosses the collapsing cap flips
+  `MoraleState::Routing` immediately.
 - Gate (`combat_gate.rs` leg 1): the equation unit tests (exact
   p_hit/p_kill values at ladder margins); a duel witness — two 40-man
   pawn cohorts ordered onto each other fight to a break inside the
-  measured band (90–240 s), kill trickle not annihilation, two runs
+  measured band (60–300 s), kill trickle not annihilation, two runs
   hash-equal; courses stay byte-identical.
 
-### Slice 2 — engagement + the melee resolver (`resolver.rs`, new)
+### §4a — slice 1's landed realities (amendments to the plan above)
 
-- Per-man contact flags (8-adjacent, from the grid), melee clusters =
-  contact components, refresh each tick in phase 4's head.
+1. **Momentum gates on `charging`** — a standing cavalryman is base
+   stats; `momentum_bonus` reads only while the charge state is live
+   (slice 6 raises it). The eff reads take the man, not loose fields.
+2. **The formation cap reads vet 0** (regulars) — per-man vet raises
+   FATIGUE caps only. The demo musters regulars; a per-vet formation
+   cap returns when veterancy musters (a later slice).
+3. **The interim Routing behavior**: the flip drops the cohort's orders
+   and the port's routing exit carries the men off-field (320 px along
+   the rout vector, `fled` at the edge — gone until slice 4's return
+   loop lands).
+4. **The kill/break interplay**: the kill that crosses the collapsed
+   cap breaks the victim cohort in the same tick (alive counted with
+   the fresh corpse still in the member list — saturating_sub).
+5. **Reach is the roster's `range`** (26–36 px) — the resolver (slice
+   2) tightens the geometry to arm's-length lines.
+6. **The mirror truth — RULED (2026-12-27, option 4)**: symmetric fights
+   do NOT rout early — each side's vent cancels the capped 3/s gain, so
+   both meters stay near-flat and the grind runs long.  The engine's
+   frontage-limited kill clock also beats the meter in UNEVEN fights (the
+   sim's 48 s all-attack break does not reproduce at real frontage — the
+   loser's ranks thin faster than the meter climbs).  **The owner accepts
+   the grind**: the gate gates the early-stability law (an even fight
+   holds — no rout in the first 80 s, meters under half the falling cap
+   at the 40 s mark, the kill trickle runs) and the ladder's 2:1
+   out-kill.  The rout feel is REVISITED AT SLICE 4 when the flee/return
+   loop lands (options then: the casualty cliff, a lower vent, or
+   kill-coupled pressure — filed with the slice-4 work).  Note the drift
+   asymmetry: late in a grind the losing side's meter DOES climb (its
+   thinned ranks vent under 3/s) and it breaks at the collapsed cap —
+   the meter working as designed.
+
+### Slice 2 — engagement + the melee resolver (`resolver.rs`, new) — LANDED (see §4b)
+
+- Per-man contact flags (8-adjacent, from the grid), the per-formation
+  `contact` read (slice 1's), refresh each tick in phase 4's head.
 - The resolver (pipeline §3-1b, foot only — cav never members): for
-  each engaged formation, **pin-the-swingers** — men whose `cd` recently
-  fired (the active flag) keep their slot target where they stand; idle
-  men flow to contact slots: face-to-face against the enemy line, the
-  wider side's extras wrap toward the flank, the rest bench behind.
-  Hysteresis (the 1.2 s persistence precedent) stops flicker. Move-order
-  aware: a passing unit is handled while its men swing, released when
-  its active flags decay. Cohesion occlusion: neighbors blocked by other
-  friendlies don't count in D43's law (the overlap punisher).
-- The attack order's pursuit: `attack_target` chases the target's live
-  anchor until contact (the anchor's `nearest_enemy_formation` read
-  feeds it) — closes #43 (units refusing to close).
-- Gate (leg 2): two cohorts ordered onto each other form a battle line —
-  engaged counts ≈ frontage, no man inside the enemy block, the wider
-  side wraps, both sides keep their lines; #43's repro (an attack order
-  against a standing block ends in contact, not a standoff);
-  determinism.
+  engaged formations without a live move order, **pin-the-swingers** —
+  men who swung within ACTIVE_WINDOW hold their ground (slot = current
+  position); idles flow to the battle line: front rank at arm's length
+  across the enemy's flank span, files past the span **wrap the
+  flanks** when this cohort is wider, the rest **bench** behind at
+  1.5× pitch.  Slot indices never reassign — only positions rewrite.
+  Hysteresis = the pin window itself.  Move-order aware: passing units
+  are skipped.  Cohesion occlusion: the midpoint test in
+  update_cohesion (a neighbor screened by another friendly doesn't
+  count).
+- The pursuit (update_anchor): a live attack order tracks its target's
+  anchor every 15 ticks until contact; on contact the body parks (the
+  resolver holds the line); a move order clears the attack target
+  (already true in order_move_inner).  **Closes #43** (units refusing
+  to close).
+- Gate (leg 2): the line forms (engaged ≥ 8 per side, no
+  interpenetration, contact inside 20 s of the order); the wider side
+  wraps (wide engaged > narrow engaged); two runs hash-equal;
+  neutrality.
 
-### Slice 3 — fatigue practice (inside `combat.rs`)
+### §4b — slice 2's landed realities
+
+1. **The cut-1 simplifications held**: one enemy per formation (gangs
+   form independent lines), passing units skip the resolver, no merged
+   ally battle line yet (multiple allies on one enemy line up
+   independently — the contacts keep their bodies apart; the merged
+   line is a later refinement when the demo shows it mattering).
+2. **The arm's-length stand-off**: line positions target one spacing
+   short of the enemy's face; the contact pass settles the last
+   pixels.  If the gate shows jitter, the fix is a stand-off constant
+   — noted, not needed at first landing.
+3. **Churn control**: slot indices are frozen at muster (the resolver
+   never reassigns), so the line's only motion is positional — the
+   arrive law paces the men and the HURRY jog covers real stragglers.
+
+### Slice 3 — fatigue practice (inside `combat.rs`) — LANDED (see §4c)
 
 - The restoration ban: rest only while NO man of the cohort is in
   contact; then 3/s to capacity. The speed curve verified on both the
@@ -262,6 +314,56 @@ same battle.
   cost 2 inside the measured window); rotation keeps the 4-rank front's
   mean fatigue above the no-bench's through 200 s; ambush (fresh beats
   spent decisively); determinism.
+
+### §4c — the testing ruling + slice 3's landed realities
+
+**The testing ruling (owner, option 4, 2026-12-27):** gates test
+MECHANISM ISOLATION ONLY — no projection-vs-result sweating, no
+feel bands (the mirror ≥ 20-dead, the ≥ 15-engaged line, the 2:1
+ladder all die). The mirror truth stands ruled: the engine's
+frontage-limited melee grinds long and flat (kill clock ≫ meter), and
+rout feel is judged at slice 4 with the flee/return loop in hand.
+A **Python-mirroring comparison suite** becomes its own pass AFTER
+slice 9 (the new slice 10) — that is where projection-vs-result
+asserts live if they live anywhere.
+
+**Landed realities (slice 3):**
+- The swap is a pass-level rule in `combat_phase` (one swap per
+  formation per tick, Steady formations in contact only): the worst
+  front man below SWAP_LOW trades `slot` with the best bench man above
+  SWAP_HIGH — the resolver's slot geometry is untouched; the men just
+  trade who holds each slot (the one deliberate unpin, working as
+  designed).
+- Bench geometry (measured, feeds slice 8): an all-engaged formation
+  has NO bench — the wrap converts rear men into combatants on the
+  flanks, so the swap only breathes in deep/wide-asymmetric shapes
+  (column vs line). The AI slice owns the engagement management that
+  keeps benches alive.
+- The swap carries a per-formation cooldown (`SWAP_COOLDOWN` 3 s,
+  `Formation.swap_cd`): without it the traded pair re-qualifies every
+  tick — the spent man still stands in reach (in contact until he walks
+  clear), the fresh man still reads as bench (out of contact until he
+  arrives) — so the two flicker their slots forever and neither walks.
+  The natural window lesson: in a live battle the wrap eats the bench in
+  30–50 s while the SWAP_LOW crossing needs ~70 s of duty-cycled melee,
+  so the gate forces the precondition (one front man set to 20) and
+  asserts the mechanism: the spent man vacates the front slot, a fresh
+  man holds it, and he joins the front inside 20 s.
+- Gate leg 3 rebuilt as `fatigue_practice_and_the_swap`: the front mean
+  falls in contact (the ban), a spent man crosses SWAP_LOW (the drain,
+  now measured through the duty cycle: pin-the-swingers' 1.5 s on / 1.5 s
+  off halves the per-man drain to ~1 fatigue/s, so the deep half needs
+  ~70 s of even melee), the swap's mechanism asserted structurally (see
+  below), and a disengaged cohort restores to ~cap in 30 s (REST_RATE).
+  The 69 s window / rotation / ambush bands retired to slice 10's
+  comparison suite.
+- Gate legs 1–2 restructured per the ruling: leg 1 = the equation +
+  determinism + the momentum purse; leg 2 = contact inside 50 s, no
+  interpenetration, mutual contact, resolver slot geometry (every
+  ACTIVE man's slot == position ± 2px; idle slots hug the enemy anchor
+  within bound + 40px), the wide side engages more men than the narrow
+  (the wrap's observable). `the_ladder_grinds` and
+  `the_mirror_holds_its_meters` deleted (their laws → slice 10).
 
 ### Slice 4 — the rout and the return
 
@@ -279,7 +381,68 @@ same battle.
   trapped-hold fires; determinism. THE SPEC'S UNMEASURED PIECE —
   implement to spec, judge on the demo (plan 03 §13).
 
+### §4d — slice 4's design (the routing loop, pre-landing)
+
+**The flee chooser** (`combat.rs`, called from `break_cohort`): the
+nearest living enemy cohort's centroid gives the away vector; sample
+the 8 bearings around it; each bearing's ray is walked with the
+field's `passable`/`clearance_at` in ~16 px steps up to 96 px; the
+longest clear ray wins → `f.rout_x/rout_y` (normalized). No ray ≥
+60 px → trapped → `f.rout_hold = true`. The army's king cohort (first
+cohort whose men are `kingL`/`kingH`) in contact → the king hold →
+the same flag. `f.rout_t` stamps the break.
+
+**The hold**: `Routing && rout_hold` stands in `movement.rs`; the blow
+loop swings for `Steady || (Routing && rout_hold)` (they fight in
+place, vulnerable); 2 s out of contact releases the hold (the
+direction recomputes; the rout resumes). No in-field recovery — the
+only way out of Routing is the exit→return loop or death (ruled).
+
+**The exit + the return**: the port's boundary exit marks men
+`dead + fled` — kept. When every member is dead with ≥1 fled,
+`f.fled_t` stamps once. At `fled_t + 60`: resurrect the fled men only
+(the killed stay dead — casualties permanent), re-muster on the
+cohort's kept slot lattice at the field-edge point nearest the living
+own king (the king cohort's anchor → the nearest boundary point,
+inset 40 px; the king cohort dead → the army centroid fallback),
+facing inward; `state = Steady`, `pressure = 0`, `fatigue = cap`,
+`dest = the king's anchor` (ruled: rally on the king; slice 8
+re-orders).
+
+**The general collapse (ruled 2026-12-27, replaces the zero-cohort
+victory as the primary loss rule)**: each tick's phase 8 — if an
+army's king is DEAD (the king cohort removed or all its men killed;
+fled does not count — he returns) AND its on-field living strength is
+≤ 75% of the enemy's (living men on the field only; fled/killed
+excluded), that army is defeated: `army.defeated = true` and every
+live formation of the army breaks — forced Routing with the flee
+direction computed, holds overridden. Zero-live-cohorts still ends
+the battle (an annihilated army trivially satisfies the collapse:
+its king is dead and its strength is 0%).
+
+**Phase 8 real**: the prune (all members killed, none fled →
+`removed` + the roster splice; awaiting-return cohorts are never
+pruned) runs before the collapse check. The bridge reads
+`army.defeated` in slice 9.
+
+**The gate (leg 4, isolation)**: 4a the forced-pressure break (the
+new `Battle::set_pressure` headless hook, the `mem_mut` precedent) →
+Routing + the flee direction points away (dot > 0); 4b exit → +60 →
+the return state (the king-side edge lattice, the fled alive, the
+killed dead, meter 0, fatigue cap, dest = the king); 4c the king
+hold (the king ordered into contact, then the break → the cohort
+holds and still swings); 4d the trapped branch as an in-crate unit
+test of the chooser over a synthetic `Field` (rock ring, tile id 3,
+`terrain::build_clearance` rebuilt) → hold; 4e the prune + the
+collapse (a 1-man cohort dies → pruned; its army defeated when the
+king reads dead and the strength ratio holds); 4f the whole arc
+deterministic (hashed twice). The rout-feel options (the casualty
+cliff, the lower vent, the kill-coupled pressure) stay a DEMO
+judgment at the slice's end — not a gate leg.
+
 ### Slice 5 — bishop fire (`ranged.rs`, new)
+
+
 
 - The volley clock per bishop: reload 20 s ÷ the man's speed mult; a
   loaded front-rank man fires when his clock is up. The battery fires by
@@ -364,7 +527,18 @@ same battle.
   position-hash witness; the plain headless boot runs the demo scene.
 - Gate: the smoke green; the full `./tools/check.sh` green.
 
-### Slice 10 — the close-out
+### Slice 10 — the Python-mirroring comparison suite (NEW, the testing ruling)
+
+- The projection-vs-result pass: `tools/combat_sim/model.py` mirrored
+  against the live engine — the mirror-arc bands (the grind's casualty
+  bleed), the ladder's out-kill ratios, the 69 s pool window, rotation
+  and ambush projections land HERE as a deliberate suite, not in the
+  gate. Fixes the sim-side first (the momentum cavalry gate already
+  found and fixed the engine's way).
+- The suite is env-gated or a separate test target — never part of
+  `check` (a long deliberate run, not a gate leg).
+
+### Slice 11 — the close-out
 
 - The full gate; the demo played by the user; deviations judged and
   amended (this doc + the decision ledger); `D54` banked (the
@@ -418,18 +592,22 @@ same battle.
 
 | Leg | Slice | Asserts |
 |---:|---:|:---|
-| 1 | 1 | equation values; the duel witness band; two-run hash |
-| 2 | 2 | the battle line forms; the wrap; #43's repro closes |
-| 3 | 3 | the 69 s window; rotation keeps the front fresh; ambush |
+| 1 | 1 | equation values at the exact margins; the momentum purse; two-run hash |
+| 2 | 2 | contact inside 50 s; no interpenetration; mutual contact; slot geometry (ACTIVE slot == pos, idles hug the enemy); the wrap's wide > narrow |
+| 3 | 3 | the drain in contact (the ban); the swap: the spent man vacates, a fresh man holds and joins the front; the deep SWAP_LOW crossing; REST_RATE restores a disengaged cohort |
 | 4 | 4 | break→flee→return ~1:00; the trapped hold; the king hold |
 | 5 | 5 | the volley fractions; the screen eats 42%; high ground clears; volley-11 break |
 | 6 | 6 | the shock bands; the pike wall; terrain shortening; standing-cav control |
 | 7 | 7 | the merge witness (cap 52); the 121 split |
 | 8 | 8 | the amended V2 witness; the engagement gate |
 | — | 9 | `smoke_combat.gd`: kills, pressure, a break, the hash witness |
+| — | 10 | the Python-mirroring comparison suite (the retired projection bands: the mirror arc, the ladder ratios, the 69 s window, rotation, ambush) — a deliberate run, never a gate leg |
 
 Every slice ALSO runs: the untouched existing suite (courses, trials,
 orders, smokes) — byte-identical per §5 — and `./tools/check.sh`.
+**The testing ruling (2026-12-27):** the gate asserts MECHANISM
+ISOLATION ONLY; all projection-vs-result and feel bands moved to slice
+10's comparison suite or to the slice-4 rout-feel judgment.
 
 ---
 

@@ -361,7 +361,6 @@ fn place_front_spreads_two_cohorts() {
 fn merge_pools_the_cohorts() {
     let mut b = parade(60);
     let (men0, men1) = (b.form(0).members.len(), b.form(1).members.len());
-    let (m0, m1) = (b.form(0).morale, b.form(1).morale);
     let (name0, name1) = (b.form(0).name.clone(), b.form(1).name.clone());
     let nf = b.merge(&[0, 1]).expect("two live player cohorts merge");
     assert_eq!(nf, 2, "the merged cohort joins at the next free index");
@@ -379,8 +378,8 @@ fn merge_pools_the_cohorts() {
         "a similar-size join draws a fresh colour"
     );
     assert!(
-        (f.morale - (m0 * men0 as f64 + m1 * men1 as f64) / (men0 + men1) as f64).abs() < 1e-9,
-        "the merged morale is the strength-weighted mean"
+        (f.pressure - 0.0).abs() < 1e-9,
+        "the merged cohort stands on a fresh pressure meter (v2: the debt is the collapsed cap, slice 7)"
     );
     assert!((f.shock - 0.15).abs() < 1e-9, "a merge shocks the new body");
     assert_eq!(

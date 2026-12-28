@@ -199,8 +199,42 @@ impl Battle {
     /// timeouts, no forced settles: a cohort that cannot finish is a real jam
     /// the gates will catch.
     pub fn update_anchor(core: &mut CoreState, world: &mut World, fi: usize, dt: f64) {
-        // ---- attackTarget hygiene — plan 03 (no enemies in the courses) ----
-        let _ = form(core, world, fi).attack_target;
+        // ---- attackTarget: hygiene + the pursuit (plan 04 slice 2) ---- a live attack order tracks its target's anchor until contact; on contact the melee resolver owns the ground and the body parks.
+        {
+            let target_gone = {
+                let f = form(core, world, fi);
+                match f.attack_target {
+                    Some(tfi) => {
+                        let t = form(core, world, tfi);
+                        t.removed || t.members.is_empty() || t.army == f.army
+                    }
+                    None => false,
+                }
+            };
+            if target_gone {
+                form_mut(core, world, fi).attack_target = None;
+            } else {
+                let (engaged, chasing, tax, tay) = {
+                    let f = form(core, world, fi);
+                    match f.attack_target {
+                        Some(tfi) => {
+                            let t = form(core, world, tfi);
+                            (f.contact, !f.contact, t.anchor_x, t.anchor_y)
+                        }
+                        None => (false, false, 0.0, 0.0),
+                    }
+                };
+                let f = form_mut(core, world, fi);
+                if !engaged && chasing && core.tick.is_multiple_of(15) {
+                    let far =
+                        ((f.anchor_x - tax).powi(2) + (f.anchor_y - tay).powi(2)).sqrt() > 40.0;
+                    if far {
+                        f.dest = Some((tax, tay));
+                    }
+                }
+                // engaged: dest belongs to the melee resolver (plan 04 slice 2) — it aims the body's route at the battle line when walks are blocked
+            }
+        }
 
         // ---- where the body is going ----
         let mut goal: Option<(f64, f64)> = None;

@@ -47,12 +47,22 @@ pub struct Slot {
 /// One soldier — 03_sim.js Member ctor, field for field.  Each soldier is its
 /// own bevy Entity (D10.1); the component holds the whole 03b field set until
 /// the measured hot/cold split lands (plan 02a-1b, D13-gated).
-#[derive(Component)]
+#[derive(Component, Clone)]
 pub struct Member {
     pub id: u32,
     pub type_key: &'static str,
     pub speed: f64,
-    pub stamina: f64,
+    /// v2 fatigue (plan 03 §5): attacks drain it, REST_RATE restores it only
+    /// while the whole cohort is out of contact; the speed curve reads f/cap
+    pub fatigue: f64,
+    /// the fatigue ceiling by veterancy (100 + 50/vet tier)
+    pub fatigue_cap: f64,
+    /// momentum blows landed since the last full run-up (−25% of max each)
+    pub blows: u32,
+    /// an enemy stood within melee reach this tick (the attack + rest gates)
+    pub in_contact: bool,
+    /// the last time this man swung — the resolver's pin window reads it
+    pub last_swing: f64,
     pub x: f64,
     pub y: f64,
     pub vx: f64,
@@ -130,7 +140,11 @@ impl Member {
             id,
             type_key,
             speed: t.speed,
-            stamina: 1.0,
+            fatigue: cfg::FATIGUE_BASE,
+            fatigue_cap: cfg::FATIGUE_BASE,
+            blows: 0,
+            in_contact: false,
+            last_swing: -10.0,
             x,
             y,
             vx: 0.0,
@@ -259,8 +273,19 @@ pub struct Formation {
     pub half_depth: f64,
     pub cohesion: f64,
     pub shock: f64,
-    pub morale: f64,
-    pub morale_base: f64,
+    /// v2 pressure (plan 03 §4): ±1 per landed attack, the D47 gain cap,
+    /// boil out of contact, the D49 linear collapse against `nominal`
+    pub pressure: f64,
+    /// the lazy clock the boil and the token bucket refresh against
+    pub press_clock: f64,
+    /// the D47 token bucket (max PRESS_GAIN_MAX per second of gains)
+    pub press_budget: f64,
+    /// the organizational strength the collapse measures casualties against
+    pub nominal: u32,
+    /// any man of this cohort stood in an enemy's reach this tick
+    pub contact: bool,
+    /// the earliest time the maniple swap may fire again (the walk-up cooldown)
+    pub swap_cd: f64,
     pub state: MoraleState,
     pub initial_count: u32,
     /// indices into Battle::members
@@ -382,8 +407,12 @@ impl Formation {
             half_depth: 10.0,
             cohesion: 100.0,
             shock: 0.0,
-            morale: 100.0,
-            morale_base: 100.0,
+            pressure: 0.0,
+            press_clock: 0.0,
+            press_budget: 0.0,
+            nominal: 1,
+            contact: false,
+            swap_cd: 0.0,
             state: MoraleState::Steady,
             initial_count: 1,
             members: Vec::new(),
@@ -717,6 +746,9 @@ impl Battle {
             stamp(world, 2);
         }
 
+        // 1b. the melee resolver (plan 04 slice 2): engaged foot formations' slot targets are the resolver's writes — pin-the-swingers, the battle line, the wrap and the bench.  Runs after the anchor loop's lattice so its writes survive; before the men move.
+        Battle::resolver_phase(&mut core, world);
+
         // 2. rebuild spatial grid
         Battle::grid_rebuild(&mut core, world);
         for fi in 0..core.formations.len() {
@@ -739,7 +771,8 @@ impl Battle {
             stamp(world, 5);
         }
 
-        // 4. target acquisition + attacks — plan 03 5. projectiles — plan 03 6. deaths cleanup — none in the movement slice 6b. inspiration — no generals in the courses
+        // 4. combat system v2 (plan 04 slice 1): engagement, the blow, rest, pressure flow, the break — courses never fight, so no rolls and no rng draws here
+        Battle::combat_phase(&mut core, world, dt);
 
         // 7. formation-level systems (staggered every 2nd tick per formation)
         Battle::formation_systems(&mut core, world, dt);
@@ -972,7 +1005,7 @@ impl Battle {
         Self::adopt_members(core, world, fi, &members);
         {
             let f = form_mut(core, world, fi);
-            f.morale = f.morale_base;
+            f.nominal = men;
             f.initial_count = men;
         }
         // the muster frontage is the cohort's own: keep it through moves
@@ -1049,10 +1082,9 @@ impl Battle {
             an - bn <= an * 0.10
         };
         let mut pooled: Vec<usize> = Vec::new();
-        let (mut cx, mut cy, mut msum, mut n) = (0.0f64, 0.0f64, 0.0f64, 0usize);
+        let (mut cx, mut cy, mut n) = (0.0f64, 0.0f64, 0usize);
         for &fi in &srcs {
             let f = form(core, world, fi);
-            msum += f.morale * f.members.len() as f64;
             for &mi in &f.members {
                 let m = mem(core, world, mi);
                 cx += m.x;
@@ -1084,7 +1116,6 @@ impl Battle {
         Self::adopt_members(core, world, fi, &pooled);
         {
             let f = form_mut(core, world, fi);
-            f.morale = msum / n as f64;
             f.shock = 0.15;
             f.color_id = if similar { fi as u32 } else { a_color }; // D21: the larger's id, fresh when the join is of similar sizes
         }
@@ -1457,8 +1488,6 @@ impl Battle {
             let f = &forms[m.formation];
             // tryStartCharge — enemy-gated (plan 03); courses have no enemies
             crate::movement::move_member(&mut m, f, &core.field, core.time, dt);
-            let routing = f.state == MoraleState::Routing;
-            crate::movement::stamina_step(&mut m, routing, dt);
             if m.flash_t > 0.0 {
                 m.flash_t -= dt;
             }
@@ -1536,7 +1565,30 @@ impl Battle {
                 }
                 let dx = o.x - mx;
                 let dy = o.y - my;
-                dists.push((dx * dx + dy * dy).sqrt());
+                let d = (dx * dx + dy * dy).sqrt();
+                // D43 occlusion (plan 04 slice 2): a neighbor screened by another friendly standing near the midpoint doesn't count — two formations sharing ground both lose their networks
+                let mid_x = (mx + o.x) * 0.5;
+                let mid_y = (my + o.y) * 0.5;
+                let mut occluded = false;
+                for &k in &ids {
+                    if k == id || k == mi as u32 {
+                        continue;
+                    }
+                    let p = mem(core, world, k as usize);
+                    if p.dead || p.formation != fi {
+                        continue;
+                    }
+                    let pdx = p.x - mid_x;
+                    let pdy = p.y - mid_y;
+                    if pdx * pdx + pdy * pdy < (spacing * 0.55).powi(2) {
+                        occluded = true;
+                        break;
+                    }
+                }
+                if occluded {
+                    continue;
+                }
+                dists.push(d);
             }
             dists.sort_by(|a, b| a.total_cmp(b));
             let coh = if dists.is_empty() {

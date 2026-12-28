@@ -1107,5 +1107,27 @@ riders; standing cav dies to a man. Symmetric cav-vs-cav stays
 pressure-neutral (the vent cancels the gain) — carousels end by mutual
 exhaustion, not rout.
 
+## D54 — 2026-12-27 — The general collapse: king dead + 75% strength → the army breaks
+
+Slice 4's victory ruling, replacing the zero-live-cohorts reading as
+the primary loss rule. If an army's king is dead (the king cohort
+removed or all its men killed — a fled king does not count; he
+returns) AND its on-field living strength is ≤ 75% of the enemy's
+(living men on the field only; fled and killed excluded), the army is
+defeated: every live formation breaks at once — forced Routing with
+the flee direction computed, maniple-swap holds and king holds
+overridden — and `army.defeated` reads true for the bridge. A wholly
+annihilated army trivially satisfies the rule (the king is dead, the
+strength is 0%), so the old zero-cohort check folds into it. The
+point: a battle ends with a visible army-wide rout, not a last
+cohort's quiet death — the losing army streams off the field.
+
+Same sitting, three slice-4 sub-rulings: the returned cohort rallies
+on its king (the player/AI owns re-engagement); there is no in-field
+recovery from Routing (the exit→return loop or death are the only
+exits from the state); the swap holds and the king holds both yield to
+the general collapse.
+
+
 
 
