@@ -1377,7 +1377,16 @@ apart), and the volley arc's two-run hash. The projection bands
 (P(enemy) 50–58%, the 42% screen, the volley-11 break) retired to
 slice 10's comparison suite per the testing ruling.
 
-SLOT_VERDICT
+**Gate:** GATE GREEN — the fresh full `check.sh` on the committed
+snapshot tree (`490afdb`): fmt + map/comment law + clippy −D warnings +
+all 27 test targets (battles_gate 5/5 in 1539 s, combat_gate 14/14 in
+131 s — the nine slice 1–4 legs plus the volley's five, contested_gate
+2/2 in 1228 s, courses_gate 2/2 in 8187 s — the battery is the gate's
+long tail, movement_bench 1785 s, drill_gates 945 s, smooth 941 s) +
+the boundary audit + the five headless smokes + credits + a11y. The
+neutrality held everywhere: courses byte-identical with the volley live
+in the pipeline. Total wall ~2 h 45 m — the courses battery dominates;
+slice close-outs budget for it.
 
 **Next:** slice 6 — cavalry (the charge trigger, the momentum pass,
 the auto-cycle per D53), then 7-9 to the demo; the rout-feel call
