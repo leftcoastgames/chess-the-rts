@@ -1128,6 +1128,19 @@ recovery from Routing (the exit→return loop or death are the only
 exits from the state); the swap holds and the king holds both yield to
 the general collapse.
 
+## D55 — 2026-12-29 — The gate cadence: quick dev gates per slice, one full run at the close-out
+
+Owner ruling. The v2 build's slices are mid dev work: each lands on
+its **quick dev gate** (fmt, the comment law + map, clippy −D
+warnings, sim-data, the slice's own combat_gate legs, the fast
+order/layout suites — minutes) and the ONE full ~3 h `check.sh`
+certifies the finished build at the close-out (plan 04 slice 11,
+#56) before the PR. The why: the courses battery's 2 h 16 m tail
+makes per-slice full runs cost more than they catch. The accepted
+risk: the neutrality witnesses (courses/trials byte-identity, the
+smoke pins, battles/contested) stay uncertified per slice — a break
+found at slice 11 bisects across the small per-slice commits.
+
 
 
 

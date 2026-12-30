@@ -2,7 +2,7 @@
 //! Produces: the per-member movement systems — moveMember (slot seek, arrive
 //! law, look-ahead avoidance, velocity ramp, pocket escape), integrate (axis-gated wall check, obstacle slide, stuck checkpoints) and the stamina step — 03b_battle.js ports, line for line. Consumes: battle.rs (Member, Formation), field.rs, sim-data. PARITY: atan2/sin/cos/hypot appear throughout — byte-exact target, the documented tolerance fallback if V8 and glibc disagree in the last ulp.
 
-use crate::battle::{Formation, Member, MoraleState};
+use crate::battle::{ChargePhase, Formation, Member, MoraleState};
 use crate::field::Field;
 use crate::v8_trig;
 use sim_data::config::cfg;
@@ -154,10 +154,16 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
             }
             m.detouring = 0.5;
         }
-        // a man behind his place may jog — never sprint — to catch up
-        vmax = t.speed
-            * crate::combat::fatigue_mult(m)
-            * (1.0 + (cfg::HURRY_MAX - 1.0) * ((dev / t.spacing - 1.0) / 3.0).clamp(0.0, 1.0));
+        // a man behind his place may jog — never sprint — to catch up; the charge pass overrides: the gallop is the pace law, flat out, the hurry ramp gone (slice 6)
+        vmax = if f.charge_phase == ChargePhase::Pass {
+            m.charging = true;
+            t.speed * cfg::CHARGE_GALLOP * crate::combat::fatigue_mult(m)
+        } else {
+            m.charging = false;
+            t.speed
+                * crate::combat::fatigue_mult(m)
+                * (1.0 + (cfg::HURRY_MAX - 1.0) * ((dev / t.spacing - 1.0) / 3.0).clamp(0.0, 1.0))
+        };
         // melee men step at a target within reach of their place — plan 03 (m.target is None until combat lands; that branch ports there)
         keep_slot = match slot {
             Some(si) if tx == f.slots[si].x && ty == f.slots[si].y => Some(si),
@@ -268,6 +274,13 @@ pub fn move_member(m: &mut Member, f: &Formation, field: &Field, time: f64, dt: 
         let k = cap / e_t;
         m.vx += ex * k;
         m.vy += ey * k;
+    }
+
+    // the pass's accrual: the run-up's EFFECTIVE px — the real step discounted by the ground (plan 03 §9: momentum = gap × terrain / 260)
+    if m.charging {
+        let terr = field.terrain_speed_at(m.x, m.y);
+        m.charge_dist = (m.charge_dist + crate::math::v8_hypot(m.vx, m.vy) * dt * terr)
+            .min(cfg::CHARGE_RUNUP * 2.0);
     }
 
     // ---- pocket escape: stragglers wedged against walls climb the clearance gradient (last-ditch guard; never resets stuckT — net movement is the sole judge of "escaped").  Only when the GROUND is the thing holding him up.  When the gradient cannot move him — a plateau, or a pocket boxed in — he follows the formation's shared escape path (03b 723-744), built by update()'s prebuild pass: the JS builds it lazily here, but the gate is phase-invariant so the path and the work spend land identically.  (Found live on CONVOY L2 at tick 603.)

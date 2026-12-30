@@ -2,7 +2,7 @@
 //! Produces: the body's motion — updateAnchor (goal selection, the holdback
 //! and goal-wait politics, route planning and pursuit, the body vote, the march with its wheel rate and braking, exact arrival, the stall clock) plus the blockers and nearestEnemyFormation — 03_sim.js ports, line for line. Consumes: battle.rs, routes.rs, movement.rs, field.rs. PARITY: atan2/sin/cos in the wheel law — byte-exact target, the documented tolerance fallback if V8 and glibc disagree in the last ulp.
 
-use crate::battle::{Battle, CoreState, form, form_mut, mem};
+use crate::battle::{Battle, ChargePhase, CoreState, form, form_mut, mem};
 use crate::routes::PlanOutcome;
 use bevy_ecs::world::World;
 use sim_data::config::cfg;
@@ -228,32 +228,46 @@ impl Battle {
                         None => (false, false, 0.0, 0.0),
                     }
                 };
-                // a ranged attacker stops at 0.8× its volley range and FIRES — charging in would silence the battery (slice 5)
-                let ranged_stop = {
+                // the doctrine: cav charges through (slice 6) — every other kind keeps the melee law
+                let is_cav = {
                     let f = form(core, world, fi);
-                    let first = f.members.first().map(|&mi| mem(core, world, mi).type_key);
-                    first
-                        .and_then(|k| {
-                            let t = tables::unit(k);
-                            t.ranged.then_some(t.range * 0.8)
-                        })
-                        .unwrap_or(40.0)
+                    f.members
+                        .first()
+                        .map(|&mi| tables::unit(mem(core, world, mi).type_key).cavalry)
+                        .unwrap_or(false)
                 };
-                let f = form_mut(core, world, fi);
-                if !engaged && chasing && core.tick.is_multiple_of(15) {
-                    let dist = ((f.anchor_x - tax).powi(2) + (f.anchor_y - tay).powi(2)).sqrt();
-                    if ranged_stop > 40.0 {
-                        // the ranged stand-off (slice 5): hold at 0.8× the volley range — charging in would silence the battery
-                        if dist > ranged_stop {
-                            let k = if dist > 0.0 { ranged_stop / dist } else { 0.0 };
-                            let stop_x = f.anchor_x + (tax - f.anchor_x) * k;
-                            let stop_y = f.anchor_y + (tay - f.anchor_y) * k;
-                            f.dest = Some((stop_x, stop_y));
-                        } else {
-                            f.dest = None; // in range: hold and volley
+                if is_cav {
+                    if !engaged && chasing {
+                        Battle::charge_doctrine(core, world, fi);
+                    }
+                } else {
+                    // a ranged attacker stops at 0.8× its volley range and FIRES — charging in would silence the battery (slice 5)
+                    let ranged_stop = {
+                        let f = form(core, world, fi);
+                        let first = f.members.first().map(|&mi| mem(core, world, mi).type_key);
+                        first
+                            .and_then(|k| {
+                                let t = tables::unit(k);
+                                t.ranged.then_some(t.range * 0.8)
+                            })
+                            .unwrap_or(40.0)
+                    };
+                    let f = form_mut(core, world, fi);
+                    if !engaged && chasing && core.tick.is_multiple_of(15) {
+                        let dist = ((f.anchor_x - tax).powi(2) + (f.anchor_y - tay).powi(2)).sqrt();
+                        if ranged_stop > 40.0 {
+                            // the ranged stand-off (slice 5): hold at 0.8× the volley range — charging in would silence the battery
+                            if dist > ranged_stop {
+                                let k = if dist > 0.0 { ranged_stop / dist } else { 0.0 };
+                                let stop_x = f.anchor_x + (tax - f.anchor_x) * k;
+                                let stop_y = f.anchor_y + (tay - f.anchor_y) * k;
+                                f.dest = Some((stop_x, stop_y));
+                            } else {
+                                f.dest = None; // in range: hold and volley
+                            }
+                        } else if dist > 40.0 {
+                            f.dest = Some((tax, tay)); // the melee law unchanged
                         }
-                    } else if dist > 40.0 {
-                        f.dest = Some((tax, tay)); // the melee law unchanged
                     }
                 }
                 // engaged: dest belongs to the melee resolver (plan 04 slice 2) — it aims the body's route at the battle line when walks are blocked
@@ -281,7 +295,9 @@ impl Battle {
                 (goal_now.0 / 8.0) as i64,
                 (goal_now.1 / 8.0) as i64
             );
-            let fresh = {
+            let direct_pass = form(core, world, fi).charge_phase == ChargePhase::Pass;
+            // a direct pass idles the planner whole: the fresh bookkeeping would flag pending (no route in hand) and the march's hold-for-route gate would park the charge
+            let fresh = !direct_pass && {
                 let f = form(core, world, fi);
                 f._path_key.as_deref() != Some(key.as_str())
             };
@@ -312,7 +328,7 @@ impl Battle {
                     && f._route.is_some()
                     && f._route_off > (40.0f64).max(f.bound_radius * 0.8)
             };
-            if fresh || form(core, world, fi)._replan || review || stray {
+            if !direct_pass && (fresh || form(core, world, fi)._replan || review || stray) {
                 let outcome = Battle::plan_route(core, world, fi, goal_now.0, goal_now.1);
                 match outcome {
                     PlanOutcome::Deferred => {

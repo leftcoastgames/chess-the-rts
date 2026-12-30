@@ -1456,6 +1456,78 @@ Routing). The rout-feel options (the casualty cliff, the lower vent,
 the kill-coupled pressure) get judged on the demo when the loop is
 playable.
 
+## 0.34 — slice 6: the cavalry charge doctrine, and the gate-cadence ruling (2026-12-29)
+
+**Slice 6 landed on `combat-resolution-v2`** (plan 04 slice 6, the spec
+in plan 03 §9, D53): `charge.rs` — the doctrine is a formation phase
+machine (ChargePhase Hold/RunUp/Pass/Pursue) driven from the anchor's
+attack block: cav formations hand the attack order to charge_doctrine
+instead of the melee law. Hold raises the charge on the clearest-ray
+standoff walk (the flee chooser's walk, re-aimed; under the trapped
+floor there is no charge — the confined law); RunUp's arrival zeroes
+the purse and the accrual and launches the Pass at the overshoot
+(through the target's heart, bound + 120 past); Pass's landing cycles
+back to RunUp (the wheel is the walk); Pursue tracks the fleeing
+block's projection. The momentum fraction is per-man: the bonus reads
+momentum_bonus(blows) × k with k = charge_dist / CHARGE_RUNUP — the
+accrual rides the movement pass (the real step discounted by the
+ground), and contacts' existing charge_dist/260 mass read IS the same
+fraction. The blow costs CHARGE_FATIGUE while charging (ten passes per
+battery) and the purse decays per landed blow. Cav never manipulate
+(the swap skips them); standing cav swings at melee grade.
+
+**Two engine pieces slice 6 forced:**
+- **The direct pass**: the route planner cost-shops the charge — on the
+  forest span it bent the pass ~120 px north onto plains (the probe's
+  accrual leader galloped at terr=1.0). The pass now drops the route at
+  the flip and the planner idles whole during Pass (the fresh
+  bookkeeping would flag pending, and the march's hold-for-route gate
+  would park the charge): a charge flies the direct line, whatever the
+  ground costs.
+- **The shock gate reads `charging`**: slice 1's flag fired for standing
+  cav (it read the purse, not the state) — a standing cavalryman's
+  blows pressed through the bucket like a charge's. Fixed; standing
+  blows press like anyone's.
+
+**The retirements**: CHARGE_RANGE/IMPACT/BLEED/KNOCK die readerless;
+CHARGE_SPEED becomes CHARGE_GALLOP (the value carries); the dormant
+port fields (charge_spd/charge_dir/bleed_tick/knock_at) die with their
+last reader (the trace hash reads poses only — the witnesses are
+untouched). CHARGE_MASS stays (contacts' mass read is live).
+
+**The gate cadence (D55, ruled 2026-12-29)**: the slices are mid dev
+work — each lands on its quick dev gate (fmt, the comment law + map,
+clippy −D warnings, sim-data, the slice's own combat_gate legs, the
+fast order/layout suites), and the ONE full ~3 h check.sh certifies
+the finished build at the close-out (slice 11) before the PR. The
+courses battery's 2 h 16 m tail made per-slice full runs cost more
+than they catch; the neutrality witnesses stay uncertified per slice
+by the owner's ruling — a break found at slice 11 bisects across the
+small commits.
+
+**Gate (the quick dev gate)**: combat_gate's 19 legs green (190.9 s) —
+the fourteen slice-1–5 legs plus the charge's five: 6a the pass-through
+(the phase reads Pass, the anchor crosses the block's line, a 1-second
+pressure window gains past the 3/s bucket — the D53 shock — and kills
+land), 6b the pike wall (coherent rooks hold Steady, the riders bleed),
+6c the terrain-shortened run (a plains span reaches CHARGE_RUNUP; a
+forest span at the same geometry accrues ~0.6× — the spans pinned:
+plains seed 3, forest seed 32), 6d the standing-cav control (Hold
+throughout, the accrual zero, the swings drain at the melee price),
+6e the two-run hash. Leg 1 gained the zero-run-up pin (charging at
+k = 0 is base). fmt + map + clippy −D warnings + sim-data + the
+order/layout suites green on the same tree.
+
+**Landed realities**: the test-size lesson — the kill count at 12v12
+is Poisson-thin (~0.4/pass): leg 6a charges 24v24 over 80 s (expected
+~4 kills). The uncapped proof is a WINDOW rate (the bucket
+counterfactual caps any 1-second window at exactly 3.0; the pass banks
+its hits faster), not a single-tick jump.
+
+**Next:** slice 7 — merges & nominal (#53): the merge re-musters at
+nominal 80 (cap 52 for 32 alive), the 120-ceiling auto-split
+(like-units together), the over-strength read, leg 7 + the quick gate.
+
 
 
 

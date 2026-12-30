@@ -151,12 +151,9 @@ pub mod cfg {
     pub const SIDE_PUSH: f64 = 0.8;
     pub const SIDE_HOLD: f64 = 0.5;
 
-    pub const CHARGE_SPEED: f64 = 1.35;
-    pub const CHARGE_RANGE: f64 = 170.0;
-    pub const CHARGE_IMPACT: f64 = 0.8;
+    // charge (slice 6, D53): the gallop multiplier and the rider mass are the v2 readers; CHARGE_RANGE/IMPACT/BLEED/KNOCK retired with their readers (the v2 charge replaces them, plan 04 §1)
+    pub const CHARGE_GALLOP: f64 = 1.35;
     pub const CHARGE_MASS: f64 = 2.0;
-    pub const CHARGE_BLEED: f64 = 0.14;
-    pub const CHARGE_KNOCK: f64 = 90.0;
     pub const BRACE: f64 = 3.0;
     pub const BRACE_CHARGE: f64 = 9.0;
 
@@ -218,5 +215,6 @@ mod tests {
         assert_eq!(cfg::BULLET_K, 0.25);
         assert_eq!(cfg::VOLLEY_PRESS, 15.0);
         assert_eq!(cfg::CHARGE_RUNUP, 260.0);
+        assert_eq!(cfg::CHARGE_GALLOP, 1.35);
     }
 }

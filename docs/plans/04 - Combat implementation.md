@@ -10,6 +10,14 @@ the random AI. Everything except special abilities (out of cut 1).
 lands with its gate leg green and committed on
 `combat-resolution-v2`. **No PR until the build is complete** (ruled
 2026-12-27); slice commits stay individually green for bisecting.
+**The gate cadence (ruled 2026-12-29, D55):** every slice is mid dev
+work — it lands on its QUICK DEV GATE (fmt, the comment law + map,
+clippy −D warnings, sim-data, the slice's own combat_gate legs, the
+fast order/layout suites), never the full check; the ONE full ~3 h
+run certifies the finished build at the close-out (slice 11) before
+the PR. The accepted risk: the neutrality witnesses (courses/trials
+byte-identity, the smokes' pins, battles/contested) stay uncertified
+per slice — a break found at slice 11 bisects across small commits.
 
 **The working law:** this doc is the implementation's source of truth —
 amend it in place as slices reveal realities (a re-measured constant, a
@@ -119,9 +127,10 @@ passes — no room to cycle, no charge.
 `ROUTE_AT / WAVER_AT / RALLY_AT` (the old morale thresholds), the
 `INSPIRE_*` block, `MAX_ACC / MIN_ACC`, `STAMINA_PER_PX` (v2 drains on
 attacks only), `CHARGE_RANGE 170` (→ `CHARGE_RUNUP 260`),
-`CHARGE_IMPACT / CHARGE_MASS / CHARGE_BLEED / CHARGE_KNOCK` as the v2
-charge replaces their readers. `BRACE_CHARGE` stays (contacts read it
-for charging bodies).
+`CHARGE_IMPACT / CHARGE_BLEED / CHARGE_KNOCK` (their readers died with
+the old combat; the v2 charge replaces them — slice 6 deleted them).
+`CHARGE_MASS` STAYS (the contacts pass reads the charging rider's mass).
+`BRACE_CHARGE` stays (contacts read it for charging bodies).
 
 ## 2 — The roster migration (10 → 12 types, `tables.rs`)
 
@@ -515,7 +524,7 @@ judgment at the slice's end — not a gate leg.
   the block struck), the stand-off (nobody closes), the rotation, the
   reload silence, and the arc's two-run hash.
 
-### Slice 6 — cavalry (`charge.rs`, new)
+### Slice 6 — cavalry (`charge.rs`, new) — LANDED (the amendments below)
 
 - The trigger: the attack order IS the charge — gallop (×1.35 walk)
   THROUGH the target's block; in-transit contact blows at momentum
@@ -534,6 +543,50 @@ judgment at the slice's end — not a gate leg.
   passes; the coherent pike wall annihilates the riders; a broken rook
   bleeds; terrain shortens momentum (hill/forest pass momentum below
   full); standing cav dies; determinism.
+
+**Landed realities (slice 6, the amendments to the sketch above):**
+- **The doctrine is a formation phase machine** (`ChargePhase` Hold /
+  RunUp / Pass / Pursue — a Formation field, additive per §5), driven
+  from the anchor's attack-order block: cav formations hand the order to
+  `charge_doctrine` (phase 1) instead of the melee law.  Hold raises the
+  charge (the clearest-ray standoff walk — the flee chooser's walk,
+  re-aimed); RunUp's arrival zeroes the purse and the accrual (the fresh
+  run-up) and launches the Pass at the overshoot (the target's centroid
+  through the far side, bound + 120); Pass's landing cycles back to
+  RunUp; Pursue tracks the fleeing block's projection (the anchor + the
+  rout bearing × 320) — no fresh charges on a rout.  A clearest ray
+  under FLEE_MIN_CLEAR means no charge at all (boxed in); a short ray is
+  a weak pass (k < 1, the confined law).
+- **The momentum fraction is per-man**: the bonus reads
+  `momentum_bonus(blows) × k` with `k = charge_dist / CHARGE_RUNUP`
+  capped 1 — the accrual rides the movement pass (the real step
+  discounted by the ground's terrain mult), and contacts' existing
+  `charge_dist/260` mass read IS the same fraction (the port anticipated
+  the design).  One blow per rider per pass stays geometric (the 1/s
+  cadence against the sub-second window).
+- **The shock gate reads `charging`** — slice 1's flag fired for standing
+  cav (it read the purse, not the state); fixed in this slice.  The
+  pass's price: any swing while charging costs CHARGE_FATIGUE (the pass
+  is the unit — hit or miss); the purse decays per LANDED blow.
+- **The standoff is a fixed real 260 px gap** — no terrain compensation:
+  the accrual's terrain discount is what shortens momentum (forest
+  k ≈ 0.6 at the same gap); compensating the standoff would cancel the
+  law.
+- **The retirements**: `CHARGE_RANGE/IMPACT/BLEED/KNOCK` die readerless;
+  `CHARGE_SPEED` becomes `CHARGE_GALLOP` (the value carries); the
+  dormant port fields (`charge_spd/charge_dir_x/charge_dir_y/
+  bleed_tick/knock_at`) die with their last reader (the trace hash reads
+  poses only — the witnesses are untouched).  `CHARGE_MASS` stays
+  (contacts' mass read is live — the retirement list above over-counted).
+- **The gate (mechanism isolation)**: leg 6 is five legs — 6a the
+  pass-through (the phase reads Pass, the anchor crosses the block's
+  line, a single-tick pressure jump past PRESS_GAIN_MAX, kills ≥ 1);
+  6b the pike wall (coherent rooks hold Steady, the riders bleed);
+  6c the terrain-shortened run (the plains control reaches CHARGE_RUNUP;
+  a forest-seeded map at the same geometry never does — the seed scanned
+  deterministically); 6d the standing-cav control (Hold throughout, the
+  accrual zero, the swings drain at the melee price); 6e the two-run
+  hash.  Leg 1 gained the zero-run-up pin (charging at k = 0 is base).
 
 ### Slice 7 — merges & nominal
 
@@ -649,14 +702,18 @@ judgment at the slice's end — not a gate leg.
 | 3 | 3 | the drain in contact (the ban); the swap: the spent man vacates, a fresh man holds and joins the front; the deep SWAP_LOW crossing; REST_RATE restores a disengaged cohort |
 | 4 | 4 | break→flee→return ~1:00; the trapped hold; the king hold |
 | 5 | 5 | the volley fractions; the screen eats 42%; high ground clears; volley-11 break |
-| 6 | 6 | the shock bands; the pike wall; terrain shortening; standing-cav control |
+| 6 | 6 | the pass-through + the uncapped shock; the pike wall holds; the terrain-shortened run; the standing-cav control; determinism |
 | 7 | 7 | the merge witness (cap 52); the 121 split |
 | 8 | 8 | the amended V2 witness; the engagement gate |
 | — | 9 | `smoke_combat.gd`: kills, pressure, a break, the hash witness |
 | — | 10 | the Python-mirroring comparison suite (the retired projection bands: the mirror arc, the ladder ratios, the 69 s window, rotation, ambush) — a deliberate run, never a gate leg |
 
-Every slice ALSO runs: the untouched existing suite (courses, trials,
-orders, smokes) — byte-identical per §5 — and `./tools/check.sh`.
+Per slice, the QUICK DEV GATE runs (D55, 2026-12-29): fmt, the comment
+law + map, clippy, sim-data, the slice's own legs, and the fast
+order/layout suites. The untouched existing suite (courses, trials,
+orders, smokes) — byte-identical per §5 — and the ONE full
+`./tools/check.sh` certify the finished build at the close-out
+(slice 11), not per slice.
 **The testing ruling (2026-12-27):** the gate asserts MECHANISM
 ISOLATION ONLY; all projection-vs-result and feel bands moved to slice
 10's comparison suite or to the slice-4 rout-feel judgment.

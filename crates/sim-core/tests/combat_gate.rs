@@ -1,10 +1,11 @@
 //! combat_gate.rs
-//! Produces: combat system v2's gate (plan 04 slices 1–4) — the equation's exact margins, the fatigue-practice + maniple-swap witness, the line-form and wrap geometry, the routing loop (the forced break flees, exits, and returns at the king-side edge), the king hold, the prune + the general collapse, and the two-run determinism.  Mechanism isolation per the testing ruling; courses never fight: the whole existing suite is the neutrality witness.
-//! Consumes: sim_core::battle (Battle, ScenarioSpec, MoraleState), sim_core::combat (press_cap, eff_attack, eff_defense, p_hit, p_kill), sim_core::layout::SideMuster, sim_data::tables.
+//! Produces: combat system v2's gate (plan 04 slices 1–6) — the equation's exact margins, the fatigue-practice + maniple-swap witness, the line-form and wrap geometry, the routing loop (the forced break flees, exits, and returns at the king-side edge), the king hold, the prune + the general collapse, the volley's mechanisms, and the charge's (the pass-through, the uncapped shock, the pike wall, the terrain-shortened run, the standing-cav control), plus the two-run determinism.  Mechanism isolation per the testing ruling; courses never fight: the whole existing suite is the neutrality witness.
+//! Consumes: sim_core::battle (Battle, ScenarioSpec, MoraleState, ChargePhase), sim_core::combat (press_cap, eff_attack, eff_defense, p_hit, p_kill), sim_core::layout::SideMuster, sim_data::tables, sim_data::config::cfg.
 
-use sim_core::battle::{Battle, MoraleState, ScenarioSpec};
+use sim_core::battle::{Battle, ChargePhase, MoraleState, ScenarioSpec};
 use sim_core::combat::{eff_attack, eff_defense, p_hit, p_kill, press_cap};
 use sim_core::layout::SideMuster;
+use sim_data::config::cfg;
 use sim_data::tables;
 
 /// A 40-v-40 light-pawn duel on a small field — the gate's live melee.
@@ -78,7 +79,7 @@ fn the_equation_holds() {
         eff_attack(tables::unit("rookL"), &rook, tables::UnitKind::Foot),
         250.0
     );
-    // momentum rides the charge state only: standing = base, charging = +100 decaying 25%/blow
+    // momentum rides the charge state only: standing = base, charging at a full run-up = +100 decaying 25%/blow (slice 6: the bonus reads the effective run-up fraction)
     let mut knight = sim_core::battle::Member::new("knightH", 0.0, 0.0, 3);
     knight.coh = 0.0;
     assert_eq!(
@@ -86,6 +87,12 @@ fn the_equation_holds() {
         150.0
     );
     knight.charging = true;
+    assert_eq!(
+        eff_attack(tables::unit("knightH"), &knight, tables::UnitKind::Foot),
+        150.0,
+        "charging without a run-up carries no momentum (k = 0)"
+    );
+    knight.charge_dist = 260.0; // the full run-up: k reads 1
     assert_eq!(
         eff_attack(tables::unit("knightH"), &knight, tables::UnitKind::Foot),
         250.0
@@ -1078,4 +1085,337 @@ fn the_volley_arc_is_deterministic() {
         b.trace_hash()
     };
     assert_eq!(arc(8080), arc(8080), "the volley arc is deterministic");
+}
+
+/// Leg 6a — the pass-through and the shock (plan 04 slice 6): heavy knights
+/// over a clear run-up gallop THROUGH the block, the pass's blows land
+/// uncapped (a single-tick pressure jump past the 3/s bucket), riders kill,
+/// and the anchor crosses the block's line.
+#[test]
+fn the_charge_passes_through_uncapped() {
+    let spec = ScenarioSpec {
+        seed: 6060,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![SideMuster {
+            key: "knightH",
+            men: 24,
+            name: "The Riders".to_string(),
+        }]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 24,
+            name: "The Block".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let dt = 1.0 / 30.0;
+    // a clear ~280 px run-up west to east
+    b.order_place(0, 880.0, 480.0, 0.0, 4);
+    b.order_place(1, 1160.0, 480.0, 0.0, 6);
+    for _ in 0..1800u64 {
+        b.update(dt);
+    }
+    b.order_attack(0, 1);
+    let target_x = b.form(1).anchor_x;
+    let mut ever_pass = false;
+    let mut max_anchor_x = 0.0f64;
+    let mut max_jump = 0.0f64;
+    let mut press_hist: Vec<f64> = Vec::new();
+    let mut max_dead = 0usize;
+    for _ in 0..2400u64 {
+        b.update(dt);
+        if b.form(0).charge_phase == ChargePhase::Pass {
+            ever_pass = true;
+        }
+        max_anchor_x = max_anchor_x.max(b.form(0).anchor_x);
+        // the uncapped proof is a WINDOW rate: the D47 bucket counterfactual holds any 1-second window to exactly PRESS_GAIN_MAX; a real pass banks its hits faster
+        let p = b.form(1).pressure;
+        press_hist.push(p);
+        if press_hist.len() > 30 {
+            press_hist.remove(0);
+        }
+        if press_hist.len() == 30 {
+            max_jump = max_jump.max(p - press_hist[0]);
+        }
+        max_dead = max_dead.max(
+            b.form(1)
+                .members
+                .iter()
+                .filter(|&&mi| b.mem(mi).dead)
+                .count(),
+        );
+    }
+    assert!(ever_pass, "the pass ran (the phase read Pass)");
+    assert!(
+        max_anchor_x > target_x,
+        "the anchor crossed the block's line — the run-through, not a parking melee"
+    );
+    assert!(
+        max_jump > cfg::PRESS_GAIN_MAX,
+        "the pass landed uncapped: the biggest 1-second window gained {:.2} vs the 3/s bucket",
+        max_jump
+    );
+    assert!(max_dead >= 1, "the pass killed ({max_dead} dead)");
+}
+
+/// Leg 6b — the pike wall (the D53 control): a coherent rook wall holds
+/// Steady while the attacking riders bleed against the doubled anti-cav.
+#[test]
+fn the_pike_wall_holds_against_the_riders() {
+    let spec = ScenarioSpec {
+        seed: 7070,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![SideMuster {
+            key: "rookL",
+            men: 12,
+            name: "The Wall".to_string(),
+        }]),
+        blue: Some(vec![SideMuster {
+            key: "knightH",
+            men: 12,
+            name: "The Riders".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let dt = 1.0 / 30.0;
+    b.order_place(0, 1000.0, 480.0, 0.0, 4);
+    b.order_place(1, 1240.0, 480.0, std::f64::consts::PI, 4);
+    for _ in 0..1800u64 {
+        b.update(dt);
+    }
+    b.order_attack(1, 0);
+    for _ in 0..1800u64 {
+        b.update(dt);
+    }
+    let riders_dead = b
+        .form(1)
+        .members
+        .iter()
+        .filter(|&&mi| b.mem(mi).dead)
+        .count();
+    let wall_dead = b
+        .form(0)
+        .members
+        .iter()
+        .filter(|&&mi| b.mem(mi).dead)
+        .count();
+    assert!(
+        riders_dead > wall_dead,
+        "the wall bleeds the riders: {riders_dead} riders down vs {wall_dead} rooks"
+    );
+    assert!(
+        b.form(0).state == MoraleState::Steady,
+        "the wall holds Steady — the coherent pikes do not rout"
+    );
+}
+
+/// The max effective run-up any red rider accrues charging a blue block over
+/// the 880→1160 geometry — the shared read of the terrain legs.
+fn charge_run_max(seed: u32, riders: (f64, f64), block: (f64, f64)) -> f64 {
+    let spec = ScenarioSpec {
+        seed,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![SideMuster {
+            key: "knightH",
+            men: 12,
+            name: "The Riders".to_string(),
+        }]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 12,
+            name: "The Block".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let dt = 1.0 / 30.0;
+    b.order_place(0, riders.0, riders.1, 0.0, 4);
+    b.order_place(1, block.0, block.1, 0.0, 6);
+    for _ in 0..1800u64 {
+        b.update(dt);
+    }
+    b.order_attack(0, 1);
+    let mut best = 0.0f64;
+    for _ in 0..1200u64 {
+        b.update(dt);
+        for &mi in &b.form(0).members {
+            best = best.max(b.mem(mi).charge_dist);
+        }
+    }
+    best
+}
+
+/// The first seed (scanned deterministically) whose map carries a 16×3-tile
+/// span of `terrain`, returned with the span's west-centre and the block
+/// point 280 px east — the shared placement of the terrain legs (the span
+/// covers the standoff, the pass, and the overshoot).  The scan's first hits
+/// are pinned (terrain 0 → seed 3, terrain 1 → seed 32; 2026-12-29) so the
+/// quick gate tries one build before falling back to the full scan.
+fn span_placement(terrain: u8) -> (u32, (f64, f64), (f64, f64)) {
+    let pinned = match terrain {
+        0 => Some(3u32),
+        1 => Some(32u32),
+        _ => None,
+    };
+    let seeds: Vec<u32> = match pinned {
+        Some(p) => std::iter::once(p).chain(1..=200).collect(),
+        None => (1..=200).collect(),
+    };
+    for seed in seeds {
+        let spec = ScenarioSpec {
+            seed,
+            map: Some((40, 30)),
+            men: Some(4),
+            red: Some(vec![SideMuster {
+                key: "pawnL",
+                men: 4,
+                name: "probe".to_string(),
+            }]),
+            blue: Some(vec![SideMuster {
+                key: "pawnL",
+                men: 4,
+                name: "probe".to_string(),
+            }]),
+        };
+        let b = Battle::new(&spec);
+        let field = &b.core().field;
+        for r in 5..26usize {
+            for c in 4..23usize {
+                let span = (0..16).all(|dc| {
+                    (0..3).all(|dr| {
+                        field.tile_at(((c + dc) * 32 + 16) as f64, ((r + dr) * 32 + 16) as f64)
+                            == terrain
+                    })
+                });
+                if span {
+                    // the span's middle row: the lattice's ranks must sit inside the discounting ground
+                    let riders = (c as f64 * 32.0 + 16.0, (r + 1) as f64 * 32.0 + 16.0);
+                    let block = (riders.0 + 280.0, riders.1);
+                    return (seed, riders, block);
+                }
+            }
+        }
+    }
+    panic!("no seed in 1..=200 carries a 16x3-tile span of terrain {terrain}");
+}
+
+/// Leg 6c — terrain shortens the run (D53): a plains span's pass reaches a
+/// full run-up; a forest span's pass at the same geometry never does (the
+/// accrual discounts by the ground).  Both spans are scanned once,
+/// deterministically.
+#[test]
+fn terrain_shortens_the_run() {
+    let (pseed, priders, pblock) = span_placement(0);
+    let plains = charge_run_max(pseed, priders, pblock);
+    assert!(
+        plains >= cfg::CHARGE_RUNUP,
+        "the plains pass reaches full momentum: {plains:.0} effective px"
+    );
+    let (fseed, friders, fblock) = span_placement(1);
+    let forest = charge_run_max(fseed, friders, fblock);
+    assert!(
+        forest > 0.0,
+        "the forest pass charged ({forest:.0} effective px)"
+    );
+    // the mechanism is RELATIVE: the pass's accrual runs to the overshoot, so even an all-forest pass can cross one run-up — the discount is what the law asserts (the accrual discounts by the ground)
+    assert!(
+        forest < plains * 0.75,
+        "the forest pass accrues below the plains pass at the same geometry: {forest:.0} vs {plains:.0}"
+    );
+}
+
+/// Leg 6d — the standing-cav control (D53): cav with no orders never charge —
+/// the phase stays Hold, the accrual stays zero, and they swing at melee
+/// grade (the fatigue drains at the melee price).
+#[test]
+fn standing_cav_never_charges() {
+    let spec = ScenarioSpec {
+        seed: 8080,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![SideMuster {
+            key: "knightH",
+            men: 12,
+            name: "The Standers".to_string(),
+        }]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 24,
+            name: "The Attackers".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let dt = 1.0 / 30.0;
+    b.order_place(0, 1000.0, 480.0, 0.0, 4);
+    b.order_place(1, 1160.0, 480.0, std::f64::consts::PI, 8);
+    for _ in 0..1800u64 {
+        b.update(dt);
+    }
+    b.order_attack(1, 0);
+    let mut ever_unheld = false;
+    let mut min_fatigue = f64::INFINITY;
+    for _ in 0..900u64 {
+        b.update(dt);
+        if b.form(0).charge_phase != ChargePhase::Hold {
+            ever_unheld = true;
+        }
+        for &mi in &b.form(0).members {
+            let m = b.mem(mi);
+            if !m.dead {
+                min_fatigue = min_fatigue.min(m.fatigue);
+            }
+        }
+    }
+    assert!(
+        !ever_unheld,
+        "the standing battery never left Hold (no order, no charge)"
+    );
+    assert!(
+        b.form(0)
+            .members
+            .iter()
+            .all(|&mi| b.mem(mi).charge_dist == 0.0),
+        "no standing rider accrued a run-up"
+    );
+    assert!(
+        min_fatigue < cfg::FATIGUE_BASE,
+        "the standers swung at melee grade (fatigue drained to {min_fatigue:.0})"
+    );
+}
+
+/// Leg 6e — the charge arc twice lands the same trace hash.
+#[test]
+fn the_charge_arc_is_deterministic() {
+    let arc = |seed: u32| -> String {
+        let spec = ScenarioSpec {
+            seed,
+            map: Some((40, 30)),
+            men: Some(4),
+            red: Some(vec![SideMuster {
+                key: "knightH",
+                men: 12,
+                name: "The Riders".to_string(),
+            }]),
+            blue: Some(vec![SideMuster {
+                key: "pawnL",
+                men: 12,
+                name: "The Block".to_string(),
+            }]),
+        };
+        let mut b = Battle::new(&spec);
+        let dt = 1.0 / 30.0;
+        b.order_place(0, 880.0, 480.0, 0.0, 4);
+        b.order_place(1, 1160.0, 480.0, 0.0, 6);
+        for _ in 0..1800u64 {
+            b.update(dt);
+        }
+        b.order_attack(0, 1);
+        for _ in 0..1200u64 {
+            b.update(dt);
+        }
+        b.trace_hash()
+    };
+    assert_eq!(arc(6060), arc(6060), "the charge arc is deterministic");
 }

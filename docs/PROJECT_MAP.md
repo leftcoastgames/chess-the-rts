@@ -35,45 +35,54 @@ Produces: the faithful reference core — Battle, Formation, Member — plain
 ordered structs mirroring 03_sim.js / 03b_battle.js 1:1, so the trace-parity discipline holds (insertion order is load-bearing).  Lattice methods live in lattice.rs, course builders in courses.rs, the 02e merge/split beside the muster below. Consumes: field.rs, terrain.rs, layout.rs, rng.rs, sim-data.
 
 - `enum MoraleState` — state labels and the plan-03 behaviour gates. — crates/sim-core/src/battle.rs:29
-- `struct Slot` — One place of the lattice (03_sim.js `this.slots[i]`). — crates/sim-core/src/battle.rs:37
-- `struct Member` — the measured hot/cold split lands (plan 02a-1b, D13-gated). — crates/sim-core/src/battle.rs:51
-- `fn new` — A fresh member of the given type at (x, y) — the muster unit. — crates/sim-core/src/battle.rs:139
-- `struct Formation` — entity the player interfaces with; its men are simulation-internal. — crates/sim-core/src/battle.rs:210
-- `fn new` — 03_sim.js Formation ctor defaults. — crates/sim-core/src/battle.rs:378
-- `fn norm_a` — shortest-path angle wrap (01_util.js normA) — crates/sim-core/src/battle.rs:478
-- `struct Army` — One side's roster and banner state — armies[0] / armies[1] of the battle. — crates/sim-core/src/battle.rs:490
-- `struct ScenarioSpec` — The scenario a battle is raised from (the JS constructor's `scenario`). — crates/sim-core/src/battle.rs:500
-- `struct CoreState` — or through `Res`/`ResMut` params once a phase goes param-shaped). — crates/sim-core/src/battle.rs:514
-- `struct FrameInput` — the schedule's first system. — crates/sim-core/src/battle.rs:561
-- `struct Bench` — frame prints. — crates/sim-core/src/battle.rs:568
-- `struct Battle` — reads snapshots; the sim writes only here. — crates/sim-core/src/battle.rs:576
-- `fn core` — read access to the plain sim state (the Resource inside the world) — crates/sim-core/src/battle.rs:589
-- `fn core_mut` — remove/insert idiom instead when they also touch the world's entities — crates/sim-core/src/battle.rs:596
-- `fn new` — 03b_battle.js Battle constructor. — crates/sim-core/src/battle.rs:616
-- `fn form` — functions' vocabulary. — crates/sim-core/src/battle.rs:813
-- `fn form_mut` — The formation write accessor (the (core, world) form). — crates/sim-core/src/battle.rs:820
-- `fn mem` — The member component by battle index (read). — crates/sim-core/src/battle.rs:828
-- `fn mem_mut` — The member component by battle index (write). — crates/sim-core/src/battle.rs:835
-- `fn member_poses` — positions of every live member, in battle order (grid rebuilds) — crates/sim-core/src/battle.rs:842
-- `fn mem` — into `members` are the order, the fetch is O(1) either way). — crates/sim-core/src/battle.rs:859
-- `fn mem_mut` — sites holding another `self` field. — crates/sim-core/src/battle.rs:867
-- `fn set_pressure` — The view never calls this. — crates/sim-core/src/battle.rs:876
-- `fn mems_pair_mut` — `field`/`formations` borrowable while the pair is alive. — crates/sim-core/src/battle.rs:888
-- `fn member_poses` — positions of every live member, in battle order (grid rebuilds) — crates/sim-core/src/battle.rs:901
-- `fn form` — another `self` field. — crates/sim-core/src/battle.rs:914
-- `fn form_mut` — another `self` field. — crates/sim-core/src/battle.rs:922
-- `fn muster_at` — for the inner body, which mutates core + spawns into the world). — crates/sim-core/src/battle.rs:955
-- `fn muster_at_inner` — 09_courses.js `cohort()` inner body — `(core, world)` parts. — crates/sim-core/src/battle.rs:988
-- `fn merge` — (removed / routing / empty). — crates/sim-core/src/battle.rs:1068
-- `fn split` — tests/formation_orders.rs).  Returns the new cohort index. — crates/sim-core/src/battle.rs:1160
-- `fn preview_route` — hash and the full-state dump are byte-equal across a preview call. — crates/sim-core/src/battle.rs:1249
-- `fn trace_hash` — harness's per-tick trace hash and the Godot smoke's assertion. — crates/sim-core/src/battle.rs:1275
-- `fn update` — One fixed tick of the whole battle — the frame_gate schedule run. — crates/sim-core/src/battle.rs:1462
-- `fn grid_rebuild` — phase 2/3b — the spatial hash over the members' current poses — crates/sim-core/src/battle.rs:1484
-- `fn movement_phase` — affect results; the trace fixtures prove bit-identity anyway. — crates/sim-core/src/battle.rs:1499
-- `fn lifecycle_phase` — kills count. — crates/sim-core/src/battle.rs:1706
-- `fn formation_systems` — formation: cohesion now, morale flow in plan 03) — crates/sim-core/src/battle.rs:1799
-- `fn update_cohesion` — (the slot read) — the COHESION VALUE is the physical law now. — crates/sim-core/src/battle.rs:1836
+- `enum ChargePhase` — block, Pursue running a broken target down. — crates/sim-core/src/battle.rs:40
+- `struct Slot` — One place of the lattice (03_sim.js `this.slots[i]`). — crates/sim-core/src/battle.rs:49
+- `struct Member` — the measured hot/cold split lands (plan 02a-1b, D13-gated). — crates/sim-core/src/battle.rs:63
+- `fn new` — A fresh member of the given type at (x, y) — the muster unit. — crates/sim-core/src/battle.rs:146
+- `struct Formation` — entity the player interfaces with; its men are simulation-internal. — crates/sim-core/src/battle.rs:212
+- `fn new` — 03_sim.js Formation ctor defaults. — crates/sim-core/src/battle.rs:384
+- `fn norm_a` — shortest-path angle wrap (01_util.js normA) — crates/sim-core/src/battle.rs:485
+- `struct Army` — One side's roster and banner state — armies[0] / armies[1] of the battle. — crates/sim-core/src/battle.rs:497
+- `struct ScenarioSpec` — The scenario a battle is raised from (the JS constructor's `scenario`). — crates/sim-core/src/battle.rs:507
+- `struct CoreState` — or through `Res`/`ResMut` params once a phase goes param-shaped). — crates/sim-core/src/battle.rs:521
+- `struct FrameInput` — the schedule's first system. — crates/sim-core/src/battle.rs:568
+- `struct Bench` — frame prints. — crates/sim-core/src/battle.rs:575
+- `struct Battle` — reads snapshots; the sim writes only here. — crates/sim-core/src/battle.rs:583
+- `fn core` — read access to the plain sim state (the Resource inside the world) — crates/sim-core/src/battle.rs:596
+- `fn core_mut` — remove/insert idiom instead when they also touch the world's entities — crates/sim-core/src/battle.rs:603
+- `fn new` — 03b_battle.js Battle constructor. — crates/sim-core/src/battle.rs:623
+- `fn form` — functions' vocabulary. — crates/sim-core/src/battle.rs:820
+- `fn form_mut` — The formation write accessor (the (core, world) form). — crates/sim-core/src/battle.rs:827
+- `fn mem` — The member component by battle index (read). — crates/sim-core/src/battle.rs:835
+- `fn mem_mut` — The member component by battle index (write). — crates/sim-core/src/battle.rs:842
+- `fn member_poses` — positions of every live member, in battle order (grid rebuilds) — crates/sim-core/src/battle.rs:849
+- `fn mem` — into `members` are the order, the fetch is O(1) either way). — crates/sim-core/src/battle.rs:866
+- `fn mem_mut` — sites holding another `self` field. — crates/sim-core/src/battle.rs:874
+- `fn set_pressure` — The view never calls this. — crates/sim-core/src/battle.rs:883
+- `fn mems_pair_mut` — `field`/`formations` borrowable while the pair is alive. — crates/sim-core/src/battle.rs:895
+- `fn member_poses` — positions of every live member, in battle order (grid rebuilds) — crates/sim-core/src/battle.rs:908
+- `fn form` — another `self` field. — crates/sim-core/src/battle.rs:921
+- `fn form_mut` — another `self` field. — crates/sim-core/src/battle.rs:929
+- `fn muster_at` — for the inner body, which mutates core + spawns into the world). — crates/sim-core/src/battle.rs:962
+- `fn muster_at_inner` — 09_courses.js `cohort()` inner body — `(core, world)` parts. — crates/sim-core/src/battle.rs:995
+- `fn merge` — (removed / routing / empty). — crates/sim-core/src/battle.rs:1075
+- `fn split` — tests/formation_orders.rs).  Returns the new cohort index. — crates/sim-core/src/battle.rs:1167
+- `fn preview_route` — hash and the full-state dump are byte-equal across a preview call. — crates/sim-core/src/battle.rs:1256
+- `fn trace_hash` — harness's per-tick trace hash and the Godot smoke's assertion. — crates/sim-core/src/battle.rs:1282
+- `fn update` — One fixed tick of the whole battle — the frame_gate schedule run. — crates/sim-core/src/battle.rs:1469
+- `fn grid_rebuild` — phase 2/3b — the spatial hash over the members' current poses — crates/sim-core/src/battle.rs:1491
+- `fn movement_phase` — affect results; the trace fixtures prove bit-identity anyway. — crates/sim-core/src/battle.rs:1506
+- `fn lifecycle_phase` — kills count. — crates/sim-core/src/battle.rs:1713
+- `fn formation_systems` — formation: cohesion now, morale flow in plan 03) — crates/sim-core/src/battle.rs:1806
+- `fn update_cohesion` — (the slot read) — the COHESION VALUE is the physical law now. — crates/sim-core/src/battle.rs:1843
+
+## crates/sim-core/src/charge.rs
+
+charge.rs
+Produces: the cavalry charge doctrine (plan 04 slice 6, plan 03 §9, D53) — the attack order IS the charge: the RunUp standoff walk (the arrival zeroes the momentum purse and the effective run-up), the Pass (the gallop through the target block — the movement pass reads the phase for the gallop and accrues `charge_dist`, the effective px the contacts pass scales the rider's mass by), the auto-cycle to the next standoff on a clear bearing, and the Pursue (the broken target's men run down at the vulnerable rate).  No new rng: every bearing comes from a deterministic ray-walk over the field — courses never arm cav attack orders, so courses no-op through the doctrine untouched (the neutrality contract, plan 04 §5).
+Consumes: battle.rs (Battle, CoreState, ChargePhase, MoraleState, Formation, form, form_mut, mem, mem_mut), combat.rs (living_centroid), field.rs, sim-data (cfg).
+
+- `fn charge_doctrine` — The cav formation's charge doctrine — the anchor's attack-order block hands cav here instead of the melee law (slice 6).  Writes the phase and the dest; the gallop and the run-up accrual are the movement pass's reads. — crates/sim-core/src/charge.rs:46
 
 ## crates/sim-core/src/combat.rs
 
@@ -84,12 +93,13 @@ Consumes: battle.rs (Member, Formation, the muster order), grid.rs, sim-data (cf
 - `fn p_hit` — P(hit) from the stat margin — the v2 curve, clamped (plan 03 §2). — crates/sim-core/src/combat.rs:12
 - `fn p_kill` — P(kill | hit) — flat, no margin term (D48): every landed blow can kill. — crates/sim-core/src/combat.rs:17
 - `fn momentum_bonus` — full run-up.  Charges raise it (slice 6); a man who never charged has none. — crates/sim-core/src/combat.rs:23
-- `fn coh_bonus` — man's own D43 spacing quality, DOUBLED against kind==cav for anti-cav. — crates/sim-core/src/combat.rs:29
-- `fn eff_attack` — reads only while the man is charging — a standing cavalryman is base stats. — crates/sim-core/src/combat.rs:39
-- `fn eff_defense` — The defender's effective defense for this blow — vulnerable collapses it. — crates/sim-core/src/combat.rs:52
-- `fn fatigue_mult` — The fatigue speed multiplier — 100%→50% linear in fatigue/capacity (§5). — crates/sim-core/src/combat.rs:73
-- `fn press_cap` — against nominal strength, floored (D49).  Over-strength reads no collapse. — crates/sim-core/src/combat.rs:79
-- `fn combat_phase` — tie-break by battle index, and every draw is core.rng's. — crates/sim-core/src/combat.rs:235
+- `fn momentum_k` — ground reads less (the accrual discounts by terrain). — crates/sim-core/src/combat.rs:30
+- `fn coh_bonus` — man's own D43 spacing quality, DOUBLED against kind==cav for anti-cav. — crates/sim-core/src/combat.rs:36
+- `fn eff_attack` — reads only while the man is charging — a standing cavalryman is base stats. — crates/sim-core/src/combat.rs:46
+- `fn eff_defense` — The defender's effective defense for this blow — vulnerable collapses it. — crates/sim-core/src/combat.rs:59
+- `fn fatigue_mult` — The fatigue speed multiplier — 100%→50% linear in fatigue/capacity (§5). — crates/sim-core/src/combat.rs:80
+- `fn press_cap` — against nominal strength, floored (D49).  Over-strength reads no collapse. — crates/sim-core/src/combat.rs:86
+- `fn combat_phase` — tie-break by battle index, and every draw is core.rng's. — crates/sim-core/src/combat.rs:242
 
 ## crates/sim-core/src/contacts.rs
 
@@ -210,7 +220,7 @@ law, look-ahead avoidance, velocity ramp, pocket escape), integrate (axis-gated 
 
 - `fn line_walkable` — 12 px along the segment.  The `ub` filter arrives with the traffic slice. — crates/sim-core/src/movement.rs:13
 - `fn move_member` — straggler-path cache is probed dead on the gate courses (plan 01d). — crates/sim-core/src/movement.rs:77
-- `fn integrate` — (two alternating pairs, net progress over ~0.5 s) and the routing exit. — crates/sim-core/src/movement.rs:319
+- `fn integrate` — (two alternating pairs, net progress over ~0.5 s) and the routing exit. — crates/sim-core/src/movement.rs:332
 
 ## crates/sim-core/src/names.rs
 
@@ -368,8 +378,8 @@ no hashing, no fixtures, just update() in a loop.  Release build: RUN_BENCH=1 ca
 ## crates/sim-core/tests/combat_gate.rs
 
 combat_gate.rs
-Produces: combat system v2's gate (plan 04 slices 1–4) — the equation's exact margins, the fatigue-practice + maniple-swap witness, the line-form and wrap geometry, the routing loop (the forced break flees, exits, and returns at the king-side edge), the king hold, the prune + the general collapse, and the two-run determinism.  Mechanism isolation per the testing ruling; courses never fight: the whole existing suite is the neutrality witness.
-Consumes: sim_core::battle (Battle, ScenarioSpec, MoraleState), sim_core::combat (press_cap, eff_attack, eff_defense, p_hit, p_kill), sim_core::layout::SideMuster, sim_data::tables.
+Produces: combat system v2's gate (plan 04 slices 1–6) — the equation's exact margins, the fatigue-practice + maniple-swap witness, the line-form and wrap geometry, the routing loop (the forced break flees, exits, and returns at the king-side edge), the king hold, the prune + the general collapse, the volley's mechanisms, and the charge's (the pass-through, the uncapped shock, the pike wall, the terrain-shortened run, the standing-cav control), plus the two-run determinism.  Mechanism isolation per the testing ruling; courses never fight: the whole existing suite is the neutrality witness.
+Consumes: sim_core::battle (Battle, ScenarioSpec, MoraleState, ChargePhase), sim_core::combat (press_cap, eff_attack, eff_defense, p_hit, p_kill), sim_core::layout::SideMuster, sim_data::tables, sim_data::config::cfg.
 
 
 ## crates/sim-core/tests/contested_gate.rs

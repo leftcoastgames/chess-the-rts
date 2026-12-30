@@ -24,6 +24,13 @@ pub fn momentum_bonus(blows: u32) -> f64 {
     cfg::MOMENTUM_MAX * (1.0 - cfg::MOMENTUM_DECAY * blows as f64).max(0.0)
 }
 
+/// The man's momentum fraction — the effective run-up over the full charge's
+/// span (plan 03 §9).  A proper 260 px run reads 1; a confined pass or forest
+/// ground reads less (the accrual discounts by terrain).
+pub fn momentum_k(m: &crate::battle::Member) -> f64 {
+    (m.charge_dist / cfg::CHARGE_RUNUP).min(1.0)
+}
+
 /// The cohesion club's contribution — foot and bishops only, scaled by the
 /// man's own D43 spacing quality, DOUBLED against kind==cav for anti-cav.
 pub fn coh_bonus(t: &UnitType, m_coh: f64, other_kind: UnitKind) -> f64 {
@@ -40,7 +47,7 @@ pub fn eff_attack(at: &UnitType, m: &crate::battle::Member, dfd_kind: UnitKind) 
     let mut a = at.attack as f64;
     if at.cavalry {
         if m.charging {
-            a += momentum_bonus(m.blows);
+            a += momentum_bonus(m.blows) * momentum_k(m);
         }
     } else {
         a += coh_bonus(at, m.coh, dfd_kind);
@@ -58,7 +65,7 @@ pub fn eff_defense(
     let mut d = dt.defense as f64;
     if dt.cavalry {
         if m.charging {
-            d += momentum_bonus(m.blows);
+            d += momentum_bonus(m.blows) * momentum_k(m);
         }
     } else {
         d += coh_bonus(dt, m.coh, att_kind);
@@ -340,8 +347,13 @@ impl Battle {
                 f.rout_y = y;
                 f.rout_hold = false;
             }
+            // cav never manipulate (slice 6) — the run-through doctrine owns their ground
+            let is_cav = {
+                let f = form(core, world, fi);
+                tables::unit(f.dominant).cavalry
+            };
             // the maniple swap (plan 03 §6, D51 thresholds): the ONE deliberate unpin — a spent front man below SWAP_LOW trades slots with a fresh bench man above SWAP_HIGH; the cooldown holds the gate while the traded pair walks (they re-qualify every tick until they arrive)
-            if contacted && state == MoraleState::Steady && swap_ready {
+            if contacted && state == MoraleState::Steady && swap_ready && !is_cav {
                 let mut spent: Option<usize> = None;
                 let mut spent_frac = cfg::SWAP_LOW;
                 let mut fresh: Option<usize> = None;
@@ -413,8 +425,9 @@ impl Battle {
             Self::swing_spend(core, world, ami);
             return;
         }
-        // a landed blow presses both meters — gain through the D47 bucket, vent uncapped, momentum blows bypass the bucket (D53)
-        let shock = at.cavalry && cfg::MOM_UNCAPPED && momentum_bonus(a_man.blows) > 0.0;
+        // a landed blow presses both meters — gain through the D47 bucket, vent uncapped, momentum blows bypass the bucket (D53).  The shock gate reads `charging`: a standing cavalryman is base stats, his blows press like anyone's
+        let shock =
+            at.cavalry && cfg::MOM_UNCAPPED && a_man.charging && momentum_bonus(a_man.blows) > 0.0;
         refresh_press(form_mut(core, world, dfi), core.time);
         refresh_press(form_mut(core, world, afi), core.time);
         let dfd_alive = form(core, world, dfi)
@@ -434,6 +447,11 @@ impl Battle {
         {
             let att = form_mut(core, world, afi);
             att.pressure = (att.pressure - cfg::PRESS_VENT).max(0.0);
+        }
+        // the landed charging blow spends the purse (plan 03 §3: −25% of max per blow the man lands)
+        if a_man.charging && at.cavalry {
+            let a = mem_mut(core, world, ami);
+            a.blows = a.blows.saturating_add(1);
         }
         // the gain-crossing break (the module's own law): pressure at the collapsed cap breaks the cohort — the kill-crossing check below is the collapse feed, not the only door (plan 04 §4d)
         let cap_crossed = {
@@ -469,10 +487,15 @@ impl Battle {
         Self::swing_spend(core, world, ami);
     }
 
-    /// the swing's cost: fatigue pays, the cadence resets on the speed curve
+    /// the swing's cost: fatigue pays, the cadence resets on the speed curve — a charging man's swing costs CHARGE_FATIGUE (ten passes per battery, D51), a standing swing MELEE_FATIGUE
     fn swing_spend(core: &mut CoreState, world: &mut World, mi: usize) {
         let m = mem_mut(core, world, mi);
-        m.fatigue = (m.fatigue - cfg::MELEE_FATIGUE).max(0.0);
+        let cost = if m.charging {
+            cfg::CHARGE_FATIGUE
+        } else {
+            cfg::MELEE_FATIGUE
+        };
+        m.fatigue = (m.fatigue - cost).max(0.0);
         m.last_swing = core.time;
         m.cd = core.time + cfg::ATTACK_INTERVAL / fatigue_mult(m);
     }

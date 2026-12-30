@@ -7,6 +7,7 @@
 pub mod ai;
 pub mod anchor;
 pub mod battle;
+pub mod charge;
 pub mod combat;
 pub mod contacts;
 pub mod courses;

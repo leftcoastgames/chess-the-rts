@@ -32,6 +32,18 @@ pub enum MoraleState {
     Routing,
 }
 
+/// The cavalry charge's formation phase (plan 04 slice 6): Hold before a
+/// charge is raised or after it ends, RunUp walking to the standoff (the
+/// arrival zeroes the momentum purse), Pass galloping through the target
+/// block, Pursue running a broken target down.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ChargePhase {
+    Hold,
+    RunUp,
+    Pass,
+    Pursue,
+}
+
 /// One place of the lattice (03_sim.js `this.slots[i]`).
 #[derive(Clone, Copy, Debug)]
 pub struct Slot {
@@ -115,13 +127,8 @@ pub struct Member {
     pub part_with: Option<u32>,
     /// JS `_partS` — the fixed side for dead-on pairs
     pub part_s: Option<f64>,
-    // ---- charge bookkeeping (dormant until plan 03) ----
-    pub charge_spd: Option<f64>,
-    pub charge_dir_x: f64,
-    pub charge_dir_y: f64,
+    // ---- charge bookkeeping (the v2 charge: `charging` above + the run-up's effective px — plan 04 slice 6) ----
     pub charge_dist: f64,
-    pub bleed_tick: Option<u64>,
-    pub knock_at: Option<f64>,
     // ---- stuck checkpoints (integrate) ----
     /// JS `_hT` — next checkpoint time
     pub h_t: Option<f64>,
@@ -185,12 +192,7 @@ impl Member {
             fled: None,
             part_with: None,
             part_s: None,
-            charge_spd: None,
-            charge_dir_x: 0.0,
-            charge_dir_y: 0.0,
             charge_dist: 0.0,
-            bleed_tick: None,
-            knock_at: None,
             h_t: None,
             h_flip: None,
             hx: None,
@@ -233,6 +235,10 @@ pub struct Formation {
     /// in-front base; survives the arrival snap so the wheel keeps the read)
     pub dest_anchor: Option<(f64, f64)>,
     pub attack_target: Option<usize>, // plan 03
+    /// the charge's phase (plan 04 slice 6) — cav only: the doctrine in
+    /// charge.rs writes it from the anchor's attack block, the movement pass
+    /// reads it for the gallop, the blow reads `charging` for the shock law
+    pub charge_phase: ChargePhase,
     /// the whole-block widening (D26): 1.0 = close order, up to SPACE_MAX
     /// under friend pressure — in flight, or stationary under a mover's press
     pub space_k: f64,
@@ -391,6 +397,7 @@ impl Formation {
             dest_slots: None,
             dest_anchor: None,
             attack_target: None,
+            charge_phase: ChargePhase::Hold,
             space_k: 1.0,
             drill_k: 0.0,
             pass_k: 0.0,
