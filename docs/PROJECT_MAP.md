@@ -13,8 +13,10 @@ Consumes: battle.rs (CoreState, ScenarioSpec, the accessors), lattice.rs (the in
 - `enum BattleVariant` — The shipped variants: V1 the scripted swap, V2 the seeded reserve attacks.  V3 defers (D45). — crates/sim-core/src/ai.rs:20
 - `fn variant_from_id` — `id` → variant (the bridge's load_battle); unknown ids fall back to V1. — crates/sim-core/src/ai.rs:26
 - `struct AiBrain` — One side's brain — `CoreState.ai[army] == None` means player-driven or no AI asked: the phases no-op byte-identically (the neutrality law, D45). — crates/sim-core/src/ai.rs:34
-- `fn build_battle` — Raise the wide field (D45) and arm both sides' brains; the variant's opening script issues through the inner order path (the AI's own orders never trip the interruption law). — crates/sim-core/src/ai.rs:76
-- `fn ai_phase` — the frame pipeline's AI slot: the decisions run before the movement phases; None = no AI (the courses never arm one — the neutrality law). — crates/sim-core/src/ai.rs:151
+- `fn next_decision_tick` — The next tick the brain may decide at (the gates' read — the seed's cadence is pinned by the order-shape witness). — crates/sim-core/src/ai.rs:66
+- `fn build_battle` — Raise the wide field (D45) and arm both sides' brains; the variant's opening script issues through the inner order path (the AI's own orders never trip the interruption law). — crates/sim-core/src/ai.rs:80
+- `fn build_demo` — brain to drop. — crates/sim-core/src/ai.rs:151
+- `fn ai_phase` — the frame pipeline's AI slot: the decisions run before the movement phases; None = no AI (the courses never arm one — the neutrality law). — crates/sim-core/src/ai.rs:194
 
 ## crates/sim-core/src/anchor.rs
 

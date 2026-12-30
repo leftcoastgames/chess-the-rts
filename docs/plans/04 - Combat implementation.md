@@ -623,7 +623,7 @@ judgment at the slice's end — not a gate leg.
   the 121 → 61/60 auto-split, the 100-pawn/30-rook like-units packing,
   the split inheritance, the merge-arc two-run hash.
 
-### Slice 8 — the AI amendments + the demo builder (`ai.rs`)
+### Slice 8 — the AI amendments + the demo builder (`ai.rs`) — LANDED (the amendments below)
 
 - V2's opening: pawns take **attack orders** on their mirrors (not
   move-to-position); the reserves line up behind as now. The reserve
@@ -636,6 +636,31 @@ judgment at the slice's end — not a gate leg.
   in deployment; the player commands red from tick 0).
 - Gate: amended battles_gate legs (the new witness, the gate's trigger
   tested — no reserve orders while the pawns stand apart).
+
+**Landed realities (slice 8, the amendments to the sketch above):**
+- **The opening attack orders are mutual** — both sides' pawns assault
+  their mirrors (`order_attack_inner`, 8 ↔ 24 pairs): the pursuit
+  closes, the resolver forms the lines, and the mirrors fight (the
+  demo's first real battle).
+- **The measured geometry**: the pawn mirrors never touch inside 30 s on
+  the wide field — the gate holds the whole 900-tick window, so the
+  order-shape witness re-pinned to `[]` (the hold; the old 357/641 head
+  was the ungated brain firing immediately) and the gate-open proof
+  moved to a synthetic leg: half the blue pawn cohorts forced in contact
+  (the formation-flag write, the mem_mut precedent) at the brain's first
+  decision tick — the brain draws **the seed's own first decision
+  verbatim, (357, 19, 13)**: the gate modulates when, never what (the
+  blocked decisions draw nothing — the salted stream stays clean).
+- **`build_demo()`**: blue's opening only (the pawns 24..32 attack their
+  mirrors 8..16; the reserves 16..24 place behind the pawn front at
+  +260 facing PI); red stands order-free; `core.ai = [None, armed]`.
+- **The legacy asserts died with the ungated behavior**: issued ≥ 1 by
+  tick 900 (the determinism leg keeps the hash + the order-count
+  equality) and blue-orders ≥ 1 in the interruption leg (the brain
+  still driving is the law's proof).
+- **The cadence note**: battles_gate's wide-field legs are this slice's
+  own quick gate (~31 min — the 2,560-man 900-tick runs dominate); the
+  full fleet sweep still waits for slice 11 per D55.
 
 ### Slice 9 — the bridge + the demo scene
 

@@ -62,6 +62,10 @@ impl AiBrain {
             decisions: Vec::new(),
         }
     }
+    /// The next tick the brain may decide at (the gates' read — the seed's cadence is pinned by the order-shape witness).
+    pub fn next_decision_tick(&self) -> u64 {
+        self.next_decision
+    }
 }
 
 /// the wide field's Scenario (the ONE table's index 4 — key "5").
@@ -102,18 +106,10 @@ pub fn build_battle(variant: BattleVariant) -> Battle {
             }
         }
         BattleVariant::RandomBattle => {
-            // the pawns assault their mirrors (i ↔ i+16); the eight reserves a side place a line behind their pawn front, facing the enemy.
+            // V2's opening (plan 04 slice 8): the pawns take ATTACK orders on their mirrors (i ↔ i+16) — the chase lives and the mirrors fight; the eight reserves a side place a line behind their pawn front, facing the enemy.
             for fi in 8..16 {
-                let (tx, ty) = {
-                    let f = form(&core, &b.world, fi + 16);
-                    (f.anchor_x, f.anchor_y)
-                };
-                Battle::order_move_inner(&mut core, &mut b.world, fi, tx, ty);
-                let (bx, by) = {
-                    let f = form(&core, &b.world, fi - 8 + 24);
-                    (f.anchor_x, f.anchor_y)
-                };
-                Battle::order_move_inner(&mut core, &mut b.world, fi + 16, bx, by);
+                Battle::order_attack_inner(&mut core, &mut b.world, fi, fi + 16);
+                Battle::order_attack_inner(&mut core, &mut b.world, fi + 16, fi);
             }
             for fi in 0..8 {
                 let (rax, ray) = {
@@ -146,6 +142,53 @@ pub fn build_battle(variant: BattleVariant) -> Battle {
     b
 }
 
+/// The combat demo's battle (plan 04 §6, slice 8): the wide field, blue
+/// armed with V2's brain, red player-driven from tick 0 — red stands in
+/// deployment with no orders; blue's opening issues for blue only (the
+/// pawns attack their mirrors, the reserve line forms behind the pawn
+/// front).  The interruption law is trivially satisfied: there is no red
+/// brain to drop.
+pub fn build_demo() -> Battle {
+    let scen = wide_field();
+    let mut b = Battle::new(&ScenarioSpec {
+        seed: scen.seed,
+        map: Some((scen.map_cols, scen.map_rows)),
+        men: Some(scen.men),
+        red: None,
+        blue: None,
+    });
+    let mut core = b
+        .world
+        .remove_resource::<CoreState>()
+        .expect("core resource");
+    // blue's opening only: the blue pawns (24..32) attack their mirrors (8..16); the blue reserves (16..24) place a line behind their pawn front, facing the enemy
+    for fi in 8..16 {
+        Battle::order_attack_inner(&mut core, &mut b.world, fi + 16, fi);
+    }
+    for fi in 16..24 {
+        let (bax, bay) = {
+            let f = form(&core, &b.world, fi);
+            (f.anchor_x, f.anchor_y)
+        };
+        Battle::order_place_inner(
+            &mut core,
+            &mut b.world,
+            fi,
+            bax + 260.0,
+            bay,
+            std::f64::consts::PI,
+            10,
+        );
+    }
+    let seed = core.seed;
+    core.ai = [
+        None,
+        Some(AiBrain::new(BattleVariant::RandomBattle, 1, seed)),
+    ];
+    b.world.insert_resource(core);
+    b
+}
+
 impl Battle {
     /// the frame pipeline's AI slot: the decisions run before the movement phases; None = no AI (the courses never arm one — the neutrality law).
     pub fn ai_phase(core: &mut CoreState, world: &mut World) {
@@ -163,11 +206,31 @@ impl Battle {
     }
 
     /// V2's draw: a random live reserve cohort attacks a random live enemy
-    /// cohort; the next decision lands 5–15 s out.  The draws happen on the
+    /// cohort; the next decision lands 5–15 s out.  Pin 3's engagement gate
+    /// holds the door: no reserve attacks until half the side's pawn cohorts
+    /// have any man in contact — a blocked decision reschedules without
+    /// drawing (the salted stream stays clean).  The draws happen on the
     /// brain's borrow, the order issues after it drops (D45's contract).
     fn random_battle_decide(core: &mut CoreState, world: &mut World, army: usize) {
         let mine = live_reserves(core, world, army);
         let theirs = live_enemies(core, world, army);
+        let pawns_engaged = {
+            let (mut total, mut contacted) = (0usize, 0usize);
+            for fi in 0..core.formations.len() {
+                let f = form(core, world, fi);
+                if f.removed || f.army != army || f.members.is_empty() {
+                    continue;
+                }
+                let key = mem(core, world, f.members[0]).type_key;
+                if key.starts_with("pawn") {
+                    total += 1;
+                    if f.contact {
+                        contacted += 1;
+                    }
+                }
+            }
+            total > 0 && contacted * 2 >= total
+        };
         let decision = {
             let Some(brain) = core.ai[army].as_mut() else {
                 return;
@@ -175,8 +238,8 @@ impl Battle {
             if core.tick < brain.next_decision {
                 return;
             }
-            if mine.is_empty() || theirs.is_empty() {
-                brain.next_decision = core.tick + 150; // nothing to order yet — retry in 5 s
+            if mine.is_empty() || theirs.is_empty() || !pawns_engaged {
+                brain.next_decision = core.tick + 150; // the gate holds (or nothing to order) — retry in 5 s, no draw
                 None
             } else {
                 let ri = brain.rng.below(mine.len() as u32) as usize;

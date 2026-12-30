@@ -1566,6 +1566,47 @@ pawns take attack orders on their mirrors, the reserves gate on half
 the pawn cohorts in contact (pin 3), the order-shape witness re-pins,
 and the demo builder arms blue and leaves red player-driven.
 
+## 0.36 — slice 8: the engagement gate, the attack-order opening, build_demo (2026-12-29)
+
+**Slice 8 landed on `combat-resolution-v2`** (plan 04 slice 8, pin 3):
+V2's opening sends the pawns at their mirrors with ATTACK orders —
+mutually (8 ↔ 24 pairs, `order_attack_inner`) — so the mirrors close,
+the resolver forms the lines, and the first real battle fights itself.
+The engagement gate holds the reserve door: random_battle_decide
+counts the army's live pawn cohorts and reads any-man-in-contact
+(the slice-1 flag, cohort-level) — under half engaged, the decision
+reschedules +150 ticks WITHOUT drawing (the salted stream stays
+clean). `build_demo()` raises the wide field with blue armed and red's
+brain None: blue's opening only (the pawns 24..32 attack their mirrors,
+the reserves place at +260 facing PI), red stands order-free for the
+player.
+
+**The measured geometry re-pinned the witnesses**: the pawn mirrors
+never touch inside 30 s on the wide field — the gate holds the whole
+900-tick window, so the order-shape witness re-pinned to `[]` (the
+hold) and the gate-open proof went synthetic: half the blue pawn
+cohorts forced in contact (the formation-flag write — `form_mut(fi)`,
+the mem_mut precedent) at the brain's first decision tick, and the
+brain drew **the seed's own first decision verbatim, (357, 19, 13)** —
+the gate modulates when, never what. The legacy asserts died with the
+ungated behavior (issued ≥ 1 by tick 900 in the determinism leg;
+blue-orders ≥ 1 in the interruption leg — the brain still driving is
+the law's proof).
+
+**Gate (the quick dev gate)**: the amended battles_gate legs green
+(the gate hold, the re-pinned shape, the synthetic open, the demo
+builder, the determinism legs with the attack-order opening hashed,
+the interruption law) — ~31 min, the 2,560-man 900-tick runs
+dominating. fmt + map + clippy −D warnings + the rest of the sweep on
+the same tree. Per D55 the full fleet sweep waits for slice 11.
+
+**Next:** slice 9 — the bridge + the demo scene (#55): the real
+pressure/state reads, the combat events, `combat_demo.tscn` +
+`combat_demo.gd` (no pickers, no readout, no order labels), death
+handling, and `smoke_combat.gd` in the gate. The tracker closes ride
+here: #34/#36's scopes are done (the wide field, the AI skeleton, the
+simple march, the watchable scenarios), #35 wears the V2 amendment.
+
 
 
 
