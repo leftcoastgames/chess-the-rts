@@ -588,7 +588,7 @@ judgment at the slice's end — not a gate leg.
   accrual zero, the swings drain at the melee price); 6e the two-run
   hash.  Leg 1 gained the zero-run-up pin (charging at k = 0 is base).
 
-### Slice 7 — merges & nominal
+### Slice 7 — merges & nominal — LANDED (the amendments below)
 
 - The existing merge (D21) gains v2 semantics: the merged cohort's
   `nominal` = the 80 standard (survivors re-muster), over-strength caps
@@ -597,6 +597,31 @@ judgment at the slice's end — not a gate leg.
   The split keeps its existing behavior (the parent lattice reopens).
 - Gate (leg 7): two 16-man remnants merge → 32 men, nominal 80, pressure
   cap 52 (collapsed); a 121-man merge splits; determinism.
+
+**Landed realities (slice 7, the amendments to the sketch above):**
+- **The re-muster is one write**: merge_inner sets the merged cohort's
+  nominal = NOMINAL_STD (80); press_cap's math already reads the
+  over-strength case (alive ≥ nominal → no collapse) — no code beyond
+  the write.
+- **The ceiling packs LIVING men only** — the corpses ride the primary
+  cohort inert (the prune owns them); a join of 32 living + 128 dead
+  packs 32.
+- **The packer**: type groups largest-first (first-encounter order),
+  whole when they fit a ceiling bin, a group past the ceiling pre-split
+  evenly across the pieces it needs (130 → 65/65; 240 → 120/120); the
+  first bin stays with the merged cohort, the rest detach through
+  split_inner (the machinery wholesale — adopt_members gives every
+  product the stats/lattice treatment), each re-mustered at the
+  standard.
+- **The split inheritance (the pin, ruled by recommendation)**: the
+  detached cohort inherits the parent's nominal — the split divides a
+  unit, the organizational strength follows; the cap-reset exploit (a
+  split re-mustering both parts at their counts) dies with it.
+- **Gate leg 7** (structural, seconds): the cap-52 witness (two
+  nominal-80 remnants at 16 alive via the mem_mut hook → merge →
+  nominal 80, 32 living, press_cap 52), the over-strength pin,
+  the 121 → 61/60 auto-split, the 100-pawn/30-rook like-units packing,
+  the split inheritance, the merge-arc two-run hash.
 
 ### Slice 8 — the AI amendments + the demo builder (`ai.rs`)
 

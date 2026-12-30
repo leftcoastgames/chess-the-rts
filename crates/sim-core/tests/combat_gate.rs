@@ -1419,3 +1419,238 @@ fn the_charge_arc_is_deterministic() {
     };
     assert_eq!(arc(6060), arc(6060), "the charge arc is deterministic");
 }
+
+/// Leg 7a — the merge re-muster (plan 04 slice 7): two nominal-80 remnants
+/// at 16 alive merge into one nominal-80 cohort of 32 living — the cap
+/// collapses off the standard (52); the over-strength read stays 100.
+#[test]
+fn the_merge_remusters_at_the_standard() {
+    let spec = ScenarioSpec {
+        seed: 9090,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![
+            SideMuster {
+                key: "pawnL",
+                men: 80,
+                name: "Red A".to_string(),
+            },
+            SideMuster {
+                key: "pawnL",
+                men: 80,
+                name: "Red B".to_string(),
+            },
+        ]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 4,
+            name: "Blue".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    // the remnants: 64 of each 80 die through the hook (the mem_mut precedent)
+    let m0 = b.form(0).members.clone();
+    let m1 = b.form(1).members.clone();
+    for &mi in &m0[..64] {
+        b.mem_mut(mi).dead = true;
+    }
+    for &mi in &m1[..64] {
+        b.mem_mut(mi).dead = true;
+    }
+    let nf = b.merge(&[0, 1]).expect("two live remnants merge");
+    let f = b.form(nf);
+    let alive = f.members.iter().filter(|&&mi| !b.mem(mi).dead).count();
+    assert_eq!(f.nominal, 80, "the merge re-musters at the standard");
+    assert_eq!(alive, 32, "the survivors pool: 32 living");
+    assert_eq!(
+        press_cap(f.nominal, alive, 0),
+        52.0,
+        "the collapsed cap: 80 nominal - 48 dead"
+    );
+    // the over-strength read is pure math — pinned here for the ceiling's sake
+    assert_eq!(press_cap(80, 120, 0), 100.0);
+}
+
+/// Leg 7b — the 120 ceiling (plan 04 slice 7): a 121-man join auto-splits
+/// into 61/60 — equal under-ceiling units, both re-mustered at the standard,
+/// the sources gone.
+#[test]
+fn the_ceiling_splits_the_big_join() {
+    let spec = ScenarioSpec {
+        seed: 9091,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![
+            SideMuster {
+                key: "pawnL",
+                men: 61,
+                name: "Red A".to_string(),
+            },
+            SideMuster {
+                key: "pawnL",
+                men: 60,
+                name: "Red B".to_string(),
+            },
+        ]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 4,
+            name: "Blue".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let nf = b.merge(&[0, 1]).expect("the big join merges");
+    // the products: the merged cohort holds bin one; the ceiling detached the rest
+    let live: Vec<usize> = (0..b.core().formations.len())
+        .filter(|&fi| {
+            let f = b.form(fi);
+            !f.removed && f.army == 0 && !f.members.is_empty()
+        })
+        .collect();
+    assert_eq!(live.len(), 2, "the join landed as two under-ceiling units");
+    let mut sizes: Vec<usize> = live.iter().map(|&fi| b.form(fi).members.len()).collect();
+    sizes.sort_unstable();
+    assert_eq!(sizes, vec![60, 61], "equal under-ceiling units");
+    for &fi in &live {
+        assert_eq!(
+            b.form(fi).nominal,
+            80,
+            "every product re-musters at the standard"
+        );
+        assert!(
+            b.form(fi).members.len() <= cfg::MERGE_CEILING as usize,
+            "under the ceiling"
+        );
+    }
+    assert!(b.form(0).removed && b.form(1).removed, "the sources die");
+    let _ = nf;
+}
+
+/// Leg 7c — like-units together (plan 03 §10): a 100-pawn + 30-rook join
+/// packs 100/30 — the types stay whole, both under the ceiling.
+#[test]
+fn the_ceiling_keeps_like_units_together() {
+    let spec = ScenarioSpec {
+        seed: 9092,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![
+            SideMuster {
+                key: "pawnL",
+                men: 100,
+                name: "Red Pawns".to_string(),
+            },
+            SideMuster {
+                key: "rookL",
+                men: 30,
+                name: "Red Rooks".to_string(),
+            },
+        ]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 4,
+            name: "Blue".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let nf = b.merge(&[0, 1]).expect("the mixed join merges");
+    let live: Vec<usize> = (0..b.core().formations.len())
+        .filter(|&fi| {
+            let f = b.form(fi);
+            !f.removed && f.army == 0 && !f.members.is_empty()
+        })
+        .collect();
+    assert_eq!(live.len(), 2, "two like-unit bins");
+    let mut shapes: Vec<(&'static str, usize)> = live
+        .iter()
+        .map(|&fi| {
+            let f = b.form(fi);
+            (f.dominant, f.members.len())
+        })
+        .collect();
+    shapes.sort_unstable();
+    assert_eq!(
+        shapes,
+        vec![("pawnL", 100), ("rookL", 30)],
+        "the types stayed whole: 100 pawns, 30 rooks"
+    );
+    for &fi in &live {
+        assert_eq!(b.form(fi).nominal, 80, "every product re-musters");
+    }
+    let _ = nf;
+}
+
+/// Leg 7d — the split carries the organizational strength (slice 7): the
+/// detached cohort inherits the parent's nominal.
+#[test]
+fn the_split_carries_the_nominal() {
+    let spec = ScenarioSpec {
+        seed: 9093,
+        map: Some((40, 30)),
+        men: Some(4),
+        red: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 40,
+            name: "Red".to_string(),
+        }]),
+        blue: Some(vec![SideMuster {
+            key: "pawnL",
+            men: 4,
+            name: "Blue".to_string(),
+        }]),
+    };
+    let mut b = Battle::new(&spec);
+    let chosen = b.form(0).members[..20].to_vec();
+    let nf = b.split(0, &chosen).expect("the split detaches twenty men");
+    assert_eq!(
+        b.form(nf).nominal,
+        40,
+        "the detached men carry the parent's nominal"
+    );
+    assert_eq!(b.form(0).nominal, 40, "the parent keeps its own");
+}
+
+/// Leg 7e — the merge arc twice lands the same trace hash.
+#[test]
+fn the_merge_arc_is_deterministic() {
+    let arc = |seed: u32| -> String {
+        let spec = ScenarioSpec {
+            seed,
+            map: Some((40, 30)),
+            men: Some(4),
+            red: Some(vec![
+                SideMuster {
+                    key: "pawnL",
+                    men: 80,
+                    name: "Red A".to_string(),
+                },
+                SideMuster {
+                    key: "pawnL",
+                    men: 80,
+                    name: "Red B".to_string(),
+                },
+            ]),
+            blue: Some(vec![SideMuster {
+                key: "pawnL",
+                men: 4,
+                name: "Blue".to_string(),
+            }]),
+        };
+        let mut b = Battle::new(&spec);
+        let dt = 1.0 / 30.0;
+        let m0 = b.form(0).members.clone();
+        let m1 = b.form(1).members.clone();
+        for &mi in &m0[..64] {
+            b.mem_mut(mi).dead = true;
+        }
+        for &mi in &m1[..64] {
+            b.mem_mut(mi).dead = true;
+        }
+        b.merge(&[0, 1]);
+        for _ in 0..300u64 {
+            b.update(dt);
+        }
+        b.trace_hash()
+    };
+    assert_eq!(arc(9090), arc(9090), "the merge arc is deterministic");
+}

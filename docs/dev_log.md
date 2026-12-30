@@ -1528,6 +1528,44 @@ its hits faster), not a single-tick jump.
 nominal 80 (cap 52 for 32 alive), the 120-ceiling auto-split
 (like-units together), the over-strength read, leg 7 + the quick gate.
 
+## 0.35 — slice 7: merges re-muster at the standard, the 120-ceiling auto-split (2026-12-29)
+
+**Slice 7 landed on `combat-resolution-v2`** (plan 04 slice 7, plan 03
+§10): merge_inner sets the merged cohort's nominal = NOMINAL_STD (80) —
+until now a merged cohort defaulted nominal 1 and read no collapse; the
+over-strength read (alive ≥ nominal → cap 100) needed no code. The 120
+ceiling: a join of over 120 LIVING men auto-splits inside the merge —
+the packer groups the pooled living by type (largest first), keeps
+groups whole when they fit a ceiling bin, pre-splits a group past the
+ceiling evenly (130 → 65/65, 240 → 120/120), and detaches every bin
+past the first through split_inner — like-units together, every product
+re-mustered at the standard, the dead riding the primary cohort inert.
+The split carries the organizational strength: a detached cohort
+inherits its parent's nominal (the pin's recommendation — the split
+divides a unit; the cap-reset exploit of re-mustering both parts at
+their counts dies with it).
+
+**Gate (the quick dev gate)**: combat_gate's 24 legs green (167.0 s) —
+the nineteen slice-1–6 legs plus the merge's five: 7a the cap-52
+witness (two nominal-80 remnants at 16 alive → merge → nominal 80,
+32 living, press_cap 52) + the over-strength pin, 7b the 121 → 61/60
+ceiling split, 7c the 100-pawn/30-rook like-units packing, 7d the
+split inheritance, 7e the merge-arc two-run hash. fmt + map + clippy
+−D warnings + sim-data + formation_orders (H_MERGE/H_SPLIT untouched:
+nominal is not hashed and the ceiling only fires past 120) + line_up +
+orders_text + order_roundtrip green on the same tree.
+
+**Landed realities**: the merge pools corpses with the living (the
+02e behavior) — the ceiling packs living men only and the dead ride
+the primary cohort inert. The slice commits ride the owner's standing
+go (commit and push every slice — the §7 ask-first rule is answered
+for this branch).
+
+**Next:** slice 8 — the AI amendments + build_demo() (#54): V2's
+pawns take attack orders on their mirrors, the reserves gate on half
+the pawn cohorts in contact (pin 3), the order-shape witness re-pins,
+and the demo builder arms blue and leaves red player-driven.
+
 
 
 

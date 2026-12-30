@@ -1149,6 +1149,17 @@ impl Battle {
             let f = form_mut(core, world, fi);
             f.shock = 0.15;
             f.color_id = if similar { fi as u32 } else { a_color }; // D21: the larger's id, fresh when the join is of similar sizes
+            // the v2 re-muster (plan 04 slice 7): the merge re-musters the survivors at the nominal standard — the cap collapses off it
+            f.nominal = cfg::NOMINAL_STD;
+        }
+        // the 120 ceiling (plan 03 §10): a join of living men past it auto-splits into under-ceiling units, like-units together
+        let pooled_living = pooled
+            .iter()
+            .filter(|&&mi| !mem(core, world, mi).dead)
+            .copied()
+            .collect::<Vec<_>>();
+        if pooled_living.len() > cfg::MERGE_CEILING as usize {
+            Self::ceiling_split(core, world, fi, &pooled_living);
         }
         // the sources are gone: flagged out of the engine (every reader checks `removed` first), spliced from their army rosters — `core.formations` stays index-stable (§6.6)
         for &s in &srcs {
@@ -1158,6 +1169,65 @@ impl Battle {
         }
         core.armies[a_army].formations.push(fi);
         Some(fi)
+    }
+
+    /// The 120 ceiling's auto-split (plan 04 slice 7, plan 03 §10): the over-ceiling
+    /// merge's living men pack into ceiling-bounded bins — type groups largest
+    /// first, kept whole when they fit, a group past the ceiling split evenly —
+    /// so like-units stay together and every unit lands under the ceiling.  Bin
+    /// one stays in the merged cohort; the rest detach through the split
+    /// machinery, each re-mustered at the standard.  The dead never pack: they
+    /// ride the primary cohort inert (the prune owns them).
+    fn ceiling_split(core: &mut CoreState, world: &mut World, fi: usize, living: &[usize]) {
+        // the type groups, first-encounter order over the pooled living (deterministic)
+        let mut groups: Vec<(&'static str, Vec<usize>)> = Vec::new();
+        for &mi in living {
+            let k = mem(core, world, mi).type_key;
+            match groups.iter_mut().find(|(kk, _)| *kk == k) {
+                Some((_, g)) => g.push(mi),
+                None => groups.push((k, vec![mi])),
+            }
+        }
+        groups.sort_by_key(|a| std::cmp::Reverse(a.1.len()));
+        // pack: whole groups fill the first bin with room; a group past the ceiling pre-splits evenly across the pieces it needs
+        let ceiling = cfg::MERGE_CEILING as usize;
+        let mut bins: Vec<Vec<usize>> = vec![Vec::new()];
+        for (_, g) in &groups {
+            let mut pieces: Vec<&[usize]> = Vec::new();
+            if g.len() > ceiling {
+                let pieces_n = g.len().div_ceil(ceiling);
+                let size = g.len().div_ceil(pieces_n);
+                let mut start = 0usize;
+                while start < g.len() {
+                    let end = (start + size).min(g.len());
+                    pieces.push(&g[start..end]);
+                    start = end;
+                }
+            } else {
+                pieces.push(g);
+            }
+            for piece in pieces {
+                let mut placed = false;
+                for bin in bins.iter_mut() {
+                    if bin.len() + piece.len() <= ceiling {
+                        bin.extend_from_slice(piece);
+                        placed = true;
+                        break;
+                    }
+                }
+                if !placed {
+                    let mut bin = Vec::new();
+                    bin.extend_from_slice(piece);
+                    bins.push(bin);
+                }
+            }
+        }
+        // bin one stays with the merged cohort; the rest detach (the sources are already gone)
+        for bin in bins.into_iter().skip(1) {
+            if let Some(nf) = Self::split_inner(core, world, fi, &bin) {
+                form_mut(core, world, nf).nominal = cfg::NOMINAL_STD;
+            }
+        }
     }
 
     /// 03b_battle.js split — detach the `chosen` men into a new cohort at
@@ -1228,6 +1298,7 @@ impl Battle {
         }
         // the parent keeps its slot lattice: survivors keep slots, vacated ones reopen
         let occupied: Vec<i32> = keep.iter().map(|&mi| mem(core, world, mi).slot).collect();
+        let parent_nominal = form(core, world, fi).nominal;
         {
             let f = form_mut(core, world, fi);
             f.free_slots.clear();
@@ -1241,6 +1312,8 @@ impl Battle {
         Self::recompute_stats(core, world, fi);
         form_mut(core, world, fi).dirty = true;
         core.armies[army].formations.push(nf_fi);
+        // the split divides a unit — the detached men carry the organizational strength with them (slice 7)
+        form_mut(core, world, nf_fi).nominal = parent_nominal;
         Some(nf_fi)
     }
 }
