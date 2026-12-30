@@ -120,7 +120,7 @@ class Cohort:
     front_size: int | None = None
     swap_low: float = 0.3
     swap_high: float = 0.9
-    mom_scale: float = 1.0
+    mom_scale: float = 0.0  ## the missing cavalry gate (slice 10): standing = base stats; charge.py raises it for the pass
     press_clock: float = 0.0
     press_budget: float = 0.0
     nominal: int = 0

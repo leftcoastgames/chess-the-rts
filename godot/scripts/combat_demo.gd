@@ -1,11 +1,6 @@
 ## combat_demo.gd
-## Produces: the combat demo board (slice 9) — the wide field with blue armed
-## (V2's brain) and red player-driven from tick 0; builds the terrain/water
-## meshes, drives the member MultiMesh on the v2 reads (the death shrink, the
-## spent tint, the strike flash), wires the HUD's strength line and the
-## player cards.  No TopBar pickers, no readout, no style dial, no order
-## labels — the demo board carries none of the watch scene's chrome.
-## Consumes: the chess_sim GDExtension (SimHost, load_battle COMBAT-DEMO), hud.tscn, camera_rig.gd, input_controller.gd.
+## Produces: the combat demo board (slice 9) — the wide field, blue armed, red player-driven; the v2 member reads (the death shrink, the spent tint, the strike flash) and the HUD's strength + cards, none of the watch scene's chrome.
+## Consumes: the chess_sim GDExtension (SimHost, load_battle COMBAT-DEMO), hud.tscn, camera_rig.gd, input_controller.gd, mesh_builder.gd, palette.gd.
 extends Node3D
 
 ## the terrain ArrayMesh straight from the sim arrays (vertex colours)

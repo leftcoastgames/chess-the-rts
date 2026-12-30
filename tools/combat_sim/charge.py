@@ -202,6 +202,7 @@ def melee_reference() -> list[str]:
 
 def main() -> None:
     """Run the charge sweeps and print the tables."""
+    p = Params()
     print("## Ground x wheel-out room (heavy knight vs heavy pawns, coh 1)\n")
     print(terrain_matrix())
     print(f"\n## Confined ground: 130 px of wheel room, {int(100.0 / p.charge_fatigue)}-pass battery\n")

@@ -722,7 +722,7 @@ judgment at the slice's end — not a gate leg.
   cards, the hash witness `e1903a87b46482be` printed); the check.sh leg
   in place (the sentinel + the error greps, after the orders smoke).
 
-### Slice 10 — the Python-mirroring comparison suite (NEW, the testing ruling)
+### Slice 10 — the Python-mirroring comparison suite (NEW, the testing ruling) — LANDED (the amendments below)
 
 - The projection-vs-result pass: `tools/combat_sim/model.py` mirrored
   against the live engine — the mirror-arc bands (the grind's casualty
@@ -732,6 +732,42 @@ judgment at the slice's end — not a gate leg.
   found and fixed the engine's way).
 - The suite is env-gated or a separate test target — never part of
   `check` (a long deliberate run, not a gate leg).
+
+**Landed realities (slice 10, the amendments to the sketch above):**
+- **The suite**: `crates/sim-core/tests/comparison.rs` — env-gated
+  (RUN_COMPARISON=1), release-run (~21 s wall — the release sim runs
+  ~1400 ticks/s), eight experiments: A the mirror arc, B the ladder
+  out-kill, C the pool window, D rotation, E ambush, F the volley
+  fractions, G the charge bands (three sub-fights), H cav-vs-cav.
+- **The sim-side fix**: model.py's `mom_scale` defaulted 1.0 — standing
+  cav fought at full momentum in every sim; now 0.0 (the engine's
+  charging gate), charge.py raises it for the passes, and charge.py's
+  main() scopes its Params (the NameError).  All six affected sims
+  re-run green post-fix; the standing-cav lethality rows read honestly
+  (light knight 0.67 kills/min, heavy 0.90).
+- **The measured findings — the comparison table (the slice-11
+  playtest's judgment list):**
+  - **The charge shock is a SAWTOOTH, not a ramp**: each pass banks the
+    pressure (39 of cap at the first pass), the between-pass walks boil
+    it back (10 by the next) — the lights grind down (8 dead) under
+    repeated shock WITHOUT the sim's ~55 s break (the all-attack
+    abstraction banked whole-block shock per pass).  The D53 solo-break
+    reads at the demo's scale — the playtest judges.
+  - **The charge grind is MUTUAL at 24v24/120 s**: the riders' losses
+    (13) exceed the lights' (8) — the pass-through lands ~one blow per
+    rider per pass, and the pawns' return swings bite.  The scale
+    question rides the playtest.
+  - **The mirror never routes in 300 s**: the grind runs to 4v5 alive
+    (71 balanced casualties, the meters near-flat) — the engine's
+    frontage-limited kill clock runs longer and deeper than the sim's
+    184 s abstraction.
+  - **The ladder reads steeper**: 3.55:1 out-kill at 129 s (the sim:
+    ~2:1 at 98–113 s) — the same frontage truth.
+  - **The pool window reads 0.48 at 69 s** (the duty-cycled grind at
+    half pool; the sim's continuous abstraction reads ~1.0).
+  - **Rotation and ambush hold**: the rotating front's deepest spend
+    reads fresher (0.75 vs 0.77); the ambush's fresh phase deals 20
+    kills.
 
 ### Slice 11 — the close-out
 

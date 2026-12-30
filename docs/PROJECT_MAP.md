@@ -384,6 +384,13 @@ Produces: combat system v2's gate (plan 04 slices 1–6) — the equation's exac
 Consumes: sim_core::battle (Battle, ScenarioSpec, MoraleState, ChargePhase), sim_core::combat (press_cap, eff_attack, eff_defense, p_hit, p_kill), sim_core::layout::SideMuster, sim_data::tables, sim_data::config::cfg.
 
 
+## crates/sim-core/tests/comparison.rs
+
+comparison.rs
+Produces: the slice-10 comparison suite (plan 04 §4 slice 10) — the retired projection bands measured against the LIVE engine and printed next to the sim-suite baseline (tools/combat_sim, plan 03 §12): the mirror arc, the ladder out-kill, the 69 s pool window, rotation, ambush, the volley fractions, the charge bands, cav-vs-cav.  Env-gated: RUN_COMPARISON=1 runs it — a deliberate pass, never a gate leg (D55); run in release (the windows are long).  The assert posture (the testing ruling): loose mechanism bands — the direction plus rough magnitude — with the full table printed.  The KNOWN divergence, ruled §4a: the sims abstract every man attacking every tick, the engine frontage-limits the fight (the resolver's arm's-length lines and the reach) — the engine's kill clocks run longer and the meters flatter.  That divergence is the documented truth of this suite, never a failure.
+Consumes: sim_core::battle (Battle, ScenarioSpec, MoraleState), sim_core::layout::SideMuster.
+
+
 ## crates/sim-core/tests/contested_gate.rs
 
 contested_gate.rs — the contested-destination gate test (D26 option A, re-scoped turn 3: a GATE test, no overriding law).  CROSS-PILE orders two cohorts onto the SAME point from opposite sides: while both orders stay live the engine keeps them contested — each body presses the other, neither completes, and the engine NEVER relocates the player's target; the player resolves the pile by re-issuing (the second a cohort's order changes, the pile breaks).
@@ -553,76 +560,78 @@ the simulation (reset / step / reads / the order entries: move, halt, the route 
 - `fn load_course` — Load a scripted course posed and ordered — the `?course=` equivalent. — crates/sim-gdext/src/lib.rs:53
 - `fn load_trial` — pass (the balls settle first) is included. — crates/sim-gdext/src/lib.rs:73
 - `fn load_battle` — the simple march or the random battle.  Same seed, same battle. — crates/sim-gdext/src/lib.rs:86
-- `fn battle_ids` — The battle scenarios' ids, registry order (D45). — crates/sim-gdext/src/lib.rs:97
-- `fn ai_active` — it (a player order on the side) or the battle isn't a scenario. — crates/sim-gdext/src/lib.rs:108
-- `fn trial_ids` — The trial ladder's ids, in ladder order (family order is stable). — crates/sim-gdext/src/lib.rs:117
-- `fn trial_family` — One line's family (for the report's grouping). — crates/sim-gdext/src/lib.rs:127
-- `fn style_keys` — on the same order). — crates/sim-gdext/src/lib.rs:134
-- `fn set_style` — (SMOOTH's world-relative assignment) need the style before the orders. — crates/sim-gdext/src/lib.rs:146
-- `fn style_key` — The current movement style's key (the dial's pending style while no battle is loaded). — crates/sim-gdext/src/lib.rs:157
-- `fn step` — its own fixed-step accumulator — never once per frame. — crates/sim-gdext/src/lib.rs:168
-- `fn tick` — Ticks simulated so far. — crates/sim-gdext/src/lib.rs:176
-- `fn member_count` — Live member count. — crates/sim-gdext/src/lib.rs:182
-- `fn formation_count` — Formation count. — crates/sim-gdext/src/lib.rs:190
-- `fn member_positions` — Every live member's position as Vector2s (f64 → f32 at the boundary). — crates/sim-gdext/src/lib.rs:198
-- `fn member_velocities` — The per-member velocity, parallel to member_positions. — crates/sim-gdext/src/lib.rs:214
-- `fn member_formations` — The per-member cohort index, parallel to member_positions. — crates/sim-gdext/src/lib.rs:230
-- `fn member_armies` — member_positions — the view colors men by their army, never by index. — crates/sim-gdext/src/lib.rs:247
-- `fn member_indices` — battle indices (02e). — crates/sim-gdext/src/lib.rs:268
-- `fn member_positions_of` — Positions for a set of battle indices — the alt-selection's ring read. — crates/sim-gdext/src/lib.rs:282
-- `fn field_cols` — The painted terrain dimensions — pair with field_tiles(). — crates/sim-gdext/src/lib.rs:298
-- `fn field_rows` — The painted terrain's row count. — crates/sim-gdext/src/lib.rs:306
-- `fn field_tiles` — gives the palette; the view paints the field under the men. — crates/sim-gdext/src/lib.rs:315
-- `fn field_heights` — for member placement and builds the terrain mesh from the corners. — crates/sim-gdext/src/lib.rs:329
-- `fn field_grid` — (cols+1) × (rows+1). — crates/sim-gdext/src/lib.rs:348
-- `fn terrain_positions` — (x, height, z). — crates/sim-gdext/src/lib.rs:364
-- `fn terrain_colors` — The terrain vertex colours (RGBA), one per mesh vertex. — crates/sim-gdext/src/lib.rs:386
-- `fn water_positions` — per water tile. — crates/sim-gdext/src/lib.rs:412
-- `fn water_colors` — The water quad colours (RGBA), parallel to water_positions. — crates/sim-gdext/src/lib.rs:426
-- `fn terrain_normals` — The terrain vertex normals, one per mesh vertex. — crates/sim-gdext/src/lib.rs:443
-- `fn member_cohesion` — BRIGHT_MIN brightening reads it. — crates/sim-gdext/src/lib.rs:467
-- `fn mean_slot_dev` — debug.  Removed cohorts (merged away) carry stale means and are skipped. — crates/sim-gdext/src/lib.rs:484
-- `fn position_hash` — every anchor) — the smoke asserts it against the harness fixtures. — crates/sim-gdext/src/lib.rs:507
-- `fn order_attack` — enemy formation; the player path trips the interruption law. — crates/sim-gdext/src/lib.rs:516
-- `fn order_move` — Issue a move order — the view's only write besides step(). — crates/sim-gdext/src/lib.rs:524
-- `fn pick_formation` — closest minus its bound radius.  −1 = nothing. — crates/sim-gdext/src/lib.rs:538
-- `fn formation_army` — The formation's army index (0 red / 1 blue) — selection filters on it. — crates/sim-gdext/src/lib.rs:597
-- `fn formation_anchor` — The formation's anchor (the body position) in sim coordinates. — crates/sim-gdext/src/lib.rs:610
-- `fn formation_bound_radius` — The formation's bound radius in sim px (the selection ring's size). — crates/sim-gdext/src/lib.rs:624
-- `fn formation_name` — The formation's name (the HUD flash and the later cohort cards). — crates/sim-gdext/src/lib.rs:637
-- `fn formation_men` — Raw roster length (JS members.length — includes not-yet-pruned dead). — crates/sim-gdext/src/lib.rs:650
-- `fn formation_files` — The formation's frontage in files (the drag-placement order sets it). — crates/sim-gdext/src/lib.rs:663
-- `fn formation_spacing` — drag-frontage math divides the drawn length by it). — crates/sim-gdext/src/lib.rs:677
-- `fn formation_alive` — Alive per the JS pruneSelection rule: not removed and roster non-empty. — crates/sim-gdext/src/lib.rs:690
-- `fn formation_cohesion` — The formation's cohesion (0-100 → 0-1) — the card's cohesion bar. — crates/sim-gdext/src/lib.rs:702
-- `fn formation_state` — card's colored state line (07_hud STATE_LABEL/STATE_COLOR). — crates/sim-gdext/src/lib.rs:716
-- `fn formation_glyph` — The formation type's chess glyph (♙ ♟ ♖ …) — from the ONE table. — crates/sim-gdext/src/lib.rs:734
-- `fn formation_coh_label` — The cohesion band label (the ONE table's COH_BANDS, JS U.cohLabel). — crates/sim-gdext/src/lib.rs:747
-- `fn army_member_count` — Live member count for one army — the strength line (07_hud tick). — crates/sim-gdext/src/lib.rs:766
-- `fn member_cells` — TYPES roster — the same order the atlas bake script writes cells in. — crates/sim-gdext/src/lib.rs:787
-- `fn formation_cell` — ONE table's TYPES roster — the same order the atlas bake writes. — crates/sim-gdext/src/lib.rs:812
-- `fn formation_color_id` — the larger's id or draw a fresh one). — crates/sim-gdext/src/lib.rs:830
-- `fn member_color_ids` — The per-member cohort colour ids, parallel to member_positions. — crates/sim-gdext/src/lib.rs:843
-- `fn order_stop` — clears the destination/route state; the arrive law does the rest. — crates/sim-gdext/src/lib.rs:863
-- `fn preview_place` — shape cannot be placed. — crates/sim-gdext/src/lib.rs:878
-- `fn formation_half_depth` — preview's arrowhead stands this far in front of the final spot. — crates/sim-gdext/src/lib.rs:917
-- `fn order_place` — ground check slides the dest to where the whole lattice fits. — crates/sim-gdext/src/lib.rs:932
-- `fn merge` — fewer than two sources survive the filter. — crates/sim-gdext/src/lib.rs:945
-- `fn split` — the split is refused (routing parent, everything-or-nothing). — crates/sim-gdext/src/lib.rs:962
-- `fn preview_route` — preview test).  Empty when no route is needed/possible. — crates/sim-gdext/src/lib.rs:984
-- `fn formation_route` — marching straight. — crates/sim-gdext/src/lib.rs:1002
-- `fn formation_dest` — no destination. — crates/sim-gdext/src/lib.rs:1020
-- `fn formation_has_dest` — Whether the cohort has an ordered destination. — crates/sim-gdext/src/lib.rs:1035
-- `fn formation_facing` — The current facing (radians). — crates/sim-gdext/src/lib.rs:1043
-- `fn member_slots` — formation's outer edge); -1 while between places. — crates/sim-gdext/src/lib.rs:1057
-- `fn formation_dest_facing` — facing, set the moment the order is given; NaN when unordered. — crates/sim-gdext/src/lib.rs:1070
-- `fn formation_slots` — positions relative to the cohort's current anchor/facing. — crates/sim-gdext/src/lib.rs:1089
-- `fn formation_dest_slots` — slots belong to the settled read. — crates/sim-gdext/src/lib.rs:1107
-- `fn formation_dest_anchor` — arrow's in-front base); (NaN, NaN) when there is none. — crates/sim-gdext/src/lib.rs:1125
-- `fn formation_has_dest_anchor` — Whether there is a frozen destination anchor to read. — crates/sim-gdext/src/lib.rs:1140
-- `fn formation_pressure` — cap (D49), 0..1 — the card's PRESSURE bar. — crates/sim-gdext/src/lib.rs:1149
-- `fn formation_orders` — cohort is dead or merged away. — crates/sim-gdext/src/lib.rs:1166
-- `fn formation_lat_facing` — The command lines align along the footprint's edges. — crates/sim-gdext/src/lib.rs:1183
+- `fn battle_ids` — The battle scenarios' ids, registry order (D45). — crates/sim-gdext/src/lib.rs:101
+- `fn ai_active` — it (a player order on the side) or the battle isn't a scenario. — crates/sim-gdext/src/lib.rs:112
+- `fn trial_ids` — The trial ladder's ids, in ladder order (family order is stable). — crates/sim-gdext/src/lib.rs:121
+- `fn trial_family` — One line's family (for the report's grouping). — crates/sim-gdext/src/lib.rs:131
+- `fn style_keys` — on the same order). — crates/sim-gdext/src/lib.rs:138
+- `fn set_style` — (SMOOTH's world-relative assignment) need the style before the orders. — crates/sim-gdext/src/lib.rs:150
+- `fn style_key` — The current movement style's key (the dial's pending style while no battle is loaded). — crates/sim-gdext/src/lib.rs:161
+- `fn step` — its own fixed-step accumulator — never once per frame. — crates/sim-gdext/src/lib.rs:172
+- `fn tick` — Ticks simulated so far. — crates/sim-gdext/src/lib.rs:180
+- `fn member_count` — Live member count. — crates/sim-gdext/src/lib.rs:186
+- `fn formation_count` — Formation count. — crates/sim-gdext/src/lib.rs:194
+- `fn member_positions` — Every live member's position as Vector2s (f64 → f32 at the boundary). — crates/sim-gdext/src/lib.rs:202
+- `fn member_velocities` — The per-member velocity, parallel to member_positions. — crates/sim-gdext/src/lib.rs:218
+- `fn member_formations` — The per-member cohort index, parallel to member_positions. — crates/sim-gdext/src/lib.rs:234
+- `fn member_armies` — member_positions — the view colors men by their army, never by index. — crates/sim-gdext/src/lib.rs:251
+- `fn member_indices` — battle indices (02e). — crates/sim-gdext/src/lib.rs:272
+- `fn member_positions_of` — Positions for a set of battle indices — the alt-selection's ring read. — crates/sim-gdext/src/lib.rs:286
+- `fn field_cols` — The painted terrain dimensions — pair with field_tiles(). — crates/sim-gdext/src/lib.rs:302
+- `fn field_rows` — The painted terrain's row count. — crates/sim-gdext/src/lib.rs:310
+- `fn field_tiles` — gives the palette; the view paints the field under the men. — crates/sim-gdext/src/lib.rs:319
+- `fn field_heights` — for member placement and builds the terrain mesh from the corners. — crates/sim-gdext/src/lib.rs:333
+- `fn field_grid` — (cols+1) × (rows+1). — crates/sim-gdext/src/lib.rs:352
+- `fn terrain_positions` — (x, height, z). — crates/sim-gdext/src/lib.rs:368
+- `fn terrain_colors` — The terrain vertex colours (RGBA), one per mesh vertex. — crates/sim-gdext/src/lib.rs:390
+- `fn water_positions` — per water tile. — crates/sim-gdext/src/lib.rs:416
+- `fn water_colors` — The water quad colours (RGBA), parallel to water_positions. — crates/sim-gdext/src/lib.rs:430
+- `fn terrain_normals` — The terrain vertex normals, one per mesh vertex. — crates/sim-gdext/src/lib.rs:447
+- `fn member_cohesion` — BRIGHT_MIN brightening reads it. — crates/sim-gdext/src/lib.rs:471
+- `fn member_fatigue` — fatigue curve drives the view's spent tint (slice 9). — crates/sim-gdext/src/lib.rs:488
+- `fn member_flash` — flash_t window drives the view's strike marks (slice 9). — crates/sim-gdext/src/lib.rs:505
+- `fn mean_slot_dev` — debug.  Removed cohorts (merged away) carry stale means and are skipped. — crates/sim-gdext/src/lib.rs:522
+- `fn position_hash` — every anchor) — the smoke asserts it against the harness fixtures. — crates/sim-gdext/src/lib.rs:545
+- `fn order_attack` — enemy formation; the player path trips the interruption law. — crates/sim-gdext/src/lib.rs:554
+- `fn order_move` — Issue a move order — the view's only write besides step(). — crates/sim-gdext/src/lib.rs:562
+- `fn pick_formation` — closest minus its bound radius.  −1 = nothing. — crates/sim-gdext/src/lib.rs:576
+- `fn formation_army` — The formation's army index (0 red / 1 blue) — selection filters on it. — crates/sim-gdext/src/lib.rs:635
+- `fn formation_anchor` — The formation's anchor (the body position) in sim coordinates. — crates/sim-gdext/src/lib.rs:648
+- `fn formation_bound_radius` — The formation's bound radius in sim px (the selection ring's size). — crates/sim-gdext/src/lib.rs:662
+- `fn formation_name` — The formation's name (the HUD flash and the later cohort cards). — crates/sim-gdext/src/lib.rs:675
+- `fn formation_men` — Raw roster length (JS members.length — includes not-yet-pruned dead). — crates/sim-gdext/src/lib.rs:688
+- `fn formation_files` — The formation's frontage in files (the drag-placement order sets it). — crates/sim-gdext/src/lib.rs:701
+- `fn formation_spacing` — drag-frontage math divides the drawn length by it). — crates/sim-gdext/src/lib.rs:715
+- `fn formation_alive` — Alive per the JS pruneSelection rule: not removed and roster non-empty. — crates/sim-gdext/src/lib.rs:728
+- `fn formation_cohesion` — The formation's cohesion (0-100 → 0-1) — the card's cohesion bar. — crates/sim-gdext/src/lib.rs:740
+- `fn formation_state` — card's colored state line (07_hud STATE_LABEL/STATE_COLOR). — crates/sim-gdext/src/lib.rs:754
+- `fn formation_glyph` — The formation type's chess glyph (♙ ♟ ♖ …) — from the ONE table. — crates/sim-gdext/src/lib.rs:772
+- `fn formation_coh_label` — The cohesion band label (the ONE table's COH_BANDS, JS U.cohLabel). — crates/sim-gdext/src/lib.rs:785
+- `fn army_member_count` — Live member count for one army — the strength line (07_hud tick). — crates/sim-gdext/src/lib.rs:804
+- `fn member_cells` — TYPES roster — the same order the atlas bake script writes cells in. — crates/sim-gdext/src/lib.rs:825
+- `fn formation_cell` — ONE table's TYPES roster — the same order the atlas bake writes. — crates/sim-gdext/src/lib.rs:850
+- `fn formation_color_id` — the larger's id or draw a fresh one). — crates/sim-gdext/src/lib.rs:868
+- `fn member_color_ids` — The per-member cohort colour ids, parallel to member_positions. — crates/sim-gdext/src/lib.rs:881
+- `fn order_stop` — clears the destination/route state; the arrive law does the rest. — crates/sim-gdext/src/lib.rs:901
+- `fn preview_place` — shape cannot be placed. — crates/sim-gdext/src/lib.rs:916
+- `fn formation_half_depth` — preview's arrowhead stands this far in front of the final spot. — crates/sim-gdext/src/lib.rs:955
+- `fn order_place` — ground check slides the dest to where the whole lattice fits. — crates/sim-gdext/src/lib.rs:970
+- `fn merge` — fewer than two sources survive the filter. — crates/sim-gdext/src/lib.rs:983
+- `fn split` — the split is refused (routing parent, everything-or-nothing). — crates/sim-gdext/src/lib.rs:1000
+- `fn preview_route` — preview test).  Empty when no route is needed/possible. — crates/sim-gdext/src/lib.rs:1022
+- `fn formation_route` — marching straight. — crates/sim-gdext/src/lib.rs:1040
+- `fn formation_dest` — no destination. — crates/sim-gdext/src/lib.rs:1058
+- `fn formation_has_dest` — Whether the cohort has an ordered destination. — crates/sim-gdext/src/lib.rs:1073
+- `fn formation_facing` — The current facing (radians). — crates/sim-gdext/src/lib.rs:1081
+- `fn member_slots` — formation's outer edge); -1 while between places. — crates/sim-gdext/src/lib.rs:1095
+- `fn formation_dest_facing` — facing, set the moment the order is given; NaN when unordered. — crates/sim-gdext/src/lib.rs:1108
+- `fn formation_slots` — positions relative to the cohort's current anchor/facing. — crates/sim-gdext/src/lib.rs:1127
+- `fn formation_dest_slots` — slots belong to the settled read. — crates/sim-gdext/src/lib.rs:1145
+- `fn formation_dest_anchor` — arrow's in-front base); (NaN, NaN) when there is none. — crates/sim-gdext/src/lib.rs:1163
+- `fn formation_has_dest_anchor` — Whether there is a frozen destination anchor to read. — crates/sim-gdext/src/lib.rs:1178
+- `fn formation_pressure` — cap (D49), 0..1 — the card's PRESSURE bar. — crates/sim-gdext/src/lib.rs:1187
+- `fn formation_orders` — cohort is dead or merged away. — crates/sim-gdext/src/lib.rs:1204
+- `fn formation_lat_facing` — The command lines align along the footprint's edges. — crates/sim-gdext/src/lib.rs:1221
 
 ## godot/scripts/battle.gd
 
@@ -680,6 +689,35 @@ Consumes: _unhandled_input, _process delta; the viewport aspect for the fit.
 - `fit_field` — frame the whole field at any aspect (04_world's framing law): the fit — godot/scripts/camera_rig.gd:109
 - `center_on(p: Vector2)` — glide the focus onto a world point (Space-with-selection; 06_input — godot/scripts/camera_rig.gd:124
 - `_apply` — the camera orbits the focus at (yaw, pitch, dist) — no-op without a — godot/scripts/camera_rig.gd:129
+
+## godot/scripts/combat_demo.gd
+
+combat_demo.gd
+Produces: the combat demo board (slice 9) — the wide field, blue armed, red player-driven; the v2 member reads (the death shrink, the spent tint, the strike flash) and the HUD's strength + cards, none of the watch scene's chrome.
+Consumes: the chess_sim GDExtension (SimHost, load_battle COMBAT-DEMO), hud.tscn, camera_rig.gd, input_controller.gd, mesh_builder.gd, palette.gd.
+
+- `_terrain_mesh` — the terrain ArrayMesh straight from the sim arrays (vertex colours) — godot/scripts/combat_demo.gd:7
+- `_ready` — boot the demo battle, build the meshes, wire the HUD's player reads — godot/scripts/combat_demo.gd:53
+- `_process(delta: float)` — prints the h1 witness (the smoke's grep), printed INSIDE the step loop — godot/scripts/combat_demo.gd:66
+- `_update_checker` — ppu toggles the global unit band (02d-tweaks-3: ±0.05 hysteresis) — godot/scripts/combat_demo.gd:93
+- `_height_at(x: float, y: float)` — 04_world.js fieldAt — bilinear height at a sim point, diagonal (00-11) — godot/scripts/combat_demo.gd:110
+- `_build_terrain` — the terrain ArrayMesh straight from the sim arrays (vertex colours) — godot/scripts/combat_demo.gd:129
+- `_build_water` — the water decal at sea level — null mesh when the course has no lakes — godot/scripts/combat_demo.gd:133
+- `_setup_members` — one instance per man; transforms and colours land in _update_members — godot/scripts/combat_demo.gd:137
+- `_setup_facing_marks` — the per-man / per-cohort MultiMeshes that carry them — godot/scripts/combat_demo.gd:143
+- `_chevron_mesh(len: float, wide: float)` — a flat triangle on the ground plane pointing +X (rotated per instance) — godot/scripts/combat_demo.gd:170
+- `_facing_mark_xform(x: float, y: float, facing: float, gap: float)` — the facing-mark transform for a cohort at a point (D24 — in front it reads like the movement-preview arrows) — godot/scripts/combat_demo.gd:184
+- `_update_members` — the bridge's reads drop them, so the instance count follows the live size — godot/scripts/combat_demo.gd:192
+- `_update_cohort_symbols` — unit's glyph, darkened by low cohesion — with the strength number — godot/scripts/combat_demo.gd:260
+- `_position_cohort_labels` — and lifted clear of the ground — godot/scripts/combat_demo.gd:302
+- `_label_for(fi: int)` — the strength-number label for a cohort — created lazily, one per cohort — godot/scripts/combat_demo.gd:319
+- `_wire_hud` — watch scene's chrome (the TopBar pickers, the readout) stays hidden — godot/scripts/combat_demo.gd:334
+- `_toggle_play` — pause / resume the stepping — godot/scripts/combat_demo.gd:339
+- `set_paused(paused: bool)` — the transport state — both the HUD button and the P key land here — godot/scripts/combat_demo.gd:343
+- `is_paused` — Whether the stepping is paused. — godot/scripts/combat_demo.gd:347
+- `flash(msg: String)` — the 06_input hud.flash — a status line that clears itself — godot/scripts/combat_demo.gd:351
+- `pick_ground(mp: Vector2)` — screen point → sim ground point: the camera ray vs the heightfield — godot/scripts/combat_demo.gd:357
+- `_step_once` — a single fixed tick (stepping while paused) — godot/scripts/combat_demo.gd:383
 
 ## godot/scripts/hud.gd
 
@@ -815,6 +853,15 @@ Produces: the baked default-course meshes (assets/terrain_default.res,
 assets/water_default.res) so the editor shows the battlefield with no runtime code. Re-run via tools/bake_terrain.sh after terrain-math changes. Consumes: the chess_sim GDExtension (SimHost), mesh_builder.gd (preloaded — --script runs have no script class-name cache).
 
 - `_initialize` — Bakes the default-course terrain/water meshes into assets/. — godot/tests/bake_terrain.gd:9
+
+## godot/tests/smoke_combat.gd
+
+smoke_combat.gd
+Produces: the slice-9 gate through the VIEW path — the demo scene loads (blue armed, red player-driven), steps 1800 ticks past contact (1438), and asserts kills, the pressure climb, and the player cards; prints COMBAT_SMOKE_OK.
+Consumes: combat_demo.tscn (the scene's sim + HUD); run headless via godot --headless --path godot --script res://tests/smoke_combat.gd, after the --import pass registers the resources.
+
+- `_initialize` — Boots the demo scene paused for the batched steps. — godot/tests/smoke_combat.gd:21
+- `_process(_delta: float)` — Runs the batched steps, then the asserts. — godot/tests/smoke_combat.gd:32
 
 ## godot/tests/smoke_courses.gd
 

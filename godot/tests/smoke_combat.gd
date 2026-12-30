@@ -1,14 +1,6 @@
 ## smoke_combat.gd
-## Produces: the slice-9 gate through the VIEW path — the demo scene loads
-## (combat_demo.tscn: blue armed with V2, red player-driven), steps the
-## window past first contact in bounded batches, and asserts the real v2
-## reads: kills landed (the pooled strength drops), the pressure climbed on
-## an engaged cohort, the player cards rendered, and the end hash is the
-## run's determinism witness.  Prints COMBAT_SMOKE_OK on success.  Run
-## headless: godot --headless --path godot --script res://tests/smoke_combat.gd
-## Consumes: combat_demo.tscn (the scene's sim + HUD).  NOTE: --script runs
-## fire NO _ready during _initialize — the scene work happens in the first
-## _process frame.
+## Produces: the slice-9 gate through the VIEW path — the demo scene loads (blue armed, red player-driven), steps 1800 ticks past contact (1438), and asserts kills, the pressure climb, and the player cards; prints COMBAT_SMOKE_OK.
+## Consumes: combat_demo.tscn (the scene's sim + HUD); run headless via godot --headless --path godot --script res://tests/smoke_combat.gd, after the --import pass registers the resources.
 extends SceneTree
 
 ## the step window: past first contact (the measured tick — the mirrors

@@ -1657,6 +1657,58 @@ engine, the retired projection bands landing as comparisons.  Then
 slice 11 — the close-out: the ONE full check.sh, the demo played by
 the owner, D56 banked, the PR.
 
+## 0.38 — slice 10: the comparison suite, and the engine-vs-sim findings (2026-12-29)
+
+**Slice 10 landed on `combat-resolution-v2`** (plan 04 §4 slice 10,
+#60): `crates/sim-core/tests/comparison.rs` — the env-gated deliberate
+suite (RUN_COMPARISON=1, release-run, ~21 s wall — the release sim
+runs ~1400 ticks/s), eight experiments measuring the retired
+projection bands against the live engine: the mirror arc, the ladder
+out-kill, the pool window, rotation, ambush, the volley fractions, the
+charge bands, cav-vs-cav.  The assert posture per the testing ruling:
+loose mechanism bands, the full table printed, the known divergences
+documented — never failures.
+
+**The sim-side fix**: model.py's `mom_scale` defaulted 1.0 — standing
+cav fought at full momentum in every sim (the missing cavalry gate the
+0.31 entry named); now 0.0, charge.py raises it for the passes, and
+charge.py's main() scopes its Params (the NameError).  All six
+affected sims re-run green; the standing-cav lethality rows read
+honestly (light knight 0.67 kills/min, heavy 0.90).
+
+**The comparison findings — the slice-11 playtest's judgment list:**
+- **The charge shock is a SAWTOOTH, not a ramp**: each pass banks the
+  pressure (39 of cap at the first pass), the between-pass walks boil
+  it back (10 by the next) — the lights grind down (8 dead) under
+  repeated shock WITHOUT the sim's ~55 s break.  The D53 solo-break
+  reads at the demo's scale — the playtest judges.
+- **The charge grind is MUTUAL at 24v24/120 s**: the riders' losses
+  (13) exceed the lights' (8).  The scale question rides the playtest.
+- **The mirror never routes in 300 s**: the grind runs to 4v5 alive
+  (71 balanced casualties, the meters near-flat) — the engine's
+  frontage-limited kill clock runs longer and deeper than the sim's
+  184 s abstraction.
+- **The ladder reads steeper**: 3.55:1 out-kill at 129 s (the sim:
+  ~2:1 at 98–113 s) — the same frontage truth.
+- **The pool window reads 0.48 at 69 s** (the duty-cycled grind at
+  half pool; the sim's continuous abstraction reads ~1.0).
+- **Rotation and ambush hold**: the rotating front's deepest spend
+  reads fresher (0.75 vs 0.77); the ambush's fresh phase deals 20
+  kills.
+
+**Gate (the quick dev gate)**: fmt + map + clippy −D warnings + the
+comparison suite green (8/8) + the sim-suite re-runs green on the same
+tree.  The suite is env-gated — never in the quick gate or check.sh
+per D55 and the testing ruling.
+
+**Next:** slice 11 — the close-out (#56), split per the owner's
+hand-off ruling: this session pushes everything (the pre-gate state:
+slices 0–10 complete, the PR draft stashed on #56, the pickup list in
+this bank); the NEXT session runs the ONE full check.sh (~3 h), the
+owner plays the demo (the judgment list above), D56 banks the
+close-out rulings, and the PR opens — the first and only door into
+main.
+
 
 
 
