@@ -84,8 +84,12 @@ impl SimHost {
     /// the simple march or the random battle.  Same seed, same battle.
     #[func]
     pub fn load_battle(&mut self, id: String) {
-        let variant = sim_core::ai::variant_from_id(&id);
-        let mut b = sim_core::ai::build_battle(variant);
+        let mut b = if id == "COMBAT-DEMO" {
+            sim_core::ai::build_demo()
+        } else {
+            let variant = sim_core::ai::variant_from_id(&id);
+            sim_core::ai::build_battle(variant)
+        };
         if let Some(s) = self.pending_style {
             b.set_style(s);
         }
@@ -473,6 +477,40 @@ impl SimHost {
                     continue;
                 }
                 arr.push((m.coh.clamp(0.0, 100.0) / 100.0) as f32);
+            }
+        }
+        arr
+    }
+
+    /// The per-member spent fraction, parallel to member_positions — the
+    /// fatigue curve drives the view's spent tint (slice 9).
+    #[func]
+    pub fn member_fatigue(&self) -> PackedFloat32Array {
+        let mut arr = PackedFloat32Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            for (i, _) in b.core().members.iter().enumerate() {
+                let m = b.mem(i);
+                if m.dead {
+                    continue;
+                }
+                arr.push(((m.fatigue / m.fatigue_cap).clamp(0.0, 1.0)) as f32);
+            }
+        }
+        arr
+    }
+
+    /// The per-member strike flash, parallel to member_positions — the
+    /// flash_t window drives the view's strike marks (slice 9).
+    #[func]
+    pub fn member_flash(&self) -> PackedFloat32Array {
+        let mut arr = PackedFloat32Array::new();
+        if let Some(b) = self.battle.as_ref() {
+            for (i, _) in b.core().members.iter().enumerate() {
+                let m = b.mem(i);
+                if m.dead {
+                    continue;
+                }
+                arr.push(((m.flash_t / 0.3).clamp(0.0, 1.0)) as f32);
             }
         }
         arr

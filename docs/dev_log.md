@@ -1607,6 +1607,56 @@ handling, and `smoke_combat.gd` in the gate. The tracker closes ride
 here: #34/#36's scopes are done (the wide field, the AI skeleton, the
 simple march, the watchable scenarios), #35 wears the V2 amendment.
 
+## 0.37 — slice 9: the combat demo board (2026-12-29)
+
+**Slice 9 landed on `combat-resolution-v2`** (plan 04 §4 slice 9, §6):
+`combat_demo.tscn` + `combat_demo.gd` — battle_3d's sibling with none
+of the watch scene's chrome (the TopBar hides at wire time; no
+order_labels, no readout, no course/style machinery) — boots through
+`load_battle("COMBAT-DEMO")`: blue armed with V2's brain, red
+player-driven from tick 0. The player-side cards carry the real reads
+(PRESSURE against the collapsing cap, COHESION, the state line) — most
+of the bridge was already real since slice 1; slice 9 added
+`member_fatigue` (the spent tint), `member_flash` (the strike marks),
+and the `COMBAT-DEMO` load arm. The death handling was free: the
+bridge's member reads drop the dead, so the scene's instance-count
+shrink follows the live size.
+
+**The smoke (`smoke_combat.gd`, the check.sh leg)**: the demo scene
+loads headless, the smoke plays red's opening (the pawns attack their
+mirrors — the player's natural first order), steps 1800 ticks, and
+asserts the real reads: kills landed (strength 2560 → 2432: 128 dead),
+the pressure climbed past the floor, the player cards rendered (16),
+and the position-hash witness prints (`e1903a87b46482be`).  The
+measured geometry: contact at tick 1438 (both lines march, contact at
+half the deployment gap).  The window, the floor, and the break-assert
+drop are PIN A/B/C's measured rulings (plan 04 §4 slice 9).
+
+**Three view-layer traps the slice caught:**
+- **The two-flavor stale-.so trap fired live**: the standalone smoke
+  loaded the symlink's release .so while the new reads lived in the
+  fresh debug build — the smoke's standalone rule is build-release-
+  first (the flavor the symlink names), what check.sh's
+  flavor-matching build already does.
+- **The import gate**: new resources bind only after `--import` (the
+  uid files generate there) — check.sh's import pass precedes the
+  smokes; standalone runs need it first.
+- **The mirror meters hold NEAR-FLAT** (§4a, measured live: 0.008–0.03
+  of cap through a 12 s grind) — the smoke's pressure floor sits at
+  0.005, and the "a break happened" assert dropped per PIN A (the rout
+  visuals get judged at the slice-11 demo play).
+
+**Gate (the quick dev gate)**: the combat smoke green; fmt + map +
+clippy −D warnings + sim-data + combat_gate's 24 legs +
+formation_orders + line_up + orders_text + order_roundtrip + the
+existing smokes (courses/trials/orders) on the same tree.
+
+**Next:** slice 10 — the Python-mirroring comparison suite (the
+deliberate run, never a gate leg): model.py mirrored against the live
+engine, the retired projection bands landing as comparisons.  Then
+slice 11 — the close-out: the ONE full check.sh, the demo played by
+the owner, D56 banked, the PR.
+
 
 
 

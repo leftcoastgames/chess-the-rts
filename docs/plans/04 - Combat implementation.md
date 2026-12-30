@@ -662,7 +662,7 @@ judgment at the slice's end — not a gate leg.
   own quick gate (~31 min — the 2,560-man 900-tick runs dominate); the
   full fleet sweep still waits for slice 11 per D55.
 
-### Slice 9 — the bridge + the demo scene
+### Slice 9 — the bridge + the demo scene — LANDED (the amendments below)
 
 - Bridge reads: `formation_pressure` (real, 0..cap), `formation_state`
   (real), per-man `fatigue` (the spent tint), the combat events for
@@ -681,6 +681,46 @@ judgment at the slice's end — not a gate leg.
   assert kills occurred, pressure climbed, a break happened, print the
   position-hash witness; the plain headless boot runs the demo scene.
 - Gate: the smoke green; the full `./tools/check.sh` green.
+
+**Landed realities (slice 9, the amendments to the sketch above):**
+- **Most of the bridge was already real**: `formation_pressure` reads
+  the meter normalized against the collapsing cap (slice 1's real
+  read), `formation_state`/`formation_cohesion`/`formation_men`/
+  `formation_alive` were live — the HUD's cards needed NO new wiring.
+  Slice 9 added: `member_fatigue` (the spent fraction, parallel to the
+  positions), `member_flash` (the flash_t strike marks), and the
+  `COMBAT-DEMO` arm in `load_battle` (routes to `build_demo`).
+- **The death handling was free**: the bridge's member reads DROP the
+  dead — the scene's handling is the instance-count shrink
+  (`mm.instance_count = pts.size()`, the pool follows the live size).
+- **The scene**: `combat_demo.gd` is battle_3d's sibling minus the
+  chrome — the TopBar hides at wire time, no order_labels, no readout,
+  no course/style machinery; the v2 deltas are the death shrink, the
+  spent tint (fatigue lerps the man toward the dirt), the strike flash
+  (flash_t lerps toward white), and the strength line's AI tag reading
+  BLUE (`ai_active(1)` — red is the player).
+- **PIN A held**: the smoke asserts kills + the pressure climb + the
+  cards — the "a break happened" assert dropped (the demo's fights are
+  mirror grinds: §4a's near-flat meters never break in an honest
+  window; the rout visuals get judged at the slice-11 demo play).
+- **PIN B held**: the main scene stays `battle_3d` (the PARADE_T30
+  boot-hash witness survives); the demo runs via its explicit smoke.
+- **PIN C measured**: contact lands at tick 1438 (the smoke plays red's
+  opening — the player's natural first order: red's pawns attack their
+  mirrors, both lines march, contact at half the deployment gap); the
+  window pins at 1800 (contact + 12 s of grind: 128 kills landed). The
+  pressure floor sits at 0.005 — the mirror fights hold NEAR-FLAT
+  meters (0.008–0.03 read; the vent cancels the gain, §4a).
+- **The two-flavor trap fired live**: the standalone smoke loaded the
+  symlink's release .so while the new reads lived in the fresh debug
+  build — the smoke's standalone rule: build release first (the flavor
+  the symlink names), exactly what check.sh's flavor-matching build
+  does. And the new resources import before they bind: the standalone
+  runs need `--import` first (check.sh's import pass precedes the
+  smokes).
+- **The gate**: `smoke_combat.gd` green (contact 1438, 128 kills, 16
+  cards, the hash witness `e1903a87b46482be` printed); the check.sh leg
+  in place (the sentinel + the error greps, after the orders smoke).
 
 ### Slice 10 — the Python-mirroring comparison suite (NEW, the testing ruling)
 

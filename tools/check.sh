@@ -132,6 +132,17 @@ if grep -Eq 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_orders.log; then
   echo "errors in an 02e leg; log:"; grep -Ei 'error|mismatch' /tmp/cts_orders.log | head -10; exit 1
 fi
 
+# the slice-9 combat smoke: the demo scene loads (blue armed, red player-
+# driven), steps the window past first contact, and asserts the real reads —
+# kills, the pressure climb, the player cards; prints COMBAT_SMOKE_OK
+"$GODOT" --headless --path godot --script res://tests/smoke_combat.gd > /tmp/cts_combat.log 2>&1 || true
+if ! grep -q 'COMBAT_SMOKE_OK' /tmp/cts_combat.log; then
+  echo "the combat smoke failed; log:"; tail -20 /tmp/cts_combat.log; exit 1
+fi
+if grep -Eq 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_combat.log; then
+  echo "errors in the combat smoke:"; grep -E 'SCRIPT ERROR|^E [0-9]+:' /tmp/cts_combat.log | head -10; exit 1
+fi
+
 echo "── credits (the attribution ledger) ──"
 python3 tools/asset_attribution_check.py
 
